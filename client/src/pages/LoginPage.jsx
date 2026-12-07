@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -112,7 +112,9 @@ export default function LoginPage() {
         </Card>
 
         <p className="login-footer-text">
-          Contact your system administrator for access
+          First time here? <Link to="/register" className="login-link">Create the first admin account</Link>
+          <br />
+          Otherwise, contact your system administrator for access
         </p>
       </div>
     </div>

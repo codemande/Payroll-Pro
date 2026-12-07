@@ -12,9 +12,11 @@ export function AuthProvider({ children }) {
       const data = await authService.getMe();
       setUser(data.user);
       setIsAdmin(data.user?.role === "admin");
+      return data.user || null;
     } catch {
       setUser(null);
       setIsAdmin(false);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -27,10 +29,17 @@ export function AuthProvider({ children }) {
   const signIn = async (email, password) => {
     try {
       await authService.login(email, password);
-      await fetchUser();
+      const me = await fetchUser();
+      if (!me) {
+        return {
+          error:
+            "Signed in, but the browser did not keep the session cookie. Check that CLIENT_URL in server/.env matches this page's address and restart the server.",
+        };
+      }
       return { error: null };
-    } catch {
-      return { error: "Login failed" };
+    } catch (err) {
+      if (err.response) return { error: err.response.data?.message || "Login failed" };
+      return { error: "Cannot reach the server. Is it running, and does VITE_API_URL in client/.env point to it?" };
     }
   };
 

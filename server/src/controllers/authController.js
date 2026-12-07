@@ -4,10 +4,13 @@ import Role from "../models/Role.model.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
+// Production: client and API are on different sites, so the cookie must be SameSite=None + Secure (HTTPS).
+// Development (http://localhost): browsers reject SameSite=None without Secure, so use Lax.
+const isProd = process.env.NODE_ENV === "production";
 const cookieOptions = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "none",
+  secure: isProd,
+  sameSite: isProd ? "none" : "lax",
 };
 
 // SignUp controller
@@ -73,6 +76,7 @@ const login = async (req, res) => {
         user: { id: user.id, _id: user.id, email: user.email },
       });
   } catch (error) {
+    console.error("Login error:", error);
     res.status(500).json({ message: "Login failed" });
   }
 };

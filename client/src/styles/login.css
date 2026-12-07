@@ -132,3 +132,8 @@
   font-size: 0.75rem;
   color: var(--sidebar-muted);
 }
+
+.login-link {
+  color: var(--accent);
+  text-decoration: underline;
+}

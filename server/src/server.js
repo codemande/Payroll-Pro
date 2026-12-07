@@ -28,6 +28,12 @@ app.use(express.json());
 
 app.use(cookieParser());
 
+// Log auth requests (method, path, status) to help debug login problems
+app.use("/api/auth", (req, res, next) => {
+  res.on("finish", () => console.log(`[auth] ${req.method} ${req.originalUrl} -> ${res.statusCode}`));
+  next();
+});
+
 // Register API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/employees", employeeRoutes);
