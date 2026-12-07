@@ -14,7 +14,7 @@ const app = express();
 
 const PORT = process.env.PORT || 8000
 
-// Connect to MongoDB database
+// Verify the Supabase connection
 connectDB();
 
 app.use(cors({

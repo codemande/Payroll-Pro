@@ -1,14 +1,8 @@
 import Role from "../models/Role.model.js";
 
 const isAdmin = async (req, res, next) => {
-
   try {
-    const role = await Role.findOne({
-      user: req.user.id,
-      role: "admin"
-    });
-
-    if (!role) {
+    if (!(await Role.isAdmin(req.user.id))) {
       return res.status(403).json({ message: "Admin access required" });
     }
 

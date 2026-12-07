@@ -1,105 +1,105 @@
-import User from "../models/User.model.js";
-import Profile from "../models/Profile.model.js"
+import User, { publicUser } from "../models/User.model.js";
+import Profile from "../models/Profile.model.js";
 import Role from "../models/Role.model.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "none",
+};
+
 // SignUp controller
+// Open only while no users exist (first user becomes the admin).
+// After that it requires an authenticated admin (see authRoutes.js).
 const register = async (req, res) => {
+  let user;
   try {
-    const { email, password, fullName } = req.body;
+    const { email, password, fullName, role } = req.body;
 
-    const hashed = await bcrypt.hash(password, 10);
+    if (!email || !password || !fullName) {
+      return res.status(400).json({ message: "email, password and fullName are required" });
+    }
+    if (String(password).length < 8) {
+      return res.status(400).json({ message: "Password must be at least 8 characters" });
+    }
 
-    const user = await User.create({
-      email,
-      password: hashed
-    });
+    const isFirstUser = !(await User.hasAny());
 
-    await Profile.create({
-      user: user._id,
-      fullName
-    });
+    if (await User.findByEmail(email)) {
+      return res.status(400).json({ message: "Email already registered" });
+    }
 
-    await Role.create({
-      user: user._id,
-      role: "admin"
-    });
+    const passwordHash = await bcrypt.hash(password, 10);
+    user = await User.create({ email, passwordHash });
 
-    res.json({ message: "User created" });
+    await Profile.create({ userId: user.id, fullName: String(fullName).trim() });
+
+    if (isFirstUser || role === "admin") {
+      await Role.create({ userId: user.id, role: "admin" });
+    }
+
+    res.status(201).json({ message: "User created" });
   } catch (error) {
-    res.status(500).json(error.message);
+    if (user) await User.remove(user.id).catch(() => {}); // roll back partial signup
+    res.status(500).json({ message: error.message });
   }
 };
 
 // SignIn controller
 const login = async (req, res) => {
-  const { email, password } = req.body;
+  try {
+    const { email, password } = req.body;
 
-  const user = await User.findOne({ email });
+    const user = email && password ? await User.findByEmail(email) : null;
 
-  if(!user) {
-    return res.status(400).json({ message: "Invalid credentials" })
-  };
+    if (!user) {
+      return res.status(400).json({ message: "Invalid credentials" });
+    }
 
-  const match = await bcrypt.compare(password, user.password);
+    const match = await bcrypt.compare(password, user.passwordHash);
 
-  if(!match) {
-    return res.status(400).json({ message: "Invalid credentials" })
+    if (!match) {
+      return res.status(400).json({ message: "Invalid credentials" });
+    }
+
+    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "1d" });
+
+    res
+      .cookie("token", token, { ...cookieOptions, maxAge: 24 * 60 * 60 * 1000 }) // 1 day
+      .json({
+        message: "Login successful",
+        user: { id: user.id, _id: user.id, email: user.email },
+      });
+  } catch (error) {
+    res.status(500).json({ message: "Login failed" });
   }
-
-  const token = jwt.sign(
-    { id: user._id },
-    process.env.JWT_SECRET,
-    { expiresIn: "1d" }
-  );
-
-  res.cookie("token", token, {
-    httpOnly: true, 
-    secure: process.env.NODE_ENV === "production", 
-    // sameSite: "strict",
-    // sameSite: "lax",
-    sameSite: "none",
-    maxAge: 24 * 60 * 60 * 1000, // 1 day
-  }).json({ 
-    message: "Login successful",
-    user: { id: user._id, email: user.email } 
-  });
-
 };
 
 // Logout controller
 const logout = (req, res) => {
-  res.clearCookie("token", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "none",
-  });
-  
+  res.clearCookie("token", cookieOptions);
   res.json({ message: "Logout successful" });
 };
 
 //Current User
 const getMe = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select("-password");
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(401).json({ message: "User no longer exists" });
 
-    const roleDoc = await Role.findOne({user: user._id});
+    const roleDoc = await Role.findByUser(user.id);
 
     res.json({
       user: {
-        ...user._doc,
-        role: roleDoc ? roleDoc.role : "user"
-      }
+        ...publicUser(user),
+        role: roleDoc ? roleDoc.role : "user",
+      },
     });
   } catch (error) {
     res.status(500).json({ message: "Error fetching user" });
   }
-}
-
-export {
-  register,
-  login,
-  getMe,
-  logout
 };
+
+export { register, login, getMe, logout };

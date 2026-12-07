@@ -1,39 +1,77 @@
-import { Schema, model } from "mongoose";
+import { supabase, unwrap, isUuid } from "../config/db.js";
+import { toPosition } from "./Position.model.js";
 
-const employeeSchema = new Schema(
-  {
-    employeeNumber: {
-      type: String,
-      required: true,
-      unique: true
-    },
-    firstName: String,
-    lastName: String,
-    email: String,
-    phone: String,
-    position: {
-      type: Schema.Types.ObjectId,
-      ref: "Position"
-    },
-    hireDate: {
-      type: Date,
-      default: Date.now
-    },
-    isActive: {
-      type: Boolean,
-      default: true
-    },
-    baseSalary: {
-      type: Number,
-      default: 0
-    },
-    taxRate: {
-      type: Number,
-      default: 0
-    }
+const SELECT = "*, position:positions(*)";
+
+const toEmployee = (r) =>
+  r && {
+    _id: r.id,
+    id: r.id,
+    employeeNumber: r.employee_number,
+    firstName: r.first_name,
+    lastName: r.last_name,
+    email: r.email,
+    phone: r.phone,
+    position: toPosition(r.position),
+    hireDate: r.hire_date,
+    isActive: r.is_active,
+    baseSalary: Number(r.base_salary),
+    taxRate: Number(r.tax_rate),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+
+// Only these client fields may be written. Maps API names -> DB columns.
+const toRow = (b = {}) => {
+  const row = {};
+  const map = {
+    employeeNumber: "employee_number",
+    firstName: "first_name",
+    lastName: "last_name",
+    email: "email",
+    phone: "phone",
+    hireDate: "hire_date",
+    isActive: "is_active",
+  };
+  for (const [k, col] of Object.entries(map)) if (b[k] !== undefined && b[k] !== "") row[col] = b[k];
+  if (b.position !== undefined) {
+    const p = b.position && typeof b.position === "object" ? b.position._id || b.position.id : b.position;
+    row.position_id = p ? p : null;
+  }
+  if (b.baseSalary !== undefined && b.baseSalary !== "") row.base_salary = Number(b.baseSalary);
+  if (b.taxRate !== undefined && b.taxRate !== "") row.tax_rate = Number(b.taxRate);
+  return row;
+};
+
+const Employee = {
+  async find() {
+    return unwrap(await supabase.from("employees").select(SELECT).order("created_at")).map(toEmployee);
   },
-  { timestamps: true }
-);
 
-const Employee = model("Employee", employeeSchema);
+  async findById(id) {
+    if (!isUuid(id)) return null;
+    return toEmployee(unwrap(await supabase.from("employees").select(SELECT).eq("id", id).maybeSingle()));
+  },
+
+  async create(body) {
+    return toEmployee(unwrap(await supabase.from("employees").insert(toRow(body)).select(SELECT).single()));
+  },
+
+  async update(id, body) {
+    if (!isUuid(id)) return null;
+    return toEmployee(
+      unwrap(await supabase.from("employees").update(toRow(body)).eq("id", id).select(SELECT).maybeSingle())
+    );
+  },
+
+  async setBaseSalary(id, baseSalary) {
+    unwrap(await supabase.from("employees").update({ base_salary: Number(baseSalary) }).eq("id", id));
+  },
+
+  async remove(id) {
+    if (!isUuid(id)) return;
+    unwrap(await supabase.from("employees").delete().eq("id", id));
+  },
+};
+
 export default Employee;

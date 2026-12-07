@@ -5,22 +5,19 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/server.js",
-     "start": "node src/server.js"
+    "start": "node src/server.js"
   },
   "author": "",
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "@tanstack/react-query": "^5.100.1",
+    "@supabase/supabase-js": "^2.50.0",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "jsonwebtoken": "^9.0.3",
-    "mongodb": "^7.1.1",
-    "mongoose": "^9.4.1",
-    "react-router-dom": "^7.14.2"
+    "jsonwebtoken": "^9.0.3"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

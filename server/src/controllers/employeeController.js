@@ -7,25 +7,23 @@ const createEmployee = async (req, res) => {
 
     res.status(201).json(employee);
   } catch (error) {
-    res.status(500).json(error);
+    res.status(500).json({ message: error.message });
   }
 };
 
 /* Get all Employee */
 const getEmployees = async (req, res) => {
-  const employees = await Employee
-    .find()
-    .populate("position");
-
-  res.json(employees);
+  try {
+    res.json(await Employee.find());
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
 };
 
 /* Get Specific Employee */
 const getEmployeeById = async (req, res) => {
   try {
-    const employee = await Employee
-      .findById(req.params.id)
-      .populate("position");
+    const employee = await Employee.findById(req.params.id);
 
     if (!employee) {
       return res.status(404).json({ message: "Employee not found" });
@@ -33,32 +31,34 @@ const getEmployeeById = async (req, res) => {
 
     res.json(employee);
   } catch (error) {
-    res.status(500).json(error);
+    res.status(500).json({ message: error.message });
   }
 };
 
 /* Update Employee */
 const updateEmployee = async (req, res) => {
-  const employee = await Employee.findByIdAndUpdate(
-    req.params.id,
-    req.body,
-    { new: true }
-  );
+  try {
+    const employee = await Employee.update(req.params.id, req.body);
 
-  res.json(employee);
+    if (!employee) {
+      return res.status(404).json({ message: "Employee not found" });
+    }
+
+    res.json(employee);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
 };
 
 /* Delete Employee */
 const deleteEmployee = async (req, res) => {
-  await Employee.findByIdAndDelete(req.params.id);
-  
-  res.json({ message: "Employee deleted" });
-}
+  try {
+    await Employee.remove(req.params.id);
 
-export {
-  createEmployee,
-  getEmployees,
-  getEmployeeById,
-  updateEmployee,
-  deleteEmployee
-}
+    res.json({ message: "Employee deleted" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+export { createEmployee, getEmployees, getEmployeeById, updateEmployee, deleteEmployee };
