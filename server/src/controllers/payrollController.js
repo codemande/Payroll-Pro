@@ -70,6 +70,8 @@ const getPayrollSummary = async (req, res) => {
           tax: p.monthly.tax,
           totalDeductions: p.monthly.totalDeductions,
           net: p.monthly.net,
+          yearlyGross: p.yearly.gross,
+          yearlyTax: p.yearly.tax,
           yearlyNet: p.yearly.net,
         };
       });
@@ -85,6 +87,8 @@ const getPayrollSummary = async (req, res) => {
         tax: sum("tax"),
         totalDeductions: sum("totalDeductions"),
         net: sum("net"),
+        yearlyGross: sum("yearlyGross"),
+        yearlyTax: sum("yearlyTax"),
         yearlyNet: sum("yearlyNet"),
       },
     });

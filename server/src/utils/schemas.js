@@ -1,0 +1,54 @@
+import { MONEY_MAX } from "./validators.js";
+
+const money = (label, extra = {}) => ({ type: "number", label, min: 0, max: MONEY_MAX, maxDecimals: 2, ...extra });
+const percent = (label, extra = {}) => ({ type: "number", label, min: 0, max: 100, maxDecimals: 2, ...extra });
+
+export const registerSchema = {
+  email: { type: "string", label: "Email", required: true, max: 254, email: true },
+  password: { type: "string", label: "Password", required: true, min: 8, max: 72, noTrim: true }, // bcrypt only uses 72 bytes
+  fullName: { type: "string", label: "Full name", required: true, max: 100 },
+  role: { type: "string", label: "Role", max: 20 },
+};
+
+export const loginSchema = {
+  email: { type: "string", label: "Email", required: true, max: 254 },
+  password: { type: "string", label: "Password", required: true, max: 72, noTrim: true },
+};
+
+export const employeeSchema = {
+  employeeNumber: { type: "string", label: "Employee number", required: true, max: 50 },
+  firstName: { type: "string", label: "First name", required: true, max: 100 },
+  lastName: { type: "string", label: "Last name", required: true, max: 100 },
+  email: { type: "string", label: "Email", max: 254, email: true, nullable: true },
+  phone: { type: "string", label: "Phone", max: 30, nullable: true },
+  position: { type: "uuid", label: "Position", nullable: true },
+  hireDate: { type: "date", label: "Hire date" },
+  isActive: { type: "boolean", label: "Active status" },
+  baseSalary: money("Base salary"),
+  taxRate: percent("Tax rate"),
+};
+
+export const positionSchema = {
+  title: { type: "string", label: "Title", required: true, max: 100 },
+  department: { type: "string", label: "Department", max: 100 },
+};
+
+export const deductionTypeSchema = {
+  name: { type: "string", label: "Name", required: true, max: 100 },
+  description: { type: "string", label: "Description", max: 500, nullable: true },
+  defaultPercentage: percent("Default percentage"),
+  isActive: { type: "boolean", label: "Active status" },
+};
+
+export const employeeDeductionSchema = {
+  deductionType: { type: "uuid", label: "Deduction type", required: true },
+  percentage: percent("Percentage", { required: true }),
+  startDate: { type: "date", label: "Start date" },
+  endDate: { type: "date", label: "End date", nullable: true },
+};
+
+export const salaryHistorySchema = {
+  newSalary: money("New salary", { required: true }),
+  effectiveDate: { type: "date", label: "Effective date" },
+  reason: { type: "string", label: "Reason", max: 500, nullable: true },
+};

@@ -1,4 +1,4 @@
-import { supabase, unwrap } from "../config/db.js";
+import { supabase, unwrap, fetchAll } from "../config/db.js";
 import { toDeductionType } from "./DeductionType.model.js";
 
 const SELECT = "*, deduction_type:deduction_types(*)";
@@ -27,7 +27,10 @@ const EmployeeDeduction = {
 
   // All active deductions for every employee (used by the payroll summary)
   async findAllActive() {
-    return unwrap(await supabase.from("employee_deductions").select(SELECT).eq("is_active", true)).map(toEmployeeDeduction);
+    const rows = await fetchAll(() =>
+      supabase.from("employee_deductions").select(SELECT).eq("is_active", true).order("created_at").order("id")
+    );
+    return rows.map(toEmployeeDeduction);
   },
 
   async findByEmployee(employeeId, { activeOnly = false } = {}) {

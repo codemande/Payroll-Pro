@@ -88,6 +88,7 @@ Open `http://localhost:5173/register` (also linked from the login page) and crea
 | `server/` | `npm start` | start |
 | `server/` | `npm test` | run the unit and API guard tests (no database needed) |
 | `client/` | `npm run dev` | Vite dev server |
+| `client/` | `npm test` | run the form-validation and CSV tests |
 | `client/` | `npm run build` | production build |
 | `client/` | `npm run lint` | ESLint |
 
@@ -110,12 +111,22 @@ All routes are under `/api`. Everything except login, logout and first-run regis
 | GET | `/payroll?period=YYYY-MM` | summary for all active employees |
 | GET | `/payroll/:id?period=YYYY-MM` | one employee, defaults to the current month |
 
+## Validation
+
+Every create and update route validates its body on the server (`server/src/utils/schemas.js`): types, required fields, lengths, email format, non-negative money with at most 2 decimals, percentages from 0 to 100, and real calendar dates. Failures return HTTP 400 with a readable `message` that the client shows in a toast. The forms check the same rules first (`client/src/lib/validation.js`).
+
 ## Payroll rules
 
 - Money is computed in integer cents and rounded per line to the nearest cent.
 - Tax = salary x tax rate. A deduction applies to a month only if it is active and its start/end dates overlap that month.
 - Yearly figures = monthly x `PAYROLL_MONTHS_PER_YEAR` (13), using that month's deductions.
 - Payslips and summaries use the employee's **current** salary and tax rate, even for past months.
+
+## Known limitations
+
+- No rate limit on login or security-header middleware; add `express-rate-limit` and `helmet` (and set Express `trust proxy` correctly) before exposing it widely.
+- Creating a salary record and syncing the employee's salary are two database calls, not one transaction.
+- A salary change dated "today" in a timezone ahead of UTC can count as future-dated for a few hours.
 
 ## Deployment (free tiers)
 

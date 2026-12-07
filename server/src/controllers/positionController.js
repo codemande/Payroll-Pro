@@ -1,5 +1,7 @@
 import Position from "../models/Position.model.js";
-import { sendDbError, isBlank } from "../utils/httpErrors.js";
+import { sendDbError } from "../utils/httpErrors.js";
+import { validate } from "../utils/validators.js";
+import { positionSchema } from "../utils/schemas.js";
 
 const getPositions = async (req, res) => {
   try {
@@ -11,11 +13,9 @@ const getPositions = async (req, res) => {
 
 const createPosition = async (req, res) => {
   try {
-    if (isBlank(req.body.title)) return res.status(400).json({ message: "Title is required" });
-    const position = await Position.create({
-      title: req.body.title.trim(),
-      department: typeof req.body.department === "string" ? req.body.department.trim() : undefined,
-    });
+    const parsed = validate(req.body, positionSchema);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const position = await Position.create(parsed.value);
     res.status(201).json(position);
   } catch (error) {
     sendDbError(res, error, "Failed to create position", "A position with that title");
@@ -24,18 +24,10 @@ const createPosition = async (req, res) => {
 
 const updatePosition = async (req, res) => {
   try {
-    const { title, department } = req.body;
-    const changes = {};
-    if (title !== undefined) {
-      if (isBlank(title)) return res.status(400).json({ message: "Title cannot be empty" });
-      changes.title = title.trim();
-    }
-    if (department !== undefined) {
-      if (isBlank(department)) return res.status(400).json({ message: "Department cannot be empty" });
-      changes.department = department.trim();
-    }
+    const parsed = validate(req.body, positionSchema, { partial: true });
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
 
-    const position = await Position.update(req.params.id, changes);
+    const position = await Position.update(req.params.id, parsed.value);
     if (!position) return res.status(404).json({ message: "Position not found" });
     res.json(position);
   } catch (error) {

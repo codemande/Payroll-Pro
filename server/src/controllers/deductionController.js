@@ -1,5 +1,8 @@
 import EmployeeDeduction from "../models/EmployeeDeduction.model.js";
 import Employee from "../models/Employee.model.js";
+import DeductionType from "../models/DeductionType.model.js";
+import { validate } from "../utils/validators.js";
+import { employeeDeductionSchema } from "../utils/schemas.js";
 import { isUuid } from "../config/db.js";
 
 /* Add Deduction for a Specific Employee */
@@ -7,27 +10,23 @@ const addEmployeeDeduction = async (req, res) => {
   try {
     if (!isUuid(req.params.id)) return res.status(404).json({ message: "Employee not found" });
 
-    const { deductionType, percentage, startDate, endDate } = req.body;
+    const parsed = validate(req.body, employeeDeductionSchema);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const { deductionType, percentage, startDate, endDate } = parsed.value;
 
-    if (!isUuid(deductionType)) return res.status(400).json({ message: "Choose a deduction type" });
-    const pct = Number(percentage);
-    if (percentage === "" || percentage === null || percentage === undefined || !Number.isFinite(pct) || pct < 0 || pct > 100) {
-      return res.status(400).json({ message: "Percentage must be a number between 0 and 100" });
-    }
-    const start = startDate ? new Date(startDate) : null;
-    const end = endDate ? new Date(endDate) : null;
-    if ((start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime()))) {
-      return res.status(400).json({ message: "Start or end date is not valid" });
-    }
-    if (start && end && end < start) {
+    if (startDate && endDate && new Date(endDate) < new Date(startDate)) {
       return res.status(400).json({ message: "End date cannot be before the start date" });
     }
     if (!(await Employee.findById(req.params.id))) return res.status(404).json({ message: "Employee not found" });
 
+    const type = await DeductionType.findById(deductionType);
+    if (!type) return res.status(400).json({ message: "That deduction type does not exist" });
+    if (type.isActive === false) return res.status(400).json({ message: `"${type.name}" is inactive and cannot be added` });
+
     const deduction = await EmployeeDeduction.create({
       employeeId: req.params.id,
       deductionType,
-      percentage: pct,
+      percentage,
       startDate,
       endDate,
     });

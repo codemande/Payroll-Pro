@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../services/api";
 import { downloadPayslip } from "../lib/payslip";
 import { getErrorMessage } from "../lib/errors";
+import { validateSalaryChange, validateEmployeeDeduction } from "../lib/validation";
 
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -273,22 +274,27 @@ export default function EmployeeDetailPage() {
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader><DialogTitle>Change Salary</DialogTitle></DialogHeader>
-                <form onSubmit={(e) => { e.preventDefault(); changeSalary.mutate(); }} className="employee-detail-form">
+                <form onSubmit={(e) => {
+                  e.preventDefault();
+                  const err = validateSalaryChange({ newSalary, effectiveDate: salaryDate, reason: salaryReason });
+                  if (err) return toast.error(err);
+                  changeSalary.mutate();
+                }} className="employee-detail-form">
                   <div>
                     <Label>Current Salary</Label>
                     <p className="employee-detail-current-salary">${monthlySalary.toLocaleString()}</p>
                   </div>
                   <div className="employee-detail-form-spacing">
-                    <Label>New Monthly Salary</Label>
-                    <Input type="number" step="0.01" min="0" value={newSalary} onChange={(e) => setNewSalary(e.target.value)} required />
+                    <Label htmlFor="f28-new-monthly-salary">New Monthly Salary</Label>
+                    <Input id="f28-new-monthly-salary" type="number" step="0.01" min="0" value={newSalary} onChange={(e) => setNewSalary(e.target.value)} required />
                   </div>
                   <div className="employee-detail-form-spacing">
-                    <Label>Effective Date (optional, defaults to today)</Label>
-                    <Input type="date" value={salaryDate} onChange={(e) => setSalaryDate(e.target.value)} />
+                    <Label htmlFor="f29-effective-date-optional-defaults-to-today">Effective Date (optional, defaults to today)</Label>
+                    <Input id="f29-effective-date-optional-defaults-to-today" type="date" value={salaryDate} onChange={(e) => setSalaryDate(e.target.value)} />
                   </div>
                   <div className="employee-detail-form-spacing">
-                    <Label>Reason (optional)</Label>
-                    <Input value={salaryReason} onChange={(e) => setSalaryReason(e.target.value)} />
+                    <Label htmlFor="f30-reason-optional">Reason (optional)</Label>
+                    <Input id="f30-reason-optional" value={salaryReason} onChange={(e) => setSalaryReason(e.target.value)} />
                   </div>
                   <Button type="submit" className="employee-detail-submit-btn" disabled={changeSalary.isPending}>
                     Update Salary
@@ -338,18 +344,23 @@ export default function EmployeeDetailPage() {
           <DialogContent>
             <DialogHeader><DialogTitle>Edit Salary Record</DialogTitle></DialogHeader>
             {editingHistory && (
-              <form onSubmit={(e) => { e.preventDefault(); editSalary.mutate(); }} className="employee-detail-form">
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                const err = validateSalaryChange(editingHistory);
+                if (err) return toast.error(err);
+                editSalary.mutate();
+              }} className="employee-detail-form">
                 <div className="employee-detail-form-spacing">
-                  <Label>New Monthly Salary</Label>
-                  <Input type="number" step="0.01" min="0" value={editingHistory.newSalary} onChange={(e) => setEditingHistory({ ...editingHistory, newSalary: e.target.value })} required />
+                  <Label htmlFor="f31-new-monthly-salary">New Monthly Salary</Label>
+                  <Input id="f31-new-monthly-salary" type="number" step="0.01" min="0" value={editingHistory.newSalary} onChange={(e) => setEditingHistory({ ...editingHistory, newSalary: e.target.value })} required />
                 </div>
                 <div className="employee-detail-form-spacing">
-                  <Label>Effective Date</Label>
-                  <Input type="date" value={editingHistory.effectiveDate} onChange={(e) => setEditingHistory({ ...editingHistory, effectiveDate: e.target.value })} required />
+                  <Label htmlFor="f32-effective-date">Effective Date</Label>
+                  <Input id="f32-effective-date" type="date" value={editingHistory.effectiveDate} onChange={(e) => setEditingHistory({ ...editingHistory, effectiveDate: e.target.value })} required />
                 </div>
                 <div className="employee-detail-form-spacing">
-                  <Label>Reason (optional)</Label>
-                  <Input value={editingHistory.reason} onChange={(e) => setEditingHistory({ ...editingHistory, reason: e.target.value })} />
+                  <Label htmlFor="f33-reason-optional">Reason (optional)</Label>
+                  <Input id="f33-reason-optional" value={editingHistory.reason} onChange={(e) => setEditingHistory({ ...editingHistory, reason: e.target.value })} />
                 </div>
                 <Button type="submit" className="employee-detail-submit-btn" disabled={editSalary.isPending}>
                   Save Changes
@@ -371,11 +382,21 @@ export default function EmployeeDetailPage() {
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader><DialogTitle>Add Deduction</DialogTitle></DialogHeader>
-                <form onSubmit={(e) => { e.preventDefault(); addDeduction.mutate(); }} className="employee-detail-form">
+                <form onSubmit={(e) => {
+                  e.preventDefault();
+                  const err = validateEmployeeDeduction({
+                    deductionType: deductionForm.deduction_type_id,
+                    percentage: deductionForm.percentage,
+                    startDate: deductionForm.start_date,
+                    endDate: deductionForm.end_date,
+                  });
+                  if (err) return toast.error(err);
+                  addDeduction.mutate();
+                }} className="employee-detail-form">
                   <div className="employee-detail-form-spacing">
-                    <Label>Deduction Type</Label>
+                    <Label htmlFor="f37-deduction-type">Deduction Type</Label>
                     <Select value={deductionForm.deduction_type_id} onValueChange={(v) => setDeductionForm({ ...deductionForm, deduction_type_id: v })}>
-                      <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+                      <SelectTrigger id="f37-deduction-type"><SelectValue placeholder="Select type" /></SelectTrigger>
                       <SelectContent>
                         {deductionTypes.filter((dt) => dt.isActive !== false).map((dt) => (
                           <SelectItem key={dt._id} value={dt._id}>{dt.name} ({dt.defaultPercentage}%)</SelectItem>
@@ -384,16 +405,16 @@ export default function EmployeeDetailPage() {
                     </Select>
                   </div>
                   <div className="employee-detail-form-spacing">
-                    <Label>Percentage (%)</Label>
-                    <Input type="number" step="0.01" value={deductionForm.percentage} onChange={(e) => setDeductionForm({ ...deductionForm, percentage: e.target.value })} required />
+                    <Label htmlFor="f34-percentage">Percentage (%)</Label>
+                    <Input id="f34-percentage" type="number" step="0.01" value={deductionForm.percentage} onChange={(e) => setDeductionForm({ ...deductionForm, percentage: e.target.value })} required />
                   </div>
                   <div className="employee-detail-form-spacing">
-                    <Label>Start Date</Label>
-                    <Input type="date" value={deductionForm.start_date} onChange={(e) => setDeductionForm({ ...deductionForm, start_date: e.target.value })} required />
+                    <Label htmlFor="f35-start-date">Start Date</Label>
+                    <Input id="f35-start-date" type="date" value={deductionForm.start_date} onChange={(e) => setDeductionForm({ ...deductionForm, start_date: e.target.value })} required />
                   </div>
                   <div className="employee-detail-form-spacing">
-                    <Label>End Date (optional)</Label>
-                    <Input type="date" value={deductionForm.end_date} onChange={(e) => setDeductionForm({ ...deductionForm, end_date: e.target.value })} />
+                    <Label htmlFor="f36-end-date-optional">End Date (optional)</Label>
+                    <Input id="f36-end-date-optional" type="date" value={deductionForm.end_date} onChange={(e) => setDeductionForm({ ...deductionForm, end_date: e.target.value })} />
                   </div>
                   <Button type="submit" className="employee-detail-submit-btn" disabled={addDeduction.isPending}>
                     Add Deduction
@@ -417,8 +438,8 @@ export default function EmployeeDetailPage() {
                     </div>
                     <div className="employee-detail-item-right">
                       <p className="employee-detail-item-name">{d.percentage}%</p>
-                      <span className={`employee-detail-status-small ${d.isActive ? "active" : "ended"}`}>
-                        {d.isActive ? "Active" : "Ended"}
+                      <span className={`employee-detail-status-small ${d.isActive && !(d.endDate && new Date(d.endDate) < new Date()) ? "active" : "ended"}`}>
+                        {d.isActive && !(d.endDate && new Date(d.endDate) < new Date()) ? "Active" : "Ended"}
                       </span>
                     </div>
                   </div>

@@ -18,6 +18,7 @@ import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
+import { validateDeductionType } from "../lib/validation";
 
 import "../styles/deductions.css";
 import "../styles/actions.css";
@@ -122,13 +123,15 @@ export default function DeductionsPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const err = validateDeductionType(form);
+                if (err) return toast.error(err);
                 addType.mutate();
               }}
               className="deductions-form"
             >
               <div className="deductions-form-item">
-                <Label>Name</Label>
-                <Input
+                <Label htmlFor="f22-name">Name</Label>
+                <Input id="f22-name"
                   value={form.name}
                   onChange={(e) =>
                     setForm({ ...form, name: e.target.value })
@@ -139,8 +142,8 @@ export default function DeductionsPage() {
               </div>
 
               <div className="deductions-form-item">
-                <Label>Description</Label>
-                <Textarea
+                <Label htmlFor="f23-description">Description</Label>
+                <Textarea id="f23-description"
                   value={form.description}
                   onChange={(e) =>
                     setForm({ ...form, description: e.target.value })
@@ -150,8 +153,8 @@ export default function DeductionsPage() {
               </div>
 
               <div className="deductions-form-item">
-                <Label>Default Percentage (%)</Label>
-                <Input
+                <Label htmlFor="f24-default-percentage">Default Percentage (%)</Label>
+                <Input id="f24-default-percentage"
                   type="number"
                   step="0.01"
                   value={form.defaultPercentage}
@@ -240,21 +243,23 @@ export default function DeductionsPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const err = validateDeductionType(editing);
+                if (err) return toast.error(err);
                 updateType.mutate();
               }}
               className="deductions-form"
             >
               <div className="deductions-form-item">
-                <Label>Name</Label>
-                <Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
+                <Label htmlFor="f25-name">Name</Label>
+                <Input id="f25-name" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
               </div>
               <div className="deductions-form-item">
-                <Label>Description</Label>
-                <Textarea value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
+                <Label htmlFor="f26-description">Description</Label>
+                <Textarea id="f26-description" value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
               </div>
               <div className="deductions-form-item">
-                <Label>Default Percentage (%)</Label>
-                <Input type="number" step="0.01" min="0" max="100" value={editing.defaultPercentage} onChange={(e) => setEditing({ ...editing, defaultPercentage: e.target.value })} required />
+                <Label htmlFor="f27-default-percentage">Default Percentage (%)</Label>
+                <Input id="f27-default-percentage" type="number" step="0.01" min="0" max="100" value={editing.defaultPercentage} onChange={(e) => setEditing({ ...editing, defaultPercentage: e.target.value })} required />
               </div>
               <div className="deductions-form-item checkbox-row">
                 <input

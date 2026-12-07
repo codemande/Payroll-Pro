@@ -1,4 +1,4 @@
-import { supabase, unwrap, isUuid } from "../config/db.js";
+import { supabase, unwrap, isUuid, fetchAll } from "../config/db.js";
 import { toPosition } from "./Position.model.js";
 
 const SELECT = "*, position:positions(*)";
@@ -47,7 +47,8 @@ const toRow = (b = {}) => {
 
 const Employee = {
   async find() {
-    return unwrap(await supabase.from("employees").select(SELECT).order("created_at")).map(toEmployee);
+    const rows = await fetchAll(() => supabase.from("employees").select(SELECT).order("created_at").order("id"));
+    return rows.map(toEmployee);
   },
 
   async findById(id) {

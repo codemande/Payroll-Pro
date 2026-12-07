@@ -77,6 +77,22 @@ test("login with missing credentials -> 400 without touching the database", asyn
   assert.equal(res.status, 400);
 });
 
+test("login rejects badly shaped input with a readable 400 message", async () => {
+  const res = await call("POST", "/api/auth/login", { body: { email: ["x"], password: "p" } });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).message, /Email must be text/);
+});
+
+test("malformed JSON bodies get a JSON 400", async () => {
+  const res = await fetch(base + "/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{not json",
+  });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).message, /not valid JSON/);
+});
+
 test("logout is public and clears the cookie", async () => {
   const res = await call("POST", "/api/auth/logout");
   assert.equal(res.status, 200);

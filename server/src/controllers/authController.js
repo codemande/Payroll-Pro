@@ -3,6 +3,8 @@ import Profile from "../models/Profile.model.js";
 import Role from "../models/Role.model.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { validate } from "../utils/validators.js";
+import { registerSchema, loginSchema } from "../utils/schemas.js";
 
 // Production: client and API are on different sites, so the cookie must be SameSite=None + Secure (HTTPS).
 // Development (http://localhost): browsers reject SameSite=None without Secure, so use Lax.
@@ -19,16 +21,12 @@ const cookieOptions = {
 const register = async (req, res) => {
   let user;
   try {
-    const { email, password, fullName, role } = req.body;
+    const parsed = validate(req.body, registerSchema);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const { email, password, fullName, role } = parsed.value;
 
-    if (![email, password, fullName].every((v) => typeof v === "string" && v.trim() !== "")) {
-      return res.status(400).json({ message: "email, password and fullName are required" });
-    }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      return res.status(400).json({ message: "Email is not valid" });
-    }
-    if (String(password).length < 8) {
-      return res.status(400).json({ message: "Password must be at least 8 characters" });
+    if (role !== undefined && role !== null && !["admin", "user"].includes(role)) {
+      return res.status(400).json({ message: 'Role must be "admin" or "user"' });
     }
 
     const isFirstUser = !(await User.hasAny());
@@ -40,7 +38,7 @@ const register = async (req, res) => {
     const passwordHash = await bcrypt.hash(password, 10);
     user = await User.create({ email, passwordHash });
 
-    await Profile.create({ userId: user.id, fullName: String(fullName).trim() });
+    await Profile.create({ userId: user.id, fullName });
 
     if (isFirstUser || role === "admin") {
       await Role.create({ userId: user.id, role: "admin" });
@@ -56,9 +54,11 @@ const register = async (req, res) => {
 // SignIn controller
 const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const parsed = validate(req.body, loginSchema);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const { email, password } = parsed.value;
 
-    const user = typeof email === "string" && typeof password === "string" && email && password ? await User.findByEmail(email) : null;
+    const user = await User.findByEmail(email);
 
     if (!user) {
       return res.status(400).json({ message: "Invalid credentials" });

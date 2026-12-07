@@ -23,18 +23,20 @@ export default function DashboardPage() {
     },
   });
 
-  const totalMonthly = employees.reduce(
-    (sum, e) => sum + Number(e.baseSalary || 0),
-    0
-  );
+  // Totals come from the server so the 13-month rule and rounding live in one place
+  const { data: summary } = useQuery({
+    queryKey: ["payroll-summary"],
+    queryFn: async () => {
+      const res = await api.get("/payroll");
+      return res.data;
+    },
+  });
 
-  const totalYearly = totalMonthly * 13;
-
-  const totalTax = employees.reduce(
-    (sum, e) =>
-      sum + (Number(e.baseSalary || 0) * Number(e.taxRate || 0)) / 100,
-    0
-  );
+  const months = summary?.monthsPerYear ?? 13;
+  const totalMonthly = summary?.totals.gross ?? 0;
+  const totalYearly = summary?.totals.yearlyGross ?? 0;
+  const totalTax = summary?.totals.tax ?? 0;
+  const totalYearlyTax = summary?.totals.yearlyTax ?? 0;
 
   const positionCounts = {};
 
@@ -57,7 +59,7 @@ export default function DashboardPage() {
     { label: "Total Employees", value: employees.length, icon: Users, color: "accent" },
     { label: "Positions", value: positions.length, icon: Briefcase, color: "success" },
     { label: "Monthly Payroll", value: `$${totalMonthly.toLocaleString()}`, icon: DollarSign, color: "accent" },
-    { label: "Yearly Payroll (13mo)", value: `$${totalYearly.toLocaleString()}`, icon: TrendingUp, color: "success" },
+    { label: `Yearly Payroll (${months}mo)`, value: `$${totalYearly.toLocaleString()}`, icon: TrendingUp, color: "success" },
   ];
 
   return (
@@ -125,9 +127,9 @@ export default function DashboardPage() {
               </p>
             </div>
             <div className="dashboard-tax-box">
-              <p className="dashboard-tax-label">Yearly Tax Obligations (13mo)</p>
+              <p className="dashboard-tax-label">Yearly Tax Obligations ({months}mo)</p>
               <p className="dashboard-tax-value">
-                ${(totalTax * 13).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                ${totalYearlyTax.toLocaleString(undefined, { minimumFractionDigits: 2 })}
               </p>
             </div>
           </div>

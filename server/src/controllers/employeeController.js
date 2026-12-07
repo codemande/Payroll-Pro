@@ -1,43 +1,16 @@
 import Employee from "../models/Employee.model.js";
 import { syncEmployeeSalary } from "../utils/salarySync.js";
-import { sendDbError, isBlank } from "../utils/httpErrors.js";
-
-// Returns an error message, or null when the (possibly partial) body is valid.
-const validateEmployee = (b, { requireAll }) => {
-  if (requireAll || b.employeeNumber !== undefined) {
-    if (isBlank(b.employeeNumber)) return "Employee number is required";
-  }
-  if (requireAll || b.firstName !== undefined) {
-    if (isBlank(b.firstName)) return "First name is required";
-  }
-  if (requireAll || b.lastName !== undefined) {
-    if (isBlank(b.lastName)) return "Last name is required";
-  }
-  if (b.email !== undefined && b.email !== "" && b.email !== null && !/^\S+@\S+\.\S+$/.test(b.email)) {
-    return "Email is not valid";
-  }
-  if (b.hireDate !== undefined && b.hireDate !== "" && Number.isNaN(new Date(b.hireDate).getTime())) {
-    return "Hire date is not valid";
-  }
-  if (b.baseSalary !== undefined && b.baseSalary !== "") {
-    const n = Number(b.baseSalary);
-    if (!Number.isFinite(n) || n < 0) return "Base salary must be a number of 0 or more";
-  }
-  if (b.taxRate !== undefined && b.taxRate !== "") {
-    const n = Number(b.taxRate);
-    if (!Number.isFinite(n) || n < 0 || n > 100) return "Tax rate must be between 0 and 100";
-  }
-  if (b.isActive !== undefined && typeof b.isActive !== "boolean") return "isActive must be true or false";
-  return null;
-};
+import { sendDbError } from "../utils/httpErrors.js";
+import { validate } from "../utils/validators.js";
+import { employeeSchema } from "../utils/schemas.js";
 
 /* Create Employee */
 const createEmployee = async (req, res) => {
   try {
-    const problem = validateEmployee(req.body, { requireAll: true });
-    if (problem) return res.status(400).json({ message: problem });
+    const parsed = validate(req.body, employeeSchema);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
 
-    const employee = await Employee.create(req.body);
+    const employee = await Employee.create(parsed.value);
 
     res.status(201).json(employee);
   } catch (error) {
@@ -76,12 +49,12 @@ const getEmployeeById = async (req, res) => {
 const updateEmployee = async (req, res) => {
   try {
     // eslint-disable-next-line no-unused-vars
-    const { baseSalary, ...changes } = req.body;
+    const { baseSalary, ...changes } = req.body && typeof req.body === "object" ? req.body : {};
 
-    const problem = validateEmployee(changes, { requireAll: false });
-    if (problem) return res.status(400).json({ message: problem });
+    const parsed = validate(changes, employeeSchema, { partial: true });
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
 
-    const employee = await Employee.update(req.params.id, changes);
+    const employee = await Employee.update(req.params.id, parsed.value);
 
     if (!employee) {
       return res.status(404).json({ message: "Employee not found" });

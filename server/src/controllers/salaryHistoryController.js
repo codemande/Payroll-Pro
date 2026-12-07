@@ -2,21 +2,20 @@ import SalaryHistory from "../models/SalaryHistory.model.js";
 import Employee from "../models/Employee.model.js";
 import { isUuid } from "../config/db.js";
 import { syncEmployeeSalary } from "../utils/salarySync.js";
-import { parseSalary, parseEffectiveDate, pickSalaryBefore } from "../utils/salaryHistoryMath.js";
+import { pickSalaryBefore } from "../utils/salaryHistoryMath.js";
+import { validate } from "../utils/validators.js";
+import { salaryHistorySchema } from "../utils/schemas.js";
 
 /* Create Salary Record
    previousSalary is computed here, never taken from the client. */
 const addSalaryHistory = async (req, res) => {
   try {
-    const { newSalary, effectiveDate, reason } = req.body;
     const employeeId = req.params.id;
 
-    const salary = parseSalary(newSalary);
-    if (salary.error) return res.status(400).json({ message: salary.error });
-
-    const date = parseEffectiveDate(effectiveDate);
-    if (date.error) return res.status(400).json({ message: date.error });
-    const effective = date.value || new Date();
+    const parsed = validate(req.body, salaryHistorySchema);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const { newSalary, effectiveDate, reason } = parsed.value;
+    const effective = effectiveDate ? new Date(effectiveDate) : new Date();
 
     const employee = await Employee.findById(employeeId);
     if (!employee) return res.status(404).json({ message: "Employee not found" });
@@ -27,7 +26,7 @@ const addSalaryHistory = async (req, res) => {
     const history = await SalaryHistory.create({
       employeeId,
       previousSalary,
-      newSalary: salary.value,
+      newSalary,
       effectiveDate: effective.toISOString(),
       reason,
     });
@@ -54,20 +53,10 @@ const getSalaryHistory = async (req, res) => {
 /* Update a Salary History (newSalary, effectiveDate, reason only) */
 const updateSalaryHistory = async (req, res) => {
   try {
-    const { newSalary, effectiveDate, reason } = req.body;
-    const changes = {};
-
-    if (newSalary !== undefined) {
-      const salary = parseSalary(newSalary);
-      if (salary.error) return res.status(400).json({ message: salary.error });
-      changes.newSalary = salary.value;
-    }
-    if (effectiveDate !== undefined) {
-      const date = parseEffectiveDate(effectiveDate);
-      if (date.error || !date.value) return res.status(400).json({ message: date.error || "effectiveDate is required" });
-      changes.effectiveDate = date.value.toISOString();
-    }
-    if (reason !== undefined) changes.reason = reason;
+    const parsed = validate(req.body, salaryHistorySchema, { partial: true });
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const changes = parsed.value;
+    if (changes.effectiveDate) changes.effectiveDate = new Date(changes.effectiveDate).toISOString();
 
     const history = await SalaryHistory.update(req.params.historyId, req.params.id, changes);
 

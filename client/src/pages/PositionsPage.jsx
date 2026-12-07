@@ -17,6 +17,7 @@ import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
+import { validatePosition } from "../lib/validation";
 
 import "../styles/positions.css";
 import "../styles/actions.css";
@@ -130,13 +131,15 @@ export default function PositionsPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const err = validatePosition(form);
+                if (err) return toast.error(err);
                 addPosition.mutate();
               }}
               className="positions-form"
             >
               <div className="positions-form-group">
-                <Label>Title</Label>
-                <Input
+                <Label htmlFor="f18-title">Title</Label>
+                <Input id="f18-title"
                   value={form.title}
                   onChange={(e) =>
                     setForm({ ...form, title: e.target.value })
@@ -146,8 +149,8 @@ export default function PositionsPage() {
               </div>
 
               <div className="positions-form-group">
-                <Label>Department</Label>
-                <Input
+                <Label htmlFor="f19-department">Department</Label>
+                <Input id="f19-department"
                   value={form.department}
                   onChange={(e) =>
                     setForm({ ...form, department: e.target.value })
@@ -211,17 +214,19 @@ export default function PositionsPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const err = validatePosition(editing);
+                if (err) return toast.error(err);
                 updatePosition.mutate();
               }}
               className="positions-form"
             >
               <div className="positions-form-group">
-                <Label>Title</Label>
-                <Input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} required />
+                <Label htmlFor="f20-title">Title</Label>
+                <Input id="f20-title" value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} required />
               </div>
               <div className="positions-form-group">
-                <Label>Department</Label>
-                <Input value={editing.department} onChange={(e) => setEditing({ ...editing, department: e.target.value })} required />
+                <Label htmlFor="f21-department">Department</Label>
+                <Input id="f21-department" value={editing.department} onChange={(e) => setEditing({ ...editing, department: e.target.value })} required />
               </div>
               <Button type="submit" className="positions-submit-btn" disabled={updatePosition.isPending}>
                 {updatePosition.isPending ? "Saving..." : "Save Changes"}

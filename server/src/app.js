@@ -36,4 +36,13 @@ app.use("/api/positions", positionRoutes);
 app.use("/api/payroll", payrollRoutes);
 app.use("/api/deduction-types", deductionTypeRoute);
 
+// Always answer errors as JSON (bad JSON bodies, etc.) instead of Express's HTML page
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (err?.type === "entity.parse.failed") return res.status(400).json({ message: "Request body is not valid JSON" });
+  if (err?.type === "entity.too.large") return res.status(413).json({ message: "Request body is too large" });
+  console.error("Unhandled error:", err);
+  res.status(500).json({ message: "Server error" });
+});
+
 export default app;

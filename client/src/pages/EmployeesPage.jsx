@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
 import { toCsv, downloadCsv } from "../lib/csv";
+import { validateEmployee } from "../lib/validation";
 
 import "../styles/employees.css";
 import "../styles/actions.css";
@@ -208,7 +209,7 @@ export default function EmployeesPage() {
     });
 
   const filtered = employees.filter((e) =>
-    `${e.firstName} ${e.lastName} ${e.employeeNumber} ${e.position?.title}`
+    `${e.firstName} ${e.lastName} ${e.employeeNumber} ${e.position?.title || ""}`
       .toLowerCase()
       .includes(search.toLowerCase())
   );
@@ -233,38 +234,40 @@ export default function EmployeesPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const err = validateEmployee(form);
+                if (err) return toast.error(err);
                 addEmployee.mutate();
               }}
               className="employees-form-grid"
             >
               <div className="employees-form-item">
-                <Label>Employee #</Label>
-                <Input value={form.employeeNumber} onChange={(e) => setForm({ ...form, employeeNumber: e.target.value })} required />
+                <Label htmlFor="f1-employee">Employee #</Label>
+                <Input id="f1-employee" value={form.employeeNumber} onChange={(e) => setForm({ ...form, employeeNumber: e.target.value })} required />
               </div>
               <div className="employees-form-item">
-                <Label>Hire Date</Label>
-                <Input type="date" value={form.hireDate} onChange={(e) => setForm({ ...form, hireDate: e.target.value })} required />
+                <Label htmlFor="f2-hire-date">Hire Date</Label>
+                <Input id="f2-hire-date" type="date" value={form.hireDate} onChange={(e) => setForm({ ...form, hireDate: e.target.value })} required />
               </div>
               <div className="employees-form-item">
-                <Label>First Name</Label>
-                <Input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
+                <Label htmlFor="f3-first-name">First Name</Label>
+                <Input id="f3-first-name" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
               </div>
               <div className="employees-form-item">
-                <Label>Last Name</Label>
-                <Input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required />
+                <Label htmlFor="f4-last-name">Last Name</Label>
+                <Input id="f4-last-name" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required />
               </div>
               <div className="employees-form-item">
-                <Label>Email</Label>
-                <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                <Label htmlFor="f5-email">Email</Label>
+                <Input id="f5-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
               </div>
               <div className="employees-form-item">
-                <Label>Phone</Label>
-                <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                <Label htmlFor="f6-phone">Phone</Label>
+                <Input id="f6-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               </div>
               <div className="employees-form-item">
-                <Label>Position</Label>
+                <Label htmlFor="f16-position">Position</Label>
                 <Select value={form.position} onValueChange={(v) => setForm({ ...form, position: v })}>
-                  <SelectTrigger><SelectValue placeholder="Select position" /></SelectTrigger>
+                  <SelectTrigger id="f16-position"><SelectValue placeholder="Select position" /></SelectTrigger>
                   <SelectContent>
                     {positions.map((p) => (
                       <SelectItem key={p._id} value={p._id}>{p.title}</SelectItem>
@@ -273,12 +276,12 @@ export default function EmployeesPage() {
                 </Select>
               </div>
               <div className="employees-form-item">
-                <Label>Base Salary (Monthly)</Label>
-                <Input type="number" step="0.01" value={form.baseSalary} onChange={(e) => setForm({ ...form, baseSalary: e.target.value })} required />
+                <Label htmlFor="f7-base-salary-monthly">Base Salary (Monthly)</Label>
+                <Input id="f7-base-salary-monthly" type="number" step="0.01" min="0" value={form.baseSalary} onChange={(e) => setForm({ ...form, baseSalary: e.target.value })} required />
               </div>
               <div className="employees-form-item col-span-2">
-                <Label>Tax Rate (%)</Label>
-                <Input type="number" step="0.01" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: e.target.value })} required />
+                <Label htmlFor="f8-tax-rate">Tax Rate (%)</Label>
+                <Input id="f8-tax-rate" type="number" step="0.01" min="0" max="100" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: e.target.value })} required />
               </div>
               <div className="col-span-2">
                 <Button type="submit" className="employees-submit-btn" disabled={addEmployee.isPending}>
@@ -311,7 +314,7 @@ export default function EmployeesPage() {
       <div className="employees-search-wrapper">
         <Search className="employees-search-icon" size={16} />
         <Input
-          placeholder="Search by name, number, or position..."
+          aria-label="Search employees" placeholder="Search by name, number, or position..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="employees-search-input"
@@ -403,38 +406,40 @@ export default function EmployeesPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const err = validateEmployee(editing);
+                if (err) return toast.error(err);
                 updateEmployee.mutate();
               }}
               className="employees-form-grid"
             >
               <div className="employees-form-item">
-                <Label>Employee #</Label>
-                <Input value={editing.employeeNumber} onChange={(e) => setEditing({ ...editing, employeeNumber: e.target.value })} required />
+                <Label htmlFor="f9-employee">Employee #</Label>
+                <Input id="f9-employee" value={editing.employeeNumber} onChange={(e) => setEditing({ ...editing, employeeNumber: e.target.value })} required />
               </div>
               <div className="employees-form-item">
-                <Label>Hire Date</Label>
-                <Input type="date" value={editing.hireDate} onChange={(e) => setEditing({ ...editing, hireDate: e.target.value })} required />
+                <Label htmlFor="f10-hire-date">Hire Date</Label>
+                <Input id="f10-hire-date" type="date" value={editing.hireDate} onChange={(e) => setEditing({ ...editing, hireDate: e.target.value })} required />
               </div>
               <div className="employees-form-item">
-                <Label>First Name</Label>
-                <Input value={editing.firstName} onChange={(e) => setEditing({ ...editing, firstName: e.target.value })} required />
+                <Label htmlFor="f11-first-name">First Name</Label>
+                <Input id="f11-first-name" value={editing.firstName} onChange={(e) => setEditing({ ...editing, firstName: e.target.value })} required />
               </div>
               <div className="employees-form-item">
-                <Label>Last Name</Label>
-                <Input value={editing.lastName} onChange={(e) => setEditing({ ...editing, lastName: e.target.value })} required />
+                <Label htmlFor="f12-last-name">Last Name</Label>
+                <Input id="f12-last-name" value={editing.lastName} onChange={(e) => setEditing({ ...editing, lastName: e.target.value })} required />
               </div>
               <div className="employees-form-item">
-                <Label>Email</Label>
-                <Input type="email" value={editing.email} onChange={(e) => setEditing({ ...editing, email: e.target.value })} />
+                <Label htmlFor="f13-email">Email</Label>
+                <Input id="f13-email" type="email" value={editing.email} onChange={(e) => setEditing({ ...editing, email: e.target.value })} />
               </div>
               <div className="employees-form-item">
-                <Label>Phone</Label>
-                <Input value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} />
+                <Label htmlFor="f14-phone">Phone</Label>
+                <Input id="f14-phone" value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} />
               </div>
               <div className="employees-form-item">
-                <Label>Position</Label>
+                <Label htmlFor="f17-position">Position</Label>
                 <Select value={editing.position} onValueChange={(v) => setEditing({ ...editing, position: v })}>
-                  <SelectTrigger><SelectValue placeholder="Select position" /></SelectTrigger>
+                  <SelectTrigger id="f17-position"><SelectValue placeholder="Select position" /></SelectTrigger>
                   <SelectContent>
                     {positions.map((p) => (
                       <SelectItem key={p._id} value={p._id}>{p.title}</SelectItem>
@@ -443,8 +448,8 @@ export default function EmployeesPage() {
                 </Select>
               </div>
               <div className="employees-form-item">
-                <Label>Tax Rate (%)</Label>
-                <Input type="number" step="0.01" min="0" max="100" value={editing.taxRate} onChange={(e) => setEditing({ ...editing, taxRate: e.target.value })} required />
+                <Label htmlFor="f15-tax-rate">Tax Rate (%)</Label>
+                <Input id="f15-tax-rate" type="number" step="0.01" min="0" max="100" value={editing.taxRate} onChange={(e) => setEditing({ ...editing, taxRate: e.target.value })} required />
               </div>
               <p className="employees-muted-text col-span-2">
                 To change the salary, use "Change Salary" on the employee's detail page so it is recorded in the salary history.

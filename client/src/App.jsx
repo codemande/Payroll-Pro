@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./hooks/useAuth.js";
 import { AuthProvider } from "./contexts/AuthProvider.jsx";
+import { Button } from "./components/ui/button";
 
 import AppLayout from "./components/AppLayout";
 import LoginPage from "./pages/LoginPage";
@@ -19,7 +20,7 @@ import "./styles/app.css";
 const queryClient = new QueryClient();
 
 function ProtectedRoute({ children }) {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, loading, signOut } = useAuth();
 
   if (loading) return <div className="center-screen">Loading...</div>;
 
@@ -30,6 +31,7 @@ function ProtectedRoute({ children }) {
       <div className="access-denied">
         <h2>Access Denied</h2>
         <p>You need admin privileges to access this system.</p>
+        <Button variant="outline" onClick={signOut}>Sign Out</Button>
       </div>
     );
 

@@ -1,19 +1,15 @@
 import DeductionType from "../models/DeductionType.model.js";
-import { sendDbError, isBlank } from "../utils/httpErrors.js";
-
-const validPct = (v) => v !== "" && v !== null && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 100;
+import { sendDbError } from "../utils/httpErrors.js";
+import { validate } from "../utils/validators.js";
+import { deductionTypeSchema } from "../utils/schemas.js";
 
 /* Create Deduction Type */
 const createDeductionType = async (req, res) => {
   try {
-    const { name, description, defaultPercentage } = req.body;
+    const parsed = validate(req.body, deductionTypeSchema);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
 
-    if (isBlank(name)) return res.status(400).json({ message: "Name is required" });
-    if (defaultPercentage !== undefined && !validPct(defaultPercentage)) {
-      return res.status(400).json({ message: "Default percentage must be between 0 and 100" });
-    }
-
-    const deductionType = await DeductionType.create({ name: name.trim(), description, defaultPercentage });
+    const deductionType = await DeductionType.create(parsed.value);
 
     res.status(201).json(deductionType);
   } catch (error) {
@@ -33,24 +29,9 @@ const getDeductionTypes = async (req, res) => {
 /* Update Deduction Type (name, description, defaultPercentage, isActive) */
 const updateDeductionType = async (req, res) => {
   try {
-    const { name, description, defaultPercentage, isActive } = req.body;
-    const changes = {};
-
-    if (name !== undefined) {
-      if (isBlank(name)) return res.status(400).json({ message: "Name cannot be empty" });
-      changes.name = name.trim();
-    }
-    if (description !== undefined) changes.description = description;
-    if (defaultPercentage !== undefined) {
-      if (!validPct(defaultPercentage)) {
-        return res.status(400).json({ message: "Default percentage must be between 0 and 100" });
-      }
-      changes.defaultPercentage = defaultPercentage;
-    }
-    if (isActive !== undefined) {
-      if (typeof isActive !== "boolean") return res.status(400).json({ message: "isActive must be true or false" });
-      changes.isActive = isActive;
-    }
+    const parsed = validate(req.body, deductionTypeSchema, { partial: true });
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const changes = parsed.value;
 
     const deductionType = await DeductionType.update(req.params.id, changes);
     if (!deductionType) return res.status(404).json({ message: "Deduction type not found" });
