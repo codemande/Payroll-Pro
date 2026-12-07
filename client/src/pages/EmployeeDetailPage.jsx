@@ -66,6 +66,15 @@ export default function EmployeeDetailPage() {
     },
   });
 
+  // Payroll is calculated on the server (single source of truth)
+  const { data: payroll } = useQuery({
+    queryKey: ["payroll", id],
+    queryFn: async () => {
+      const res = await api.get(`/payroll/${id}`);
+      return res.data;
+    },
+  });
+
   const { data: deductionTypes = [] } = useQuery({
     queryKey: ["deduction-types"],
     queryFn: async () => {
@@ -86,6 +95,7 @@ export default function EmployeeDetailPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["employee", id] });
+      queryClient.invalidateQueries({ queryKey: ["payroll", id] });
       queryClient.invalidateQueries({ queryKey: ["salary-history", id] });
       queryClient.invalidateQueries({ queryKey: ["employees"] });
       setSalaryDialogOpen(false);
@@ -107,6 +117,7 @@ export default function EmployeeDetailPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["employee-deductions", id] });
+      queryClient.invalidateQueries({ queryKey: ["payroll", id] });
       setDeductionDialogOpen(false);
       setDeductionForm({ 
         deduction_type_id: "", 
@@ -123,17 +134,12 @@ export default function EmployeeDetailPage() {
     return <p className="employee-detail-loading">Loading...</p>;
   }
 
-  const monthlySalary = Number(employee.baseSalary);
-  const monthlyTax = (monthlySalary * Number(employee.taxRate)) / 100;
-  const activeDeductions = deductions.filter((d) => d.isActive);
-  const totalDeductionPct = activeDeductions.reduce((sum, d) => sum + Number(d.percentage), 0);
-  const monthlyDeductions = (monthlySalary * totalDeductionPct) / 100;
-  const monthlyNet = monthlySalary - monthlyTax - monthlyDeductions;
-  
-  const yearlySalary = monthlySalary * 13;
-  const yearlyTax = monthlyTax * 13;
-  const yearlyDeductions = monthlyDeductions * 13;
-  const yearlyNet = monthlyNet * 13;
+  if (!payroll) {
+    return <p className="employee-detail-loading">Loading...</p>;
+  }
+
+  const monthlySalary = payroll.monthly.gross;
+  const months = payroll.monthsPerYear;
 
   return (
     <div className="employee-detail-page">
@@ -162,26 +168,26 @@ export default function EmployeeDetailPage() {
           </CardHeader>
           <CardContent className="employee-detail-card-content">
             <Row label="Gross Salary" value={monthlySalary} />
-            <Row label={`Tax (${employee.taxRate}%)`} value={-monthlyTax} negative />
-            {activeDeductions.map((d) => (
-              <Row key={d._id} label={`${d.deductionType?.name} (${d.percentage}%)`} value={-(monthlySalary * Number(d.percentage)) / 100} negative />
+            <Row label={`Tax (${employee.taxRate}%)`} value={-payroll.monthly.tax} negative />
+            {payroll.monthly.deductions.map((d) => (
+              <Row key={d.id} label={`${d.name} (${d.percentage}%)`} value={-d.amount} negative />
             ))}
             <div className="employee-detail-net-wrapper">
-              <Row label="Net Salary" value={monthlyNet} bold />
+              <Row label="Net Salary" value={payroll.monthly.net} bold />
             </div>
           </CardContent>
         </Card>
 
         <Card className="employee-detail-card-border">
           <CardHeader>
-            <CardTitle className="employee-detail-card-title">Yearly Breakdown (13 Months)</CardTitle>
+            <CardTitle className="employee-detail-card-title">Yearly Breakdown ({months} Months)</CardTitle>
           </CardHeader>
           <CardContent className="employee-detail-card-content">
-            <Row label="Gross Salary" value={yearlySalary} />
-            <Row label="Total Tax" value={-yearlyTax} negative />
-            <Row label="Total Deductions" value={-yearlyDeductions} negative />
+            <Row label="Gross Salary" value={payroll.yearly.gross} />
+            <Row label="Total Tax" value={-payroll.yearly.tax} negative />
+            <Row label="Total Deductions" value={-payroll.yearly.totalDeductions} negative />
             <div className="employee-detail-net-wrapper">
-              <Row label="Net Salary" value={yearlyNet} bold />
+              <Row label="Net Salary" value={payroll.yearly.net} bold />
             </div>
           </CardContent>
         </Card>
