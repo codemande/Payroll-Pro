@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../services/api";
+import { downloadPayslip } from "../lib/payslip";
+import { getErrorMessage } from "../lib/errors";
 
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -21,9 +23,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { ArrowLeft, Plus, Pencil } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Download } from "lucide-react";
 
-import { toast } from "sonner"; 
+import { toast } from "sonner";
+import "../styles/actions.css"; 
 import "../styles/employee-detail.css";
 
 export default function EmployeeDetailPage() {
@@ -36,6 +39,8 @@ export default function EmployeeDetailPage() {
   const [newSalary, setNewSalary] = useState("");
   const [salaryReason, setSalaryReason] = useState("");
   const [salaryDate, setSalaryDate] = useState("");
+  const [payslipMonth, setPayslipMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [payslipBusy, setPayslipBusy] = useState(false);
   const [editingHistory, setEditingHistory] = useState(null); // { _id, newSalary, effectiveDate, reason }
   const [deductionForm, setDeductionForm] = useState({ 
     deduction_type_id: "", 
@@ -76,6 +81,18 @@ export default function EmployeeDetailPage() {
       return res.data;
     },
   });
+
+  const handlePayslip = async () => {
+    setPayslipBusy(true);
+    try {
+      const res = await api.get(`/payroll/${id}`, { params: { period: payslipMonth } });
+      await downloadPayslip({ employee, payroll: res.data, period: payslipMonth });
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to create payslip"));
+    } finally {
+      setPayslipBusy(false);
+    }
+  };
 
   const { data: deductionTypes = [] } = useQuery({
     queryKey: ["deduction-types"],
@@ -179,9 +196,21 @@ export default function EmployeeDetailPage() {
             #{employee.employeeNumber} · {employee.position?.title || "No position"} · {employee.position?.department || ""}
           </p>
         </div>
-        <span className={`employee-detail-status ${employee.isActive ? "active" : "inactive"}`}>
-          {employee.isActive ? "Active" : "Inactive"}
-        </span>
+        <div className="row-actions">
+          <Input
+            type="month"
+            aria-label="Payslip month"
+            value={payslipMonth}
+            onChange={(e) => setPayslipMonth(e.target.value)}
+            style={{ width: "10.5rem" }}
+          />
+          <Button variant="outline" size="sm" onClick={handlePayslip} disabled={payslipBusy || !payslipMonth}>
+            <Download size={14} /> {payslipBusy ? "Creating..." : "Download payslip"}
+          </Button>
+          <span className={`employee-detail-status ${employee.isActive ? "active" : "inactive"}`}>
+            {employee.isActive ? "Active" : "Inactive"}
+          </span>
+        </div>
       </div>
 
       <div className="employee-detail-grid">

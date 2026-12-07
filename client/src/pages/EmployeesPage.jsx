@@ -21,10 +21,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { Plus, Search, Eye, Pencil, Trash2, UserX, UserCheck } from "lucide-react";
+import { Plus, Search, Eye, Pencil, Trash2, UserX, UserCheck, Download } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
+import { toCsv, downloadCsv } from "../lib/csv";
 
 import "../styles/employees.css";
 import "../styles/actions.css";
@@ -35,6 +36,8 @@ export default function EmployeesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null); // employee form being edited
   const [deleting, setDeleting] = useState(null); // employee pending delete confirmation
+  const [exportMonth, setExportMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [exporting, setExporting] = useState(false);
   const [form, setForm] = useState({
     employeeNumber: "",
     firstName: "",
@@ -138,6 +141,59 @@ export default function EmployeesPage() {
     },
   });
 
+  // CSV of the employees currently shown (respects the search box)
+  const exportEmployees = () => {
+    const csv = toCsv(filtered, [
+      { header: "Employee #", value: (e) => e.employeeNumber },
+      { header: "First name", value: (e) => e.firstName },
+      { header: "Last name", value: (e) => e.lastName },
+      { header: "Email", value: (e) => e.email },
+      { header: "Phone", value: (e) => e.phone },
+      { header: "Position", value: (e) => e.position?.title },
+      { header: "Department", value: (e) => e.position?.department },
+      { header: "Hire date", value: (e) => (e.hireDate ? String(e.hireDate).slice(0, 10) : "") },
+      { header: "Status", value: (e) => (e.isActive ? "Active" : "Inactive") },
+      { header: "Monthly salary", value: (e) => e.baseSalary },
+      { header: "Tax rate (%)", value: (e) => e.taxRate },
+    ]);
+    downloadCsv(`employees-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  };
+
+  // CSV of the server's payroll summary for the chosen month (active employees)
+  const exportPayroll = async () => {
+    setExporting(true);
+    try {
+      const res = await api.get("/payroll", { params: { period: exportMonth } });
+      const { rows, totals } = res.data;
+      const columns = [
+        { header: "Employee #", value: (r) => r.employeeNumber },
+        { header: "Name", value: (r) => r.name },
+        { header: "Position", value: (r) => r.position },
+        { header: "Gross", value: (r) => r.gross },
+        { header: "Tax", value: (r) => r.tax },
+        { header: "Other deductions", value: (r) => r.totalDeductions },
+        { header: "Net", value: (r) => r.net },
+        { header: "Yearly net", value: (r) => r.yearlyNet },
+      ];
+      const totalRow = {
+        employeeNumber: "",
+        name: "TOTAL",
+        position: "",
+        gross: totals.gross,
+        tax: totals.tax,
+        totalDeductions: totals.totalDeductions,
+        net: totals.net,
+        yearlyNet: totals.yearlyNet,
+      };
+      downloadCsv(`payroll-${exportMonth}.csv`, toCsv([...rows, totalRow], columns));
+      toast.success("Payroll exported");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to export payroll"));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const openEdit = (emp) =>
     setEditing({
       _id: emp._id,
@@ -232,6 +288,23 @@ export default function EmployeesPage() {
             </form>
           </DialogContent>
         </Dialog>
+      </div>
+
+      {/* Export */}
+      <div className="row-actions" style={{ marginBottom: "1rem", flexWrap: "wrap" }}>
+        <Button variant="outline" size="sm" onClick={exportEmployees} disabled={filtered.length === 0}>
+          <Download size={14} /> Export employees (CSV)
+        </Button>
+        <Input
+          type="month"
+          aria-label="Payroll month"
+          value={exportMonth}
+          onChange={(e) => setExportMonth(e.target.value)}
+          style={{ width: "10.5rem" }}
+        />
+        <Button variant="outline" size="sm" onClick={exportPayroll} disabled={exporting || !exportMonth}>
+          <Download size={14} /> {exporting ? "Exporting..." : "Export payroll (CSV)"}
+        </Button>
       </div>
 
       {/* Search */}

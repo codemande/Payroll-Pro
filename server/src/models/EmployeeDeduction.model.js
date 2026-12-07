@@ -25,6 +25,11 @@ const EmployeeDeduction = {
     return toEmployeeDeduction(unwrap(await supabase.from("employee_deductions").insert(row).select(SELECT).single()));
   },
 
+  // All active deductions for every employee (used by the payroll summary)
+  async findAllActive() {
+    return unwrap(await supabase.from("employee_deductions").select(SELECT).eq("is_active", true)).map(toEmployeeDeduction);
+  },
+
   async findByEmployee(employeeId, { activeOnly = false } = {}) {
     let q = supabase.from("employee_deductions").select(SELECT).eq("employee_id", employeeId).order("created_at");
     if (activeOnly) q = q.eq("is_active", true);

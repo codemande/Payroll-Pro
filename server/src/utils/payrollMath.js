@@ -21,6 +21,8 @@ export const deductionApplies = (d, periodStart, periodEnd) => {
   return true;
 };
 
+export const toCentsAmount = toCents;
+
 export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = new Date(), monthsPerYear }) => {
   const { start, end } = monthBounds(asOf);
 
