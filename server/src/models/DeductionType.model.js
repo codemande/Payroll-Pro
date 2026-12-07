@@ -29,8 +29,10 @@ const DeductionType = {
 
   async update(id, body) {
     if (!isUuid(id)) return null;
+    const row = toRow(body);
+    if (Object.keys(row).length === 0) return this.findById(id);
     return toDeductionType(
-      unwrap(await supabase.from("deduction_types").update(toRow(body)).eq("id", id).select().maybeSingle())
+      unwrap(await supabase.from("deduction_types").update(row).eq("id", id).select().maybeSingle())
     );
   },
 

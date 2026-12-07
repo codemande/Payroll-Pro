@@ -37,7 +37,7 @@ export default function PositionsPage() {
   });
 
   const { data: employees = [] } = useQuery({
-    queryKey: ["employees"],
+    queryKey: ["employees", "active"], // filtered below, so it must not share the unfiltered ["employees"] cache entry
     queryFn: async () => {
       const res = await api.get("/employees");
       return res.data.filter((e) => e.isActive !== false);

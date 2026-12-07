@@ -30,6 +30,7 @@ const Position = {
   async update(id, body) {
     if (!isUuid(id)) return null;
     const row = pick(body, ["title", "department"]);
+    if (Object.keys(row).length === 0) return this.findById(id);
     return toPosition(unwrap(await supabase.from("positions").update(row).eq("id", id).select().maybeSingle()));
   },
 

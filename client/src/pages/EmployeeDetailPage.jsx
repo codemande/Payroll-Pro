@@ -49,7 +49,7 @@ export default function EmployeeDetailPage() {
     end_date: "" 
   });
 
-  const { data: employee, isLoading } = useQuery({
+  const { data: employee, isLoading, isError: employeeError } = useQuery({
     queryKey: ["employee", id],
     queryFn: async () => {
       const res = await api.get(`/employees/${id}`);
@@ -74,7 +74,7 @@ export default function EmployeeDetailPage() {
   });
 
   // Payroll is calculated on the server (single source of truth)
-  const { data: payroll } = useQuery({
+  const { data: payroll, isError: payrollError } = useQuery({
     queryKey: ["payroll", id],
     queryFn: async () => {
       const res = await api.get(`/payroll/${id}`);
@@ -170,8 +170,23 @@ export default function EmployeeDetailPage() {
     onError: (err) => toast.error(err.message),
   });
 
+  if (employeeError) {
+    return (
+      <div className="employee-detail-page">
+        <Button variant="ghost" className="employee-detail-back-btn" onClick={() => navigate("/employees")}>
+          <ArrowLeft size={16} /> Back to Employees
+        </Button>
+        <p className="employee-detail-loading">Employee not found or could not be loaded.</p>
+      </div>
+    );
+  }
+
   if (isLoading || !employee) {
     return <p className="employee-detail-loading">Loading...</p>;
+  }
+
+  if (payrollError) {
+    return <p className="employee-detail-loading">Could not calculate payroll for this employee.</p>;
   }
 
   if (!payroll) {

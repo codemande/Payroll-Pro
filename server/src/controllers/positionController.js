@@ -51,7 +51,7 @@ const deletePosition = async (req, res) => {
     const inUse = await Position.countEmployees(position.id);
     if (inUse > 0) {
       return res.status(409).json({
-        message: `Cannot delete "${position.title}": ${inUse} employee${inUse === 1 ? "" : "s"} still ${inUse === 1 ? "has" : "have"} this position. Reassign them first.`,
+        message: `Cannot delete "${position.title}": ${inUse} employee${inUse === 1 ? "" : "s"} (including inactive ones) still ${inUse === 1 ? "has" : "have"} this position. Reassign them first.`,
       });
     }
 

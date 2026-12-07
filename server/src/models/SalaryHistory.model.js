@@ -35,10 +35,25 @@ const SalaryHistory = {
     ).map(toSalaryHistory);
   },
 
-  async update(id, body) {
-    if (!isUuid(id)) return null;
+  // employeeId scopes the update so a record can only be changed via its own employee's URL
+  async update(id, employeeId, body) {
+    if (!isUuid(id) || !isUuid(employeeId)) return null;
+    const row = toRow(body);
+    if (Object.keys(row).length === 0) {
+      return toSalaryHistory(
+        unwrap(await supabase.from("salary_history").select("*").eq("id", id).eq("employee_id", employeeId).maybeSingle())
+      );
+    }
     return toSalaryHistory(
-      unwrap(await supabase.from("salary_history").update(toRow(body)).eq("id", id).select().maybeSingle())
+      unwrap(
+        await supabase
+          .from("salary_history")
+          .update(row)
+          .eq("id", id)
+          .eq("employee_id", employeeId)
+          .select()
+          .maybeSingle()
+      )
     );
   },
 };

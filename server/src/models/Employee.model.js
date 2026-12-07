@@ -34,6 +34,8 @@ const toRow = (b = {}) => {
     isActive: "is_active",
   };
   for (const [k, col] of Object.entries(map)) if (b[k] !== undefined && b[k] !== "") row[col] = b[k];
+  // an empty email / phone means "clear it"
+  for (const [k, col] of [["email", "email"], ["phone", "phone"]]) if (b[k] === "" || b[k] === null) row[col] = null;
   if (b.position !== undefined) {
     const p = b.position && typeof b.position === "object" ? b.position._id || b.position.id : b.position;
     row.position_id = p ? p : null;
@@ -59,8 +61,10 @@ const Employee = {
 
   async update(id, body) {
     if (!isUuid(id)) return null;
+    const row = toRow(body);
+    if (Object.keys(row).length === 0) return this.findById(id); // nothing to change
     return toEmployee(
-      unwrap(await supabase.from("employees").update(toRow(body)).eq("id", id).select(SELECT).maybeSingle())
+      unwrap(await supabase.from("employees").update(row).eq("id", id).select(SELECT).maybeSingle())
     );
   },
 

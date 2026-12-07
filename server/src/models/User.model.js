@@ -16,7 +16,7 @@ export const publicUser = (u) => u && { _id: u._id, id: u.id, email: u.email, cr
 const User = {
   async findByEmail(email) {
     const data = unwrap(
-      await supabase.from("users").select("*").ilike("email", String(email).trim()).maybeSingle()
+      await supabase.from("users").select("*").eq("email", String(email).trim().toLowerCase()).maybeSingle()
     );
     return toUser(data);
   },

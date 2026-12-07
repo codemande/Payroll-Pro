@@ -21,8 +21,11 @@ const register = async (req, res) => {
   try {
     const { email, password, fullName, role } = req.body;
 
-    if (!email || !password || !fullName) {
+    if (![email, password, fullName].every((v) => typeof v === "string" && v.trim() !== "")) {
       return res.status(400).json({ message: "email, password and fullName are required" });
+    }
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      return res.status(400).json({ message: "Email is not valid" });
     }
     if (String(password).length < 8) {
       return res.status(400).json({ message: "Password must be at least 8 characters" });
@@ -55,7 +58,7 @@ const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const user = email && password ? await User.findByEmail(email) : null;
+    const user = typeof email === "string" && typeof password === "string" && email && password ? await User.findByEmail(email) : null;
 
     if (!user) {
       return res.status(400).json({ message: "Invalid credentials" });
