@@ -35,7 +35,7 @@ export default function PositionsPage() {
     queryKey: ["employees"],
     queryFn: async () => {
       const res = await api.get("/employees");
-      return res.data.filter((e) => e.is_active !== false);
+      return res.data.filter((e) => e.isActive !== false);
     },
   });
 
@@ -60,7 +60,7 @@ export default function PositionsPage() {
       const empPosId =
         typeof e.position === "object"
           ? e.position?._id
-          : e.position || e.position_id;
+          : e.position;
       return empPosId === posId;
     }).length;
 

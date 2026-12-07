@@ -18,7 +18,7 @@ router.put("/:id", auth, admin, updateEmployee );
 router.delete("/:id", auth, admin, deleteEmployee );
 
 // Nested Routes
-router.use("/:id/deductions", deductionRoutes);
-router.use("/:id/salary-history", SalaryHistoryRoutes);
+router.use("/:id/deductions", auth, admin, deductionRoutes);
+router.use("/:id/salary-history", auth, admin, SalaryHistoryRoutes);
 
 export default router;

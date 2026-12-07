@@ -258,7 +258,7 @@ export default function EmployeeDetailPage() {
                       <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
                       <SelectContent>
                         {deductionTypes.map((dt) => (
-                          <SelectItem key={dt._id} value={dt._id}>{dt.name} ({dt.default_percentage}%)</SelectItem>
+                          <SelectItem key={dt._id} value={dt._id}>{dt.name} ({dt.defaultPercentage}%)</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
