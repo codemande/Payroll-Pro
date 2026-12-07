@@ -1,4 +1,4 @@
-import { supabase, unwrap } from "../config/db.js";
+import { supabase, unwrap, isUuid } from "../config/db.js";
 
 export const toDeductionType = (r) =>
   r && {
@@ -12,7 +12,41 @@ export const toDeductionType = (r) =>
     updatedAt: r.updated_at,
   };
 
+const toRow = (b = {}) => {
+  const row = {};
+  if (b.name !== undefined) row.name = String(b.name).trim();
+  if (b.description !== undefined) row.description = b.description;
+  if (b.defaultPercentage !== undefined && b.defaultPercentage !== "") row.default_percentage = Number(b.defaultPercentage);
+  if (b.isActive !== undefined) row.is_active = Boolean(b.isActive);
+  return row;
+};
+
 const DeductionType = {
+  async findById(id) {
+    if (!isUuid(id)) return null;
+    return toDeductionType(unwrap(await supabase.from("deduction_types").select("*").eq("id", id).maybeSingle()));
+  },
+
+  async update(id, body) {
+    if (!isUuid(id)) return null;
+    return toDeductionType(
+      unwrap(await supabase.from("deduction_types").update(toRow(body)).eq("id", id).select().maybeSingle())
+    );
+  },
+
+  async countUsage(id) {
+    const { count, error } = await supabase
+      .from("employee_deductions")
+      .select("id", { count: "exact", head: true })
+      .eq("deduction_type_id", id);
+    if (error) throw error;
+    return count || 0;
+  },
+
+  async remove(id) {
+    unwrap(await supabase.from("deduction_types").delete().eq("id", id));
+  },
+
   async find() {
     return unwrap(await supabase.from("deduction_types").select("*").order("created_at")).map(toDeductionType);
   },

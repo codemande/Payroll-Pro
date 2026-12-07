@@ -21,15 +21,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { Plus, Search, Eye } from "lucide-react";
+import { Plus, Search, Eye, Pencil, Trash2, UserX, UserCheck } from "lucide-react";
 import { toast } from "sonner";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { getErrorMessage } from "../lib/errors";
 
 import "../styles/employees.css";
+import "../styles/actions.css";
 
 export default function EmployeesPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState(null); // employee form being edited
+  const [deleting, setDeleting] = useState(null); // employee pending delete confirmation
   const [form, setForm] = useState({
     employeeNumber: "",
     firstName: "",
@@ -82,8 +87,69 @@ export default function EmployeesPage() {
       });
       toast.success("Employee added successfully");
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(getErrorMessage(err)),
   });
+
+  const refreshEmployee = (empId) => {
+    queryClient.invalidateQueries({ queryKey: ["employees"] });
+    queryClient.invalidateQueries({ queryKey: ["employee", empId] });
+    queryClient.invalidateQueries({ queryKey: ["payroll", empId] });
+  };
+
+  const updateEmployee = useMutation({
+    mutationFn: async () => {
+      const { _id, ...fields } = editing;
+      await api.put(`/employees/${_id}`, fields);
+      return _id;
+    },
+    onSuccess: (empId) => {
+      refreshEmployee(empId);
+      setEditing(null);
+      toast.success("Employee updated");
+    },
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
+
+  const setActive = useMutation({
+    mutationFn: async (emp) => {
+      await api.put(`/employees/${emp._id}`, { isActive: !emp.isActive });
+      return emp;
+    },
+    onSuccess: (emp) => {
+      refreshEmployee(emp._id);
+      toast.success(emp.isActive ? "Employee deactivated" : "Employee reactivated");
+    },
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
+
+  const deleteEmployee = useMutation({
+    mutationFn: async (emp) => {
+      const res = await api.delete(`/employees/${emp._id}`);
+      return res.data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["employees"] });
+      setDeleting(null);
+      toast.success(data?.message || "Employee deleted");
+    },
+    onError: (err) => {
+      setDeleting(null);
+      toast.error(getErrorMessage(err));
+    },
+  });
+
+  const openEdit = (emp) =>
+    setEditing({
+      _id: emp._id,
+      employeeNumber: emp.employeeNumber || "",
+      firstName: emp.firstName || "",
+      lastName: emp.lastName || "",
+      email: emp.email || "",
+      phone: emp.phone || "",
+      position: emp.position?._id || "",
+      taxRate: String(emp.taxRate ?? ""),
+      hireDate: emp.hireDate ? String(emp.hireDate).slice(0, 10) : "",
+    });
 
   const filtered = employees.filter((e) =>
     `${e.firstName} ${e.lastName} ${e.employeeNumber} ${e.position?.title}`
@@ -222,11 +288,30 @@ export default function EmployeesPage() {
                     </span>
                   </td>
                   <td className="employees-td text-center">
-                    <Link to={`/employees/${emp._id}`}>
-                      <Button variant="ghost" size="sm" className="employees-view-btn">
-                        <Eye size={16} /> View
+                    <div className="row-actions">
+                      <Link to={`/employees/${emp._id}`}>
+                        <Button variant="ghost" size="sm" className="employees-view-btn">
+                          <Eye size={16} /> View
+                        </Button>
+                      </Link>
+                      <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit employee" title="Edit" onClick={() => openEdit(emp)}>
+                        <Pencil size={16} />
                       </Button>
-                    </Link>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="icon-action"
+                        aria-label={emp.isActive ? "Deactivate employee" : "Reactivate employee"}
+                        title={emp.isActive ? "Deactivate" : "Reactivate"}
+                        disabled={setActive.isPending}
+                        onClick={() => setActive.mutate(emp)}
+                      >
+                        {emp.isActive ? <UserX size={16} /> : <UserCheck size={16} />}
+                      </Button>
+                      <Button variant="ghost" size="sm" className="icon-action icon-action-danger" aria-label="Delete employee" title="Delete" onClick={() => setDeleting(emp)}>
+                        <Trash2 size={16} />
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -234,6 +319,86 @@ export default function EmployeesPage() {
           </table>
         </div>
       )}
+
+      {/* Edit employee */}
+      <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent className="employees-dialog">
+          <DialogHeader>
+            <DialogTitle>Edit Employee</DialogTitle>
+          </DialogHeader>
+          {editing && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                updateEmployee.mutate();
+              }}
+              className="employees-form-grid"
+            >
+              <div className="employees-form-item">
+                <Label>Employee #</Label>
+                <Input value={editing.employeeNumber} onChange={(e) => setEditing({ ...editing, employeeNumber: e.target.value })} required />
+              </div>
+              <div className="employees-form-item">
+                <Label>Hire Date</Label>
+                <Input type="date" value={editing.hireDate} onChange={(e) => setEditing({ ...editing, hireDate: e.target.value })} required />
+              </div>
+              <div className="employees-form-item">
+                <Label>First Name</Label>
+                <Input value={editing.firstName} onChange={(e) => setEditing({ ...editing, firstName: e.target.value })} required />
+              </div>
+              <div className="employees-form-item">
+                <Label>Last Name</Label>
+                <Input value={editing.lastName} onChange={(e) => setEditing({ ...editing, lastName: e.target.value })} required />
+              </div>
+              <div className="employees-form-item">
+                <Label>Email</Label>
+                <Input type="email" value={editing.email} onChange={(e) => setEditing({ ...editing, email: e.target.value })} />
+              </div>
+              <div className="employees-form-item">
+                <Label>Phone</Label>
+                <Input value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} />
+              </div>
+              <div className="employees-form-item">
+                <Label>Position</Label>
+                <Select value={editing.position} onValueChange={(v) => setEditing({ ...editing, position: v })}>
+                  <SelectTrigger><SelectValue placeholder="Select position" /></SelectTrigger>
+                  <SelectContent>
+                    {positions.map((p) => (
+                      <SelectItem key={p._id} value={p._id}>{p.title}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="employees-form-item">
+                <Label>Tax Rate (%)</Label>
+                <Input type="number" step="0.01" min="0" max="100" value={editing.taxRate} onChange={(e) => setEditing({ ...editing, taxRate: e.target.value })} required />
+              </div>
+              <p className="employees-muted-text col-span-2">
+                To change the salary, use "Change Salary" on the employee's detail page so it is recorded in the salary history.
+              </p>
+              <div className="col-span-2">
+                <Button type="submit" className="employees-submit-btn" disabled={updateEmployee.isPending}>
+                  {updateEmployee.isPending ? "Saving..." : "Save Changes"}
+                </Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirmation */}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(open) => !open && !deleteEmployee.isPending && setDeleting(null)}
+        title={deleting ? `Delete ${deleting.firstName} ${deleting.lastName}?` : ""}
+        description={
+          deleting?.isActive
+            ? "This employee is active. Deactivate them first (the user icon); deleting is only possible for inactive employees because it permanently removes their deductions and salary history."
+            : "This permanently deletes the employee together with their deductions and salary history. This cannot be undone."
+        }
+        pending={deleteEmployee.isPending}
+        onConfirm={() => deleteEmployee.mutate(deleting)}
+      />
     </div>
   );
 }

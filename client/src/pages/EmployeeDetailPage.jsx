@@ -35,6 +35,8 @@ export default function EmployeeDetailPage() {
   const [deductionDialogOpen, setDeductionDialogOpen] = useState(false);
   const [newSalary, setNewSalary] = useState("");
   const [salaryReason, setSalaryReason] = useState("");
+  const [salaryDate, setSalaryDate] = useState("");
+  const [editingHistory, setEditingHistory] = useState(null); // { _id, newSalary, effectiveDate, reason }
   const [deductionForm, setDeductionForm] = useState({ 
     deduction_type_id: "", 
     percentage: "", 
@@ -87,9 +89,10 @@ export default function EmployeeDetailPage() {
     mutationFn: async () => {
       if (!employee) return;
       const salary = parseFloat(newSalary);
+      // previousSalary is worked out by the server
       await api.post(`/employees/${id}/salary-history`, { 
-        previousSalary: employee.baseSalary,
         newSalary: salary,
+        effectiveDate: salaryDate || undefined,
         reason: salaryReason || null 
       });
     },
@@ -101,9 +104,29 @@ export default function EmployeeDetailPage() {
       setSalaryDialogOpen(false);
       setNewSalary("");
       setSalaryReason("");
+      setSalaryDate("");
       toast.success("Salary updated");
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(err.response?.data?.message || err.message),
+  });
+
+  const editSalary = useMutation({
+    mutationFn: async () => {
+      await api.put(`/employees/${id}/salary-history/${editingHistory._id}`, {
+        newSalary: parseFloat(editingHistory.newSalary),
+        effectiveDate: editingHistory.effectiveDate,
+        reason: editingHistory.reason || null,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["employee", id] });
+      queryClient.invalidateQueries({ queryKey: ["payroll", id] });
+      queryClient.invalidateQueries({ queryKey: ["salary-history", id] });
+      queryClient.invalidateQueries({ queryKey: ["employees"] });
+      setEditingHistory(null);
+      toast.success("Salary record updated");
+    },
+    onError: (err) => toast.error(err.response?.data?.message || err.message),
   });
 
   const addDeduction = useMutation({
@@ -213,7 +236,11 @@ export default function EmployeeDetailPage() {
                   </div>
                   <div className="employee-detail-form-spacing">
                     <Label>New Monthly Salary</Label>
-                    <Input type="number" step="0.01" value={newSalary} onChange={(e) => setNewSalary(e.target.value)} required />
+                    <Input type="number" step="0.01" min="0" value={newSalary} onChange={(e) => setNewSalary(e.target.value)} required />
+                  </div>
+                  <div className="employee-detail-form-spacing">
+                    <Label>Effective Date (optional, defaults to today)</Label>
+                    <Input type="date" value={salaryDate} onChange={(e) => setSalaryDate(e.target.value)} />
                   </div>
                   <div className="employee-detail-form-spacing">
                     <Label>Reason (optional)</Label>
@@ -237,13 +264,56 @@ export default function EmployeeDetailPage() {
                       <p className="employee-detail-list-main">${Number(h.previousSalary).toLocaleString()} → ${Number(h.newSalary).toLocaleString()}</p>
                       <p className="employee-detail-subtext">{h.reason || "No reason"}</p>
                     </div>
-                    <span className="employee-detail-subtext">{new Date(h.effectiveDate).toLocaleDateString()}</span>
+                    <div className="employee-detail-item-right">
+                      <span className="employee-detail-subtext">{new Date(h.effectiveDate).toLocaleDateString()}</span>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Edit salary record"
+                        onClick={() =>
+                          setEditingHistory({
+                            _id: h._id,
+                            newSalary: String(h.newSalary),
+                            effectiveDate: String(h.effectiveDate).slice(0, 10),
+                            reason: h.reason || "",
+                          })
+                        }
+                      >
+                        <Pencil size={14} />
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </CardContent>
         </Card>
+
+        {/* Edit a salary history record */}
+        <Dialog open={!!editingHistory} onOpenChange={(open) => !open && setEditingHistory(null)}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Edit Salary Record</DialogTitle></DialogHeader>
+            {editingHistory && (
+              <form onSubmit={(e) => { e.preventDefault(); editSalary.mutate(); }} className="employee-detail-form">
+                <div className="employee-detail-form-spacing">
+                  <Label>New Monthly Salary</Label>
+                  <Input type="number" step="0.01" min="0" value={editingHistory.newSalary} onChange={(e) => setEditingHistory({ ...editingHistory, newSalary: e.target.value })} required />
+                </div>
+                <div className="employee-detail-form-spacing">
+                  <Label>Effective Date</Label>
+                  <Input type="date" value={editingHistory.effectiveDate} onChange={(e) => setEditingHistory({ ...editingHistory, effectiveDate: e.target.value })} required />
+                </div>
+                <div className="employee-detail-form-spacing">
+                  <Label>Reason (optional)</Label>
+                  <Input value={editingHistory.reason} onChange={(e) => setEditingHistory({ ...editingHistory, reason: e.target.value })} />
+                </div>
+                <Button type="submit" className="employee-detail-submit-btn" disabled={editSalary.isPending}>
+                  Save Changes
+                </Button>
+              </form>
+            )}
+          </DialogContent>
+        </Dialog>
 
         {/* Deductions */}
         <Card className="employee-detail-card-border">
@@ -263,7 +333,7 @@ export default function EmployeeDetailPage() {
                     <Select value={deductionForm.deduction_type_id} onValueChange={(v) => setDeductionForm({ ...deductionForm, deduction_type_id: v })}>
                       <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
                       <SelectContent>
-                        {deductionTypes.map((dt) => (
+                        {deductionTypes.filter((dt) => dt.isActive !== false).map((dt) => (
                           <SelectItem key={dt._id} value={dt._id}>{dt.name} ({dt.defaultPercentage}%)</SelectItem>
                         ))}
                       </SelectContent>

@@ -13,15 +13,20 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../components/ui/dialog";
-import { Plus } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { getErrorMessage } from "../lib/errors";
 
 import "../styles/positions.css";
+import "../styles/actions.css";
 
 export default function PositionsPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState({ title: "", department: "" });
+  const [editing, setEditing] = useState(null); // { _id, title, department }
+  const [deleting, setDeleting] = useState(null);
 
   const { data: positions = [] } = useQuery({
     queryKey: ["positions"],
@@ -52,7 +57,43 @@ export default function PositionsPage() {
       setForm({ title: "", department: "" });
       toast.success("Position added");
     },
-    onError: (err) => toast.error(err.message || "Failed to add position"),
+    onError: (err) => toast.error(getErrorMessage(err, "Failed to add position")),
+  });
+
+  const refreshPositions = () => {
+    queryClient.invalidateQueries({ queryKey: ["positions"] });
+    queryClient.invalidateQueries({ queryKey: ["employees"] });
+  };
+
+  const updatePosition = useMutation({
+    mutationFn: async () => {
+      await api.put(`/positions/${editing._id}`, {
+        title: editing.title,
+        department: editing.department,
+      });
+    },
+    onSuccess: () => {
+      refreshPositions();
+      setEditing(null);
+      toast.success("Position updated");
+    },
+    onError: (err) => toast.error(getErrorMessage(err, "Failed to update position")),
+  });
+
+  const deletePosition = useMutation({
+    mutationFn: async (pos) => {
+      const res = await api.delete(`/positions/${pos._id}`);
+      return res.data;
+    },
+    onSuccess: (data) => {
+      refreshPositions();
+      setDeleting(null);
+      toast.success(data?.message || "Position deleted");
+    },
+    onError: (err) => {
+      setDeleting(null);
+      toast.error(getErrorMessage(err, "Failed to delete position"));
+    },
   });
 
   const countForPosition = (posId) =>
@@ -139,9 +180,19 @@ export default function PositionsPage() {
                   {pos.department}
                 </p>
 
-                <div className="positions-card-footer">
+                <div className="positions-card-footer" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                   <span className="positions-badge">
                     {countForPosition(pos._id)} employees
+                  </span>
+                  <span className="row-actions">
+                    <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit position" title="Edit"
+                      onClick={() => setEditing({ _id: pos._id, title: pos.title, department: pos.department || "" })}>
+                      <Pencil size={16} />
+                    </Button>
+                    <Button variant="ghost" size="sm" className="icon-action icon-action-danger" aria-label="Delete position" title="Delete"
+                      onClick={() => setDeleting(pos)}>
+                      <Trash2 size={16} />
+                    </Button>
                   </span>
                 </div>
               </CardContent>
@@ -149,6 +200,46 @@ export default function PositionsPage() {
           ))}
         </div>
       )}
+
+      {/* Edit position */}
+      <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Position</DialogTitle>
+          </DialogHeader>
+          {editing && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                updatePosition.mutate();
+              }}
+              className="positions-form"
+            >
+              <div className="positions-form-group">
+                <Label>Title</Label>
+                <Input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} required />
+              </div>
+              <div className="positions-form-group">
+                <Label>Department</Label>
+                <Input value={editing.department} onChange={(e) => setEditing({ ...editing, department: e.target.value })} required />
+              </div>
+              <Button type="submit" className="positions-submit-btn" disabled={updatePosition.isPending}>
+                {updatePosition.isPending ? "Saving..." : "Save Changes"}
+              </Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirmation */}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(open) => !open && !deletePosition.isPending && setDeleting(null)}
+        title={deleting ? `Delete position "${deleting.title}"?` : ""}
+        description="This cannot be undone. A position that still has employees assigned cannot be deleted."
+        pending={deletePosition.isPending}
+        onConfirm={() => deletePosition.mutate(deleting)}
+      />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import Employee from "../models/Employee.model.js";
+import { syncEmployeeSalary } from "../utils/salarySync.js";
 import { calculatePayroll } from "../utils/payrollCalculator.js";
 
 // GET /api/payroll/:id            -> payroll for the current month
@@ -13,6 +14,7 @@ const getEmployeePayroll = async (req, res) => {
       asOf = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 15));
     }
 
+    await syncEmployeeSalary(req.params.id);
     const employee = await Employee.findById(req.params.id);
 
     if (!employee) {

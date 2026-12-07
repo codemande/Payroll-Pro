@@ -1,4 +1,4 @@
-import { supabase, unwrap, pick } from "../config/db.js";
+import { supabase, unwrap, pick, isUuid } from "../config/db.js";
 
 export const toPosition = (r) =>
   r && {
@@ -20,6 +20,30 @@ const Position = {
     const row = { title };
     if (department) row.department = department;
     return toPosition(unwrap(await supabase.from("positions").insert(row).select().single()));
+  },
+
+  async findById(id) {
+    if (!isUuid(id)) return null;
+    return toPosition(unwrap(await supabase.from("positions").select("*").eq("id", id).maybeSingle()));
+  },
+
+  async update(id, body) {
+    if (!isUuid(id)) return null;
+    const row = pick(body, ["title", "department"]);
+    return toPosition(unwrap(await supabase.from("positions").update(row).eq("id", id).select().maybeSingle()));
+  },
+
+  async countEmployees(id) {
+    const { count, error } = await supabase
+      .from("employees")
+      .select("id", { count: "exact", head: true })
+      .eq("position_id", id);
+    if (error) throw error;
+    return count || 0;
+  },
+
+  async remove(id) {
+    unwrap(await supabase.from("positions").delete().eq("id", id));
   },
 };
 

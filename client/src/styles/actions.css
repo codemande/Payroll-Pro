@@ -1,0 +1,29 @@
+/* Small icon buttons used for edit / delete / deactivate on list rows and cards */
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.icon-action {
+  color: var(--muted-foreground) !important;
+}
+
+.icon-action:hover {
+  color: var(--foreground) !important;
+}
+
+.icon-action-danger:hover {
+  color: var(--destructive, #dc2626) !important;
+}
+
+.confirm-delete-btn {
+  background-color: var(--destructive, #dc2626) !important;
+  color: #fff !important;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}

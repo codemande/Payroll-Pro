@@ -14,14 +14,19 @@ import {
   DialogTrigger,
 } from "../components/ui/dialog";
 import { Textarea } from "../components/ui/textarea";
-import { Plus } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { getErrorMessage } from "../lib/errors";
 
 import "../styles/deductions.css";
+import "../styles/actions.css";
 
 export default function DeductionsPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState(null); // deduction type being edited
+  const [deleting, setDeleting] = useState(null);
   const [form, setForm] = useState({
     name: "",
     description: "",
@@ -51,7 +56,45 @@ export default function DeductionsPage() {
       toast.success("Deduction type added");
     },
     onError: (err) =>
-      toast.error(err.message || "Failed to add deduction type"),
+      toast.error(getErrorMessage(err, "Failed to add deduction type")),
+  });
+
+  const refreshTypes = () => {
+    queryClient.invalidateQueries({ queryKey: ["deduction-types"] });
+    queryClient.invalidateQueries({ queryKey: ["employee-deductions"] });
+  };
+
+  const updateType = useMutation({
+    mutationFn: async () => {
+      await api.put(`/deduction-types/${editing._id}`, {
+        name: editing.name,
+        description: editing.description || null,
+        defaultPercentage: parseFloat(editing.defaultPercentage) || 0,
+        isActive: editing.isActive,
+      });
+    },
+    onSuccess: () => {
+      refreshTypes();
+      setEditing(null);
+      toast.success("Deduction type updated");
+    },
+    onError: (err) => toast.error(getErrorMessage(err, "Failed to update deduction type")),
+  });
+
+  const deleteType = useMutation({
+    mutationFn: async (dt) => {
+      const res = await api.delete(`/deduction-types/${dt._id}`);
+      return res.data;
+    },
+    onSuccess: (data) => {
+      refreshTypes();
+      setDeleting(null);
+      toast.success(data?.message || "Deduction type deleted");
+    },
+    onError: (err) => {
+      setDeleting(null);
+      toast.error(getErrorMessage(err, "Failed to delete deduction type"));
+    },
   });
 
   return (
@@ -162,11 +205,83 @@ export default function DeductionsPage() {
                   <p className="deduction-rate-label">Default Rate</p>
                   <p className="deduction-rate-value">{dt.defaultPercentage}%</p>
                 </div>
+
+                <div className="row-actions">
+                  <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit deduction type" title="Edit"
+                    onClick={() =>
+                      setEditing({
+                        _id: dt._id,
+                        name: dt.name,
+                        description: dt.description || "",
+                        defaultPercentage: String(dt.defaultPercentage ?? 0),
+                        isActive: dt.isActive !== false,
+                      })
+                    }>
+                    <Pencil size={16} />
+                  </Button>
+                  <Button variant="ghost" size="sm" className="icon-action icon-action-danger" aria-label="Delete deduction type" title="Delete"
+                    onClick={() => setDeleting(dt)}>
+                    <Trash2 size={16} />
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ))}
         </div>
       )}
+
+      {/* Edit deduction type */}
+      <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Deduction Type</DialogTitle>
+          </DialogHeader>
+          {editing && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                updateType.mutate();
+              }}
+              className="deductions-form"
+            >
+              <div className="deductions-form-item">
+                <Label>Name</Label>
+                <Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
+              </div>
+              <div className="deductions-form-item">
+                <Label>Description</Label>
+                <Textarea value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
+              </div>
+              <div className="deductions-form-item">
+                <Label>Default Percentage (%)</Label>
+                <Input type="number" step="0.01" min="0" max="100" value={editing.defaultPercentage} onChange={(e) => setEditing({ ...editing, defaultPercentage: e.target.value })} required />
+              </div>
+              <div className="deductions-form-item checkbox-row">
+                <input
+                  id="dt-active"
+                  type="checkbox"
+                  checked={editing.isActive}
+                  onChange={(e) => setEditing({ ...editing, isActive: e.target.checked })}
+                />
+                <Label htmlFor="dt-active">Active (inactive types can't be added to employees)</Label>
+              </div>
+              <Button type="submit" className="deductions-submit-btn" disabled={updateType.isPending}>
+                {updateType.isPending ? "Saving..." : "Save Changes"}
+              </Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirmation */}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(open) => !open && !deleteType.isPending && setDeleting(null)}
+        title={deleting ? `Delete "${deleting.name}"?` : ""}
+        description="This cannot be undone. A deduction type already used by employees cannot be deleted; deactivate it instead."
+        pending={deleteType.isPending}
+        onConfirm={() => deleteType.mutate(deleting)}
+      />
     </div>
   );
 }
