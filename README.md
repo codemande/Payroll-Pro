@@ -324,6 +324,9 @@ If the live site and your local setup share one Supabase project, they also shar
 | `client/` | `npm run preview` | Serve the production build locally |
 | `client/` | `npm run lint` | ESLint |
 | `client/` | `npm test` | Client helper tests (`node --test src/lib/*.test.js`) |
+| `server/`, `client/` | `npm run test:coverage` | Tests plus a coverage table (built into Node) |
+| `e2e/` | `npm test` | Playwright end-to-end tests (start the fake-database API and the built client automatically) |
+| `e2e/` | `npm run test:headed` / `test:ui` / `report` | Watch the browser, interactive runner, open the last HTML report |
 
 ## API overview
 
@@ -563,27 +566,77 @@ A run uses the salary in force at the **end** of the month, so run payroll once 
 
 ## Testing
 
+There are three layers. Each one runs without Supabase, secrets or the internet.
+
+| Layer | Where | Command | Tests |
+|---|---|---|---|
+| Server unit and API tests | `server/` | `npm test` | 556 |
+| Client helper tests | `client/` | `npm test` | 95 |
+| End-to-end browser tests (Playwright) | `e2e/` | `npm test` | 41 |
+
+Counts are from the last run on 8 December 2026; the numbers will grow as tests are added.
+
 ```bash
-cd server && npm test     # unit and API tests
+cd server && npm test     # payroll maths, tax rules, security helpers, role table, every API route
 cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal, sign-in security)
+cd e2e && npm test        # a real browser against the real app (see below)
 ```
 
-At the time of writing: 486 server tests and 83 client tests, all passing.
+### Unit and API tests
 
 API tests use the real Express app against an in-memory fake of Supabase (`server/src/testSupport/fakeSupabase.js`), so no database or network is needed. The fake mimics the payroll lock triggers and the audit log's append-only rule. The SQL migrations themselves are not run by the test suite.
 
-Covered areas: payroll maths and rounding, validators, salary history, attendance and leave rules, list parsing and bulk actions, payroll run locking, dashboard overview, employee portal access control, the audit log (what is recorded, that secrets never get in, filters, who may read it, append-only), and the employee import (row rules, duplicates, update and skip modes, salary history, audit entries, limits, rate limiting, CSV and a real .xlsx file).
+Covered areas: payroll maths and rounding, tax edge cases (band boundaries, allowances, caps, rounding), validators, salary history, attendance and leave rules, list parsing and bulk actions, payroll run locking, dashboard overview, the role table (checked against the copy the browser uses), rate limits, TOTP against the RFC 6238 test vectors, secret encryption and backup codes, employee portal access control, the audit log, and the employee import.
+
+### Coverage report
+
+Free and built into Node, no extra tools:
+
+```bash
+cd server && npm run test:coverage         # table in the terminal
+cd server && npm run test:coverage:lcov    # also writes coverage/lcov.info (git-ignored) for editors and viewers
+cd client && npm run test:coverage         # same for the client helpers
+```
+
+Server line coverage is about 95 percent. The client figure only counts the helper files in `client/src/lib`, which is where the tests are. The React screens are covered by the end-to-end tests instead of by a coverage number.
+
+### End-to-end tests (Playwright)
+
+The tests in `e2e/` drive Chrome through the real React app (a production build), which talks to the real Express server. Only the database is replaced: the server runs on the same in-memory fake Supabase the API tests use, started by `e2e/harness/api.mjs`. Every test starts from the same small company (4 employees, an admin, an HR user, the demo viewer, an employee with a portal login), put back before each test, so tests do not affect each other and the results do not depend on today's date. Rate limits are switched off for these runs (they have their own unit tests).
+
+First time only:
+
+```bash
+cd server && npm install
+cd ../client && npm install
+cd ../e2e && npm install && npx playwright install chromium
+```
+
+Then:
+
+```bash
+cd e2e
+npm test               # builds the client, starts both servers, runs every journey
+npm run test:headed    # watch the browser
+npm run test:ui        # Playwright's interactive runner
+npm run report         # open the HTML report of the last run
+```
+
+Journeys covered: sign in and out, wrong password, protected pages; HR restrictions (no audit log, users page or tax rule edits, cannot lock a run, and the server refuses it too); the read-only demo; adding, searching, editing and deactivating employees; running payroll for a month, deleting a draft, locking a run and checking it can never change, downloading a payslip PDF; a leave request made by an employee, approved or rejected by staff and seen again by the employee; the employee portal (only own payslips, only locked months, no admin pages); inviting a user with a temporary password and forcing a new one; and two-factor sign-in with an authenticator code and a one-time backup code.
+
+What this does not prove: the tests never touch a real Supabase project, so the SQL migrations, row-level security and the Render and Vercel setup are not exercised. Use the live site (or a staging Supabase project) for that.
 
 ### Continuous integration
 
-Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) on Node 22: the server job runs `npm ci` and `npm test`, and the client job runs `npm ci`, `npm run lint`, `npm test` and `npm run build`. No secrets are needed, because the tests use the fake Supabase and the build needs no `.env`. Older runs of the same branch are cancelled when you push again. To run the same checks locally:
+Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) on Node 22 with three jobs: the server job runs `npm ci` and `npm test`; the client job runs `npm ci`, `npm run lint`, `npm test` and `npm run build`; the end-to-end job installs all three folders, restores the cached Playwright browser, and runs `npm test` in `e2e/`. When an end-to-end test fails, the HTML report, screenshots and traces are uploaded as the `playwright-report` artifact on the run's page. No secrets are needed, because the tests use the fake Supabase and the build needs no `.env`. Older runs of the same branch are cancelled when you push again. To run the same checks locally:
 
 ```bash
 (cd server && npm ci && npm test)
 (cd client && npm ci && npm run lint && npm test && npm run build)
+(cd e2e && npm ci && npx playwright install chromium && npm test)
 ```
 
-Dependabot opens one grouped npm update pull request per folder each week (`.github/dependabot.yml`).
+Dependabot opens one grouped npm update pull request per folder (server, client, e2e) each week (`.github/dependabot.yml`).
 
 ## Deployment
 
@@ -663,6 +716,7 @@ Payroll-Pro/
 │       ├── services/            axios instance and auth calls
 │       └── styles/              CSS files and design tokens
 ├── docs/screenshots/            README images
+├── e2e/                         Playwright tests: tests/, harness/ (fake-database API and seed data), support/
 ├── server/                      Express API
 │   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js, disable-2fa.js
 │   ├── supabase/migrations/     001 to 010 SQL files

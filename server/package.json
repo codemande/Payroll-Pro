@@ -10,7 +10,9 @@
     "seed": "node scripts/seed.js",
     "create-demo-user": "node scripts/create-demo-user.js",
     "create-demo-employee": "node scripts/create-demo-employee.js",
-    "disable-2fa": "node scripts/disable-2fa.js"
+    "disable-2fa": "node scripts/disable-2fa.js",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"**/*.test.js\" --test-coverage-exclude=\"**/testSupport/**\"",
+    "test:coverage:lcov": "node -e \"require('fs').mkdirSync('coverage',{recursive:true})\" && node --test --experimental-test-coverage --test-coverage-exclude=\"**/*.test.js\" --test-coverage-exclude=\"**/testSupport/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info"
   },
   "author": "",
   "license": "ISC",

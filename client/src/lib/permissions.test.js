@@ -64,3 +64,10 @@ test("invite validation mirrors the server", () => {
   assert.match(validateInvite({ ...ok, role: "employee" }), /role/);
   assert.match(validateInvite({}), /full name/);
 });
+
+test("a permission name that is an object property (constructor, __proto__) is never allowed", () => {
+  for (const name of ["constructor", "__proto__", "toString"]) {
+    assert.equal(can({ role: "admin" }, name), false, name);
+    assert.equal(can({ role: "admin", permissions: { view: true } }, name), false, `${name} with server permissions`);
+  }
+});

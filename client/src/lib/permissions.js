@@ -23,7 +23,11 @@ const FLAGS = {
   manageUsers: ["admin"],
 };
 
-export const can = (user, permission) => (user?.permissions ? Boolean(user.permissions[permission]) : Boolean(FLAGS[permission]?.includes(user?.role)));
+// Own properties only, so a made-up permission such as "constructor" can never come out as allowed.
+export const can = (user, permission) =>
+  user?.permissions
+    ? Object.hasOwn(user.permissions, permission) && Boolean(user.permissions[permission])
+    : Object.hasOwn(FLAGS, permission) && FLAGS[permission].includes(user?.role);
 
 export const isStaff = (user) => STAFF_ROLES.includes(user?.role);
 

@@ -37,6 +37,6 @@ const FLAGS = {
   manageUsers: ["admin"],
 };
 
-export const can = (role, permission) => Boolean(FLAGS[permission]?.includes(role));
+export const can = (role, permission) => Object.hasOwn(FLAGS, permission) && FLAGS[permission].includes(role);
 
 export const permissionsFor = (role) => Object.fromEntries(Object.keys(FLAGS).map((p) => [p, can(role, p)]));
