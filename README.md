@@ -1,312 +1,534 @@
+<div align="center">
+
+<img src="client/public/payrollpro-icon.svg" alt="Payroll Pro logo" width="72" height="72" />
+
 # Payroll Pro
 
-A small admin payroll system: manage employees, positions and deduction types, track salary history, and see monthly and yearly (13-month) payroll with tax and deductions. Download a PDF payslip per employee and export CSVs.
+**Small-business payroll for Nigeria-focused teams.** Payroll runs that lock, branded payslips, leave and attendance, an employee self-service portal, dashboard charts, dark mode, and a layout that works on a phone.
 
-Built as a free-to-run portfolio project (Supabase free tier + open-source libraries only).
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-Express_5-339933?logo=nodedotjs&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Postgres-3FCF8E?logo=supabase&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-node:test-informational)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[Live demo](https://payroll-pro-lilac.vercel.app/) · [Features](#features) · [Getting started](#getting-started) · [API](#api-overview) · [Deployment](#deployment)
+
+</div>
+
+<p align="center"><img src="docs/screenshots/dashboard.png" alt="Payroll Pro dashboard" width="900" /></p>
+
+## Table of contents
+
+1. [Live demo](#live-demo)
+2. [Features](#features)
+3. [Screenshots](#screenshots)
+4. [Tech stack](#tech-stack)
+5. [Architecture](#architecture)
+6. [Getting started](#getting-started)
+7. [Scripts](#scripts)
+8. [API overview](#api-overview)
+9. [Payroll calculation rules](#payroll-calculation-rules)
+10. [Security notes](#security-notes)
+11. [Testing](#testing)
+12. [Deployment](#deployment)
+13. [Branded payslips](#branded-payslips)
+14. [Project structure](#project-structure)
+15. [Roadmap and known limitations](#roadmap-and-known-limitations)
+16. [What I learned](#what-i-learned)
+17. [License](#license)
+
+## Live demo
+
+**<https://payroll-pro-lilac.vercel.app/>**
+
+The login page has two buttons, so a visitor needs no account:
+
+- **Try the demo** signs in as a read-only admin view (the `viewer` role). Every screen can be browsed, payslips can be downloaded and CSVs exported. Every change is refused by the server with a clear message.
+- **Try the employee portal** signs in as a demo employee (read-only). It shows what staff see: their own payslips, leave, attendance and profile.
+
+The API runs on a free Render instance that sleeps when idle, so the first request after a quiet period can take up to a minute while it wakes. After that it responds normally. The data is fictional sample data.
 
 ## Features
 
-- Admin login with a JWT in an httpOnly cookie
-- First-run sign-up page that creates the first admin account
-- Employees: add, edit, deactivate / reactivate, delete (inactive only), search
-- Positions and deduction types: add, edit, delete (blocked while in use)
-- Per-employee percentage deductions with start and end dates
-- Salary history: the employee's current salary always follows the latest effective record
-- Payroll calculated on the server in whole cents (tax, deductions in effect for the month, 13-month year)
-- PDF payslip per employee and month, CSV export of employees and of the payroll summary
-- Payroll runs: run payroll for a month, review the draft, then lock it. A locked run keeps every payslip figure forever (see Payroll runs below)
-- Leave and attendance: leave types, requests with approve / reject, yearly balances, a daily attendance register, and a pay deduction for unpaid leave and unexcused absences (see Leave and attendance below)
-- Search, filters, sorting and pagination on every list, with URL-based state, plus admin-only bulk actions (see Lists and bulk actions below)
-- Dashboard with headcount, payroll and tax totals, and charts that use locked run figures for locked months
+**Payroll**
+- Payroll calculated on the server in whole cents: salary, tax, percentage deductions and net pay.
+- **Payroll runs that lock.** Create a draft for a month, recalculate or delete it while it is a draft, then lock it. A locked run is a permanent snapshot, enforced by database triggers.
+- Branded PDF payslips per employee, plus one bulk PDF with a payslip per page. Unlocked months are stamped "DRAFT PREVIEW".
+- CSV export of employees, the payroll summary and run lines.
+
+**People**
+- Employees: add, edit, deactivate or reactivate, delete (inactive only).
+- Positions and deduction types, with deletes blocked while something uses them.
+- Per-employee percentage deductions with start and end dates.
+- Salary history, where an employee's current salary follows the latest effective record.
+
+**Leave and attendance**
+- Leave types (paid or unpaid, yearly allowance), requests with approve and reject, and yearly balances.
+- Daily attendance register (present, late, absent) as a month grid or a phone-friendly day list.
+- Unpaid leave and unexcused absences reduce pay, with its own line on the payslip.
+
+**Employee self-service portal**
+- Separate `/portal` area for staff: locked payslips with PDF download, leave balances and requests, attendance, profile.
+- Admin creates the login. The employee must choose a new password at first sign-in.
+
+**Platform**
+- Dashboard with headcount, payroll and tax totals, and charts (locked runs use their saved figures).
+- Search, filters, sorting and pagination on every list, with the state kept in the URL.
+- Admin bulk actions (deactivate, approve, delete) that report what was skipped and why.
+- Dark mode, and tables that become stacked cards on small screens.
+- First-run `/register` page that creates the first admin and then closes.
+- Roles: `admin`, `viewer` (read-only demo) and `employee`.
+
+## Screenshots
+
+All images use the fictional seed data (`npm run seed`).
+
+| | |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png)<br>**Dashboard** with headcount, payroll totals, leave and charts | ![Dashboard in dark mode](docs/screenshots/dashboard-dark.png)<br>**Dark mode** |
+| ![Employees](docs/screenshots/employees.png)<br>**Employees** with search, filters and bulk actions | ![Employee detail](docs/screenshots/employee-detail.png)<br>**Employee detail**: breakdown, salary history, deductions |
+| ![Payroll runs](docs/screenshots/payroll-runs.png)<br>**Payroll runs**, draft and locked | ![A locked payroll run](docs/screenshots/payroll-run-detail.png)<br>**A locked run** with per-employee lines |
+| ![Payslip PDF](docs/screenshots/payslip.png)<br>**Branded payslip** (PDF, first page) | ![Leave requests](docs/screenshots/leave.png)<br>**Leave** requests and approvals |
+| ![Attendance register](docs/screenshots/attendance.png)<br>**Attendance** month grid | ![Employee portal](docs/screenshots/portal.png)<br>**Employee portal** |
+| ![Login page](docs/screenshots/login.png)<br>**Login** with the two demo buttons | <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="240" /><br>**Mobile** layout |
 
 ## Tech stack
 
 | Layer | Tools |
 |---|---|
-| Client | React 19, Vite, React Router, TanStack Query, axios, sonner toasts, jsPDF |
-| Server | Node.js, Express 5, supabase-js, jsonwebtoken, bcryptjs |
-| Database | Supabase (Postgres) with Row Level Security enabled |
-| Tests | `node:test` (built in, no extra packages) |
+| Client | React 19, Vite 8, React Router 7, TanStack Query, axios, Radix UI primitives, Recharts, jsPDF, sonner, next-themes, lucide-react |
+| Server | Node.js, Express 5, supabase-js, jsonwebtoken, bcryptjs, cookie-parser, cors |
+| Database | Supabase (Postgres), Row Level Security on, SQL migrations |
+| Tests | Built-in `node:test`, no extra packages |
+| Hosting | Vercel (client), Render (server), Supabase (database), all on free tiers |
 
 ## Architecture
 
+```mermaid
+flowchart LR
+  B["Browser<br/>React + Vite"] -- "HTTPS + httpOnly cookie" --> A["Express API<br/>routes, middleware, controllers"]
+  A -- "models (supabase-js)<br/>service-role key" --> D[("Supabase<br/>Postgres")]
+  D -. "RLS on, no policies:<br/>public keys read nothing" .- A
 ```
-client/  React app  ->  axios (cookie)  ->  server/  Express API  ->  Supabase (service-role key)
+
+- The browser never talks to Supabase. Only the API holds the service-role key, and every table has Row Level Security enabled with no policies.
+- Requests go through `routes` then `controllers` then `models`. Models are small data-access modules that return camelCase JSON with `_id`, so the client sees a stable shape.
+- Payroll maths lives in pure functions (`server/src/utils/payrollMath.js` and friends) that are unit tested without a database.
+
+**Authentication and roles**
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Express API
+  participant DB as Supabase
+  C->>S: POST /api/auth/login (email, password)
+  S->>DB: find user, compare bcrypt hash
+  S-->>C: Set-Cookie token (JWT, httpOnly)
+  C->>S: GET /api/employees (cookie sent automatically)
+  S->>S: authMiddleware verifies the JWT
+  S->>DB: look up the user's role (admin, viewer or employee)
+  S-->>C: 200 data, or 403 if the role is not allowed
 ```
 
-- `server/src/routes` -> `controllers` -> `models` (data access through supabase-js) -> Supabase.
-- Models return JSON in camelCase with `_id`, so the client sees a stable shape.
-- `server/src/utils/payrollMath.js` and `salaryHistoryMath.js` are pure functions with unit tests.
-- Row Level Security is on for every table with no policies, so the public Supabase keys cannot read payroll data. Only the server, with the secret service-role key, can.
+The role is read from the database on every request, never from the token or the request body.
 
-## Setup
+**Payroll run: snapshot and lock**
 
-### 1. Supabase
+```mermaid
+stateDiagram-v2
+  [*] --> Draft: POST /payroll/runs (one per month)
+  Draft --> Draft: recalculate
+  Draft --> [*]: delete
+  Draft --> Locked: lock (permanent)
+  Locked --> Locked: read only, DB triggers reject any change
+```
 
-1. Create a free project at <https://supabase.com>.
-2. Open **SQL Editor** and run, in order:
-   1. `server/supabase/migrations/001_init_schema.sql`
-   2. `server/supabase/migrations/002_grants.sql` (safe to run even though 001 already includes the grants)
-   3. `server/supabase/migrations/003_viewer_role.sql` (read-only demo role)
-   4. `server/supabase/migrations/004_payroll_runs.sql` (payroll runs; **required** for the Payroll Runs page)
-   5. `server/supabase/migrations/006_employee_portal.sql` (employee portal; needed to create employee logins)
-3. In **Project Settings -> API** copy the **Project URL**.
-4. In **Project Settings -> API Keys** reveal the **secret / service_role** key. It is for the server only; never put it in `client/` or commit it.
+Creating a run copies each active employee's figures into `payroll_run_lines` as plain values (name, number, position, tax rate, gross, each deduction, tax, net). The lines have no foreign keys to employees, so later edits or deletions cannot change a locked payslip.
 
-### 2. Server
+## Getting started
+
+### Prerequisites
+
+- Node.js 20.19 or newer (22 LTS recommended) and npm
+- A free [Supabase](https://supabase.com) account
+- Git
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/codemande/Payroll-Pro.git
+cd Payroll-Pro
+
+cd server && npm install && cd ..
+cd client && npm install && cd ..
+```
+
+### 2. Create the Supabase project and run the migrations
+
+1. Create a new project at <https://supabase.com>.
+2. Open **SQL Editor** and run these files from `server/supabase/migrations/`, **in order**. Each is safe to re-run.
+
+| # | File | Adds |
+|---|---|---|
+| 1 | `001_init_schema.sql` | users, profiles, roles, employees, positions, deduction types, employee deductions, salary history. RLS on |
+| 2 | `002_grants.sql` | privileges for the server's service-role key |
+| 3 | `003_viewer_role.sql` | the read-only `viewer` role (demo) |
+| 4 | `004_payroll_runs.sql` | payroll runs and lines, with the lock triggers |
+| 5 | `005_leave_attendance.sql` | leave types (five defaults), requests, attendance register |
+| 6 | `006_employee_portal.sql` | the `employee` role and the `employee_accounts` table |
+
+3. In **Project Settings, API**, copy the **Project URL**.
+4. In **Project Settings, API Keys**, reveal the **secret / service_role** key. It is for the server only.
+
+### 3. Configure the environment
+
+```bash
+cp server/.env.example server/.env
+cp client/.env.example client/.env
+```
+
+**`server/.env`**
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `SUPABASE_URL` | yes | Project URL from Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | yes | Secret / service_role key. The server refuses to start with a public (anon) key |
+| `JWT_SECRET` | yes | Long random string that signs login cookies. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `CLIENT_URL` | yes | Origin of the React app, used for CORS. `http://localhost:5173` locally |
+| `PORT` | no | Default `8000` |
+| `NODE_ENV` | no | `development` locally, `production` when deployed (switches cookies to `SameSite=None; Secure`) |
+| `PAYROLL_MONTHS_PER_YEAR` | no | Salary payments per year. Default `13` |
+| `PAYROLL_ATTENDANCE_DEDUCTIONS` | no | `false` turns off pay deductions for unpaid leave and absences. Default on |
+| `PAYROLL_WORKING_DAYS_DIVISOR` | no | `actual` (default) uses the month's working days. A number from 1 to 31, such as `22`, divides by that instead |
+| `PAYROLL_HOLIDAYS` | no | Comma-separated `YYYY-MM-DD` public holidays, which are not working days |
+| `DEMO_USER_EMAIL` | no | Email of the read-only demo account. Default `demo@payrollpro.example` |
+| `DEMO_EMPLOYEE_EMAIL` | no | Email of the demo employee account. Default `demo.employee@payrollpro.example` |
+| `DEMO_EMPLOYEE_NUMBER` | no | Which seeded employee the demo employee is linked to. Example `EMP-1004` |
+
+**`client/.env`**
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `VITE_API_URL` | yes | URL of the API **including `/api`**, for example `http://localhost:8000/api` |
+| `VITE_COMPANY_NAME` | no | Company name on payslips. Default `PayrollPro` |
+| `VITE_COMPANY_LOGO` | no | Logo path or URL for payslips. Default is the bundled logo |
+
+> Variables that start with `VITE_` are compiled into the public JavaScript bundle. Never put a secret in them. Secrets belong in `server/.env` only, and both `.env` files are git-ignored.
+
+### 4. Run it
+
+```bash
+# terminal 1
+cd server && npm run dev      # http://localhost:8000
+
+# terminal 2
+cd client && npm run dev      # http://localhost:5173
+```
+
+Open <http://localhost:5173/register> and create your account. Sign-up is open **only while no users exist**. The first account becomes the admin, and after that registration needs a logged-in admin.
+
+### 5. Seed demo data and demo accounts
+
+Optional, but it makes every screen worth looking at and powers the two demo buttons.
 
 ```bash
 cd server
-cp .env.example .env     # then fill in the values
-npm install
-npm run dev              # http://localhost:8000
+npm run seed                    # 34 fake employees, positions, deductions, leave, attendance, locked runs
+npm run create-demo-user        # read-only admin view ("Try the demo")
+npm run create-demo-employee    # read-only employee ("Try the employee portal"), run seed first
 ```
 
-`server/.env`:
+- The seed prints the Supabase project it will change and asks you to type `yes` (or pass `--yes`). It refuses to run with `NODE_ENV=production` unless you add `--allow-production`.
+- Demo employees are numbered `EMP-1001` to `EMP-1034` and use `@example.com` emails. `npm run seed -- --reset` and `-- --clean` remove only rows that match both, and never touch your admin account or your own data.
+- Payroll runs for the last three full months are created and locked, so there are payslips to see. Locked runs survive `--reset`.
+- The demo accounts get a random password that is never shown. The buttons sign in without a password, and only for accounts with the matching demo role.
 
-| Variable | Meaning |
-|---|---|
-| `SUPABASE_URL` | Project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | secret / service_role key (the server refuses to start with a public key) |
-| `JWT_SECRET` | long random string, e.g. `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
-| `CLIENT_URL` | origin of the React app, `http://localhost:5173` locally (used for CORS) |
-| `PORT` | optional, default 8000 |
-| `PAYROLL_MONTHS_PER_YEAR` | optional, default 13 |
-
-### 3. Client
-
-```bash
-cd client
-cp .env.example .env     # VITE_API_URL=http://localhost:8000/api
-npm install
-npm run dev              # http://localhost:5173
-```
-
-### 4. First admin
-
-Open `http://localhost:5173/register` (also linked from the login page) and create your account. Sign-up is open **only while no users exist**; the first account becomes the admin. After that, `POST /api/auth/register` requires a logged-in admin.
+If the live site and your local setup share one Supabase project, they also share this data.
 
 ## Scripts
 
 | Where | Command | What it does |
 |---|---|---|
-| `server/` | `npm run dev` | start with auto-reload |
-| `server/` | `npm start` | start |
-| `server/` | `npm run seed` | add demo data (see Demo data above) |
-| `server/` | `npm run create-demo-user` | create the read-only demo account (see Read-only demo login) |
-| `server/` | `npm run create-demo-employee` | create the read-only employee portal demo account (see Employee portal) |
-| `server/` | `npm test` | run the unit and API tests, including payroll runs against an in-memory fake Supabase (no database needed) |
+| `server/` | `npm run dev` | Start the API with auto-reload |
+| `server/` | `npm start` | Start the API |
+| `server/` | `npm test` | Run all server tests (`node --test`) |
+| `server/` | `npm run seed` | Add demo data. Flags: `--reset`, `--clean`, `--yes`, `--allow-production` |
+| `server/` | `npm run create-demo-user` | Create the read-only demo viewer |
+| `server/` | `npm run create-demo-employee` | Create the read-only demo employee |
 | `client/` | `npm run dev` | Vite dev server |
-| `client/` | `npm test` | run the form-validation, CSV, chart and payroll-run helper tests |
-| `client/` | `npm run build` | production build |
+| `client/` | `npm run build` | Production build into `client/dist` |
+| `client/` | `npm run preview` | Serve the production build locally |
 | `client/` | `npm run lint` | ESLint |
+| `client/` | `npm test` | Client helper tests (`node --test src/lib/*.test.js`) |
 
-## Demo data (seed script)
+## API overview
 
-Fills the database with fake but realistic data so every screen has something to show: 34 Nigerian-named employees (28 active, 6 inactive), 10 positions, 7 deduction types, deductions with varied start and end dates, and salary history with raises over time (one raise is dated in the future).
+All routes are under `/api` and exchange JSON. Authentication is the httpOnly `token` cookie, so clients must send credentials.
 
-```bash
-cd server
-npm run seed                 # add the demo data (safe to run again, never duplicates)
-npm run seed -- --reset      # delete the demo data, then create it again
-npm run seed -- --clean      # delete the demo data only
+| Role | Can do |
+|---|---|
+| `admin` | Everything on the admin API |
+| `viewer` | `GET` routes of the admin API only. Writes return `403` with code `DEMO_READ_ONLY` |
+| `employee` | Only `/api/me/*`, and only their own data |
+
+### Auth
+
+| Method | Path | Access |
+|---|---|---|
+| POST | `/auth/register` | Public while no user exists, admin afterwards |
+| POST | `/auth/login`, `/auth/logout` | Public |
+| POST | `/auth/demo`, `/auth/demo-employee` | Public, only for the matching demo accounts |
+| GET | `/auth/me` | Any signed-in user |
+
+### Employees, positions, deductions
+
+| Method | Path | Access |
+|---|---|---|
+| GET, POST | `/employees` | view, admin |
+| GET, PUT, DELETE | `/employees/:id` | view, admin, admin (inactive only) |
+| POST | `/employees/bulk` | admin |
+| GET, POST | `/employees/:id/deductions` | view, admin |
+| GET, POST | `/employees/:id/salary-history` | view, admin |
+| PUT | `/employees/:id/salary-history/:historyId` | admin |
+| GET, POST, PUT, DELETE | `/employees/:id/portal-account`, plus POST `/employees/:id/portal-account/reset-password` | GET view, others admin |
+| GET, POST, PUT, DELETE | `/positions`, `/positions/:id`; POST `/positions/bulk` | GET view, writes admin |
+| GET, POST, PUT, DELETE | `/deduction-types`, `/deduction-types/:id`; POST `/deduction-types/bulk` | GET view, writes admin |
+
+### Payroll
+
+| Method | Path | Access |
+|---|---|---|
+| GET | `/payroll?period=YYYY-MM` | view. Summary of all active employees |
+| GET | `/payroll/:id?period=YYYY-MM` | view. One employee, `source` is `locked` or `live` |
+| GET | `/payroll/payslips?period=YYYY-MM` | view. All payslips of a month |
+| GET | `/payroll/overview` | view. Dashboard chart data |
+| GET, POST | `/payroll/runs` | view, admin (`{ period }`, 409 if the month has a run) |
+| GET | `/payroll/runs/:id`, `/payroll/runs/:id/lines` | view |
+| POST | `/payroll/runs/:id/recalculate`, `/payroll/runs/:id/lock` | admin, drafts only (409 otherwise) |
+| DELETE | `/payroll/runs/:id` | admin, drafts only |
+| POST | `/payroll/runs/bulk` | admin |
+
+### Leave and attendance
+
+| Method | Path | Access |
+|---|---|---|
+| GET, POST, PUT, DELETE | `/leave/types`, `/leave/types/:id` | GET view, writes admin |
+| GET, POST | `/leave/requests` | view, admin |
+| PUT, DELETE | `/leave/requests/:id` | admin (edit while pending) |
+| POST | `/leave/requests/:id/approve`, `/reject`, `/leave/requests/bulk` | admin |
+| GET | `/leave/balances?year=YYYY`, `/leave/summary` | view |
+| GET | `/attendance?month=YYYY-MM` | view |
+| POST | `/attendance/mark` | admin. `{ employeeIds, dates, status: present\|late\|absent\|clear }` |
+
+### Employee portal (`employee` role only)
+
+| Method | Path |
+|---|---|
+| GET | `/me`, `/me/payslips`, `/me/payslips/:period`, `/me/leave/types`, `/me/leave/balances`, `/me/leave/requests`, `/me/attendance?month=` |
+| POST | `/me/leave/requests`, `/me/password` |
+| PUT | `/me/profile` (phone only) |
+| DELETE | `/me/leave/requests/:id` (pending only) |
+
+### Lists, pagination and bulk actions
+
+List endpoints accept `q` (search, max 100 characters), list-specific filters, `sort` (`field`, or `-field` for descending), `page` and `pageSize` (default 20, max 100). If you send `page` or `pageSize` the response is `{ items, total, page, pageSize, pages }`. Without them you get a plain array of every matching row, which dropdowns and exports rely on. Each list's searchable fields, filters and sortable fields are defined in `server/src/utils/listSpecs.js`.
+
+Bulk endpoints take `{ action, ids }` (up to 500) or `{ action, matching: { q, ...filters } }` (up to 2000) and answer `{ action, requested, succeeded, skipped, message }`. Each skipped row has `id`, `label`, `reason` and `code`.
+
+### Errors
+
+Errors are JSON with a human-readable `message`, and sometimes a machine-readable `code`:
+
+```json
+{ "message": "Demo mode is read-only. Changes are disabled for the demo account.", "code": "DEMO_READ_ONLY" }
 ```
 
-- It uses the service-role key from `server/.env`, prints which Supabase project it will touch, and asks you to type `yes` (or pass `--yes`). If your deployed site uses the same project, it will show the demo data too.
-- It refuses to run when `NODE_ENV=production` unless you add `--allow-production`.
-- Demo employees are numbered `EMP-1001` to `EMP-1034` and have `@example.com` emails. `--reset` and `--clean` remove only employees that match both (with their deductions and salary history), plus the demo positions and deduction types if nothing else uses them. If a real employee already has one of those numbers, the seed stops instead of overwriting them. Your admin account and your own data are never touched.
-- If you ran the first version of the script (employees numbered `SEED-0001` and up), just run `npm run seed -- --reset` (or `--clean`). Every run also removes those old `SEED-` employees, so nothing is duplicated.
-- The data goes through the same validation rules as the API (`utils/schemas.js`). Deductions are percentages only, because that is what the app supports.
+| Status | Meaning |
+|---|---|
+| 400 | Validation failed or bad query value |
+| 401 | Not signed in or session expired |
+| 403 | Wrong role, read-only demo, or disabled portal account |
+| 404 | Not found |
+| 409 | Conflict, such as a locked payroll run, a duplicate month or an item still in use |
+| 500 | Unexpected server error |
 
-## Read-only demo login
+## Payroll calculation rules
 
-The login page has a **Try the demo** button. It signs a visitor in as a read-only `viewer` account, with no password, so people can explore the app without being able to change anything.
+All money is calculated in integer cents and rounded to the nearest cent per line, so totals add up exactly.
 
-- **Enforced on the server.** Every create, update and delete route returns `403` with the message "Demo mode is read-only..." for the viewer role (the client shows it as a toast). Reads, payslip downloads and CSV export still work. The client also hides the add, edit and delete controls and shows a "Demo mode: read-only" banner.
-- The button only ever signs in the account named by `DEMO_USER_EMAIL` (default `demo@payrollpro.example`), and only if it has the `viewer` role, so it can never open an admin account. Demo sessions last 2 hours. The real admin login and the closed `/register` behaviour are unchanged.
+1. **Base pay** is the employee's salary in force for the month.
+2. **Attendance deduction** (if enabled): `daily rate x (unpaid leave days + absent days)`, where the daily rate is `monthly salary / working days of that month`, rounded to the cent. The deduction never exceeds the salary. Late days, unmarked days, paid leave, and pending or rejected leave cost nothing.
+3. **Gross** = base pay minus the attendance deduction.
+4. **Tax** = gross x the employee's tax rate (a flat percentage per employee).
+5. **Percentage deductions** apply to gross. A deduction counts for a month only if it is active and its start and end dates overlap that month.
+6. **Net** = gross minus tax minus deductions.
+7. **Yearly figures** = the month x `PAYROLL_MONTHS_PER_YEAR` (13 by default).
 
-One-time setup:
+Working days are Monday to Friday minus the dates in `PAYROLL_HOLIDAYS`. Settings that change these rules:
 
-1. Run `server/supabase/migrations/003_viewer_role.sql` in the Supabase SQL editor (it only widens the allowed role values; no data changes).
-2. `cd server && npm run create-demo-user`. It uses the keys in `server/.env`, creates the account with a random password that is never shown, and is safe to run again. It refuses to touch an admin account.
-3. Make sure the deployed server has the updated code. No new environment variables are needed (`DEMO_USER_EMAIL` is optional).
+| Variable | Effect |
+|---|---|
+| `PAYROLL_ATTENDANCE_DEDUCTIONS=false` | No pay deduction for unpaid leave and absences |
+| `PAYROLL_WORKING_DAYS_DIVISOR=22` | Always divide by 22 instead of the month's actual working days |
+| `PAYROLL_HOLIDAYS=2026-10-01,2026-12-25` | These dates are not working days |
+| `PAYROLL_MONTHS_PER_YEAR=12` | Yearly figures use 12 months |
 
-## API summary
+**Locked runs are immutable.** Triggers in `004_payroll_runs.sql` reject any update or delete of a locked run or its lines, so this holds even if the API had a bug. The API also answers `409` before reaching the database. For a locked month, payslips, the payroll summary and the dashboard read the saved snapshot. Months without a locked run are live and labelled "Draft preview".
 
-All routes are under `/api`. Everything except login, logout, demo login and first-run register needs a logged-in user. **GET** routes accept an admin or the read-only demo viewer; every other method needs an **admin**.
+A run uses the salary in force at the **end** of the month, so run payroll once the month's data is final. Inactive employees and people hired after the month are left out and counted on the run.
 
-| Method | Path | Notes |
-|---|---|---|
-| POST | `/auth/register` | open only while no users exist |
-| POST | `/auth/login`, `/auth/logout` | public |
-| POST | `/auth/demo` | public; signs in the read-only demo viewer, 404 if not set up |
-| GET | `/auth/me` | any logged-in user |
-| GET, POST | `/employees` | |
-| GET, PUT, DELETE | `/employees/:id` | DELETE only for inactive employees; PUT ignores salary |
-| GET, POST | `/employees/:id/deductions` | |
-| GET, POST | `/employees/:id/salary-history` | server computes previous salary |
-| PUT | `/employees/:id/salary-history/:historyId` | |
-| GET, POST | `/positions`; PUT, DELETE `/positions/:id` | DELETE blocked while employees use it |
-| GET, POST | `/deduction-types`; PUT, DELETE `/deduction-types/:id` | DELETE blocked while in use |
-| GET, POST | `/leave/types`; PUT, DELETE `/leave/types/:id` | DELETE blocked while requests use it |
-| GET, POST | `/leave/requests` | GET filters: `status`, `employeeId`, `leaveTypeId`, `from`, `to`. POST may send `status: "approved"` to record agreed leave |
-| PUT, DELETE | `/leave/requests/:id` | PUT only while pending |
-| POST | `/leave/requests/:id/approve`, `/reject` | pending only (409 otherwise); optional `{ note }` |
-| GET | `/leave/balances?year=YYYY`, `/leave/summary` | per employee and type; dashboard numbers (pending, on leave today) |
-| GET | `/attendance?month=YYYY-MM` | the month's register: a cell per employee and working day, plus summaries |
-| POST | `/attendance/mark` | `{ employeeIds, dates, status: present\|late\|absent\|clear, onlyEmpty? }` |
-| GET | `/payroll?period=YYYY-MM` | summary for all active employees; for a locked month it is the run's saved figures (`source: "locked"`) |
-| GET | `/payroll/:id?period=YYYY-MM` | one employee, defaults to the current month; `source` is `"locked"` (stored snapshot) or `"live"` (preview) |
-| GET | `/payroll/payslips?period=YYYY-MM` | every payslip of a month for the bulk PDF: locked run snapshot, or live draft preview (nothing saved) |
-| GET | `/payroll/runs`; GET `/payroll/runs/:id` | list of runs; one run with every payslip line (viewer allowed) |
-| POST | `/payroll/runs` | `{ period: "YYYY-MM" }` creates a draft; 409 if that month already has a run; 400 for a future month |
-| POST | `/payroll/runs/:id/recalculate` | draft only (409 if locked) |
-| POST | `/payroll/runs/:id/lock` | draft -> locked, permanent (409 if already locked) |
-| DELETE | `/payroll/runs/:id` | draft only (409 if locked) |
+## Security notes
 
-## Payroll runs
+- **Roles are checked on the server.** The role is looked up in the database for each request. Hiding a button in the UI is never the only protection.
+- **Employees are scoped server-side.** Every `/api/me/*` route reads the employee id from the signed-in account's link in the database. No route takes an employee id, so changing ids in the URL, query or body cannot reach someone else's data. Employees get `403` on admin routes. Disabling a login stops an existing session on the next request.
+- **Passwords** are hashed with bcrypt. Temporary passwords for employees are shown once and only the hash is stored.
+- **Cookies.** The login token is an httpOnly JWT cookie (one day, two hours for demo sessions). In production it is `Secure` and `SameSite=None` (needed because client and API are on different sites), locally it is `Lax`.
+- **Input validation** runs on every create and update route (`server/src/utils/schemas.js`): types, required fields, lengths, email format, money with at most 2 decimals, percentages from 0 to 100, real calendar dates.
+- **Database.** Row Level Security is on for every table with no policies, so the public Supabase keys read nothing. The service-role key is only in `server/.env` and the server refuses to start if given a public key.
+- **No secrets in the client.** Only `VITE_API_URL` and the optional branding values are exposed to the browser.
+- **Demo accounts** can only be signed in through their buttons, only when the account has the matching demo role, and they can never reach an admin account.
+- **Not done yet:** login rate limiting and security headers (`express-rate-limit` and `helmet` are the planned additions).
 
-**Payroll Runs** in the sidebar. An admin picks a month and clicks **Run payroll**:
+## Testing
 
-1. **Draft.** The server calculates every active employee's payslip with the same maths as the live payslip (whole cents, deductions in effect that month, salary in force at the end of the month) and saves it as a snapshot: employee name, number, position, department, tax rate, gross, each deduction, tax and net. Inactive employees, and people hired after the month, are left out and counted on the run. A draft can be **recalculated** (refreshed with today's data) or **deleted**.
-2. **Lock.** After a confirm dialog that says it is permanent, the run becomes read-only. Nothing can recalculate, edit or delete it.
-3. **Payslips never change.** For a locked month, payslips (employee page and the run page), the payroll summary and the dashboard chart read the saved snapshot, so later edits to salaries, deductions, tax rates, positions or even deleting the employee do not touch them. Months without a locked run stay live and are labelled **Draft preview** (the PDF says "DRAFT PREVIEW - NOT FINAL").
-4. **History and exports.** The list shows every month with status and totals. A run page has per-employee lines, CSV export, one PDF with all payslips, and a PDF per employee.
+```bash
+cd server && npm test     # unit and API tests
+cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal)
+```
 
-How it is enforced:
+At the time of writing: 326 server tests and 45 client tests, all passing.
 
-- One run per month: a unique index on `period` plus a check in the API (409).
-- **Locked means immutable in the database itself**: triggers in `004_payroll_runs.sql` reject any update or delete of a locked run or its lines, so it holds even if the API had a bug. The API also answers 409 up front.
-- Run lines are plain copies with no foreign keys to employees, positions or users, so deleting those later cannot alter or remove a payslip.
-- Only admins can create, recalculate, lock or delete (the read-only demo viewer gets 403 and the buttons are hidden); the viewer can look at runs and download payslips and CSV.
-- RLS is on with no policies, like every other table.
+API tests use the real Express app against an in-memory fake of Supabase (`server/src/testSupport/fakeSupabase.js`), so no database or network is needed. The fake mimics the lock triggers. The SQL migrations themselves are not run by the test suite.
 
-Good to know: the run uses the salary in force at the **end** of the month from salary history, so a raise dated later in the same month is in the run but not in the "today" figure of a live preview. Run payroll when the month's data is final.
+Covered areas: payroll maths and rounding, validators, salary history, attendance and leave rules, list parsing and bulk actions, payroll run locking, dashboard overview, and employee portal access control.
 
-## Leave and attendance
+## Deployment
 
-The admin or HR person can record everything on the employees' behalf; employees can also send their own requests through the [Employee portal](#employee-portal). Run `server/supabase/migrations/005_leave_attendance.sql` in the Supabase SQL editor first. It adds leave types, leave requests, the attendance register and a few columns on payroll runs. It is safe to re-run and does not change any stored payroll figure.
+Everything below fits in the free tiers. Plans and limits change, so check each provider's current terms.
 
-**Leave** (sidebar): *Requests* (filter by status, employee and type; add, edit while pending, approve, reject with a note, delete), *Balances* (per employee and type for a year: used, pending, left) and *Leave types* (name, paid or unpaid, yearly allowance in working days or no limit). The migration creates Annual (20), Sick (12), Unpaid, Maternity (60) and Paternity (10) when the table is empty.
+### 1. Supabase
 
-- A request counts **working days** only: Monday to Friday, minus any dates in `PAYROLL_HOLIDAYS`.
-- Overlap check: a person cannot have two pending or approved requests on the same day (409). A rejected request frees its dates.
-- Balance check: a request that would exceed the type's yearly allowance is refused (400), counting approved and pending days, per calendar year. Approval re-checks it.
-- Only pending requests can be decided or edited. Approving or rejecting twice returns 409.
+Use a Supabase project and run migrations 001 to 006 as in [Getting started](#2-create-the-supabase-project-and-run-the-migrations). Using a separate project for production avoids sharing data with local development.
 
-**Attendance** (sidebar): a month grid (a cell per employee and working day: present, late, absent) or a day-by-day list that works well on a phone. Tap cells, or a name (whole row) or date (whole column), then pick a status; **Fill blank days as present** fills every unmarked past day without overwriting anything. Days of **approved leave appear as leave automatically** and cannot be marked by hand. Weekends, holidays, days before hire and future days cannot be marked. A month with a locked payroll run cannot be changed (409).
+### 2. API on Render
 
-**Pay impact.** For a month, `unpaid leave days + absent days` reduce pay:
+Create a **Web Service** from the repository with these settings.
 
-- daily rate = monthly salary / working days of that month, rounded to the cent (so the payslip arithmetic is exact), deduction = daily rate x days, never more than the salary.
-- Late counts as attended. Days not recorded cost nothing. Paid leave costs nothing. Pending and rejected requests cost nothing.
-- Gross pay = salary minus that deduction, and tax and percentage deductions apply to the reduced gross.
-- It appears as its own line, "Unpaid leave / absence deduction", on the payslip PDF, the employee page, the run page and in the CSV exports (with base pay and the day counts), and in the dashboard totals and the "Leave & Attendance" card.
-- It flows into payroll runs: the snapshot stores the days, daily rate and deduction on every line. **Locked runs never change**: later leave, attendance or setting changes do not touch them, and runs locked before migration 005 simply read as "no deduction".
+| Setting | Value |
+|---|---|
+| Root directory | `server` |
+| Build command | `npm install` |
+| Start command | `npm start` |
 
-Settings in `server/.env` (all optional): `PAYROLL_ATTENDANCE_DEDUCTIONS=false` turns the deduction off; `PAYROLL_WORKING_DAYS_DIVISOR=22` divides by a fixed number instead of the month's actual working days; `PAYROLL_HOLIDAYS=2026-10-01,2026-12-25,2026-12-26` lists public holidays (not working days).
+Environment variables:
 
-Limitations: whole days only (no half days), one yearly allowance per type (no per-employee overrides or carry-over), leave can also be approved for a locked month (the response says so and the locked payslips stay as they are), and yearly figures are the month x 13 as before, so a month with a deduction also annualises it.
+| Variable | Value |
+|---|---|
+| `NODE_ENV` | `production` |
+| `SUPABASE_URL` | Project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | secret / service_role key |
+| `JWT_SECRET` | a long random string |
+| `CLIENT_URL` | the exact origin of the Vercel app, for example `https://payroll-pro-lilac.vercel.app`, with no trailing slash |
+| `PAYROLL_*`, `DEMO_*` | optional, as described above |
 
-The demo (read-only viewer) account can browse all of it; every write returns 403 and the controls are hidden. `npm run seed` also creates leave types, about 37 requests (approved, pending, rejected, two people away today, some unpaid leave last month) and three months of attendance.
+Render supplies `PORT` itself.
 
-## Lists and bulk actions
+### 3. Client on Vercel
 
-**List query parameters.** Every list endpoint accepts `q` (search, max 100 characters), the filters listed for that list, `sort` (`field` or `-field` for descending), `page` and `pageSize` (default 20, max 100). Unknown sort fields and bad values return 400. Send `page` or `pageSize` and you get `{ items, total, page, pageSize, pages }`; a page past the end returns the last page. Send neither and you get the plain array of all matching rows (the default sort is only applied in paged mode). That is how dropdowns, CSV exports and "select all matching" keep working. Filters, `q` and `sort` apply in both modes.
+Import the repository, set the **root directory** to `client`, framework preset **Vite**, and add:
 
-| List | Endpoint | Filters |
-| --- | --- | --- |
-| Employees | `GET /api/employees` | `status`, `positionId`, `department`, `hiredFrom`, `hiredTo` |
-| Positions | `GET /api/positions` | `department`, `inUse` |
-| Deduction types | `GET /api/deduction-types` | `status`, `inUse` |
-| Leave requests, balances, types | `GET /api/leave/requests`, `/balances`, `/types` | requests: `status`, `employeeId`, `leaveTypeId`, `from`, `to`; balances: `low`; types: `status`, `paid` |
-| Payroll runs | `GET /api/payroll/runs` | `status`, `from`, `to` |
-| Run lines | `GET /api/payroll/runs/:id/lines` | `position`, `absence` |
-| Employee deductions, salary history | per-employee endpoints | deductions: `status`; salary history: `from`, `to` |
+| Variable | Value |
+|---|---|
+| `VITE_API_URL` | the Render service URL plus `/api`, for example `https://your-service.onrender.com/api` |
+| `VITE_COMPANY_NAME` | optional, shown on payslips |
+| `VITE_COMPANY_LOGO` | optional, see [Branded payslips](#branded-payslips) |
 
-The specs for each list (searchable fields, filters, sortable fields, default sort) live in `server/src/utils/listSpecs.js`, and the parser in `server/src/utils/listQuery.js`.
+`VITE_` variables are read at **build** time, so redeploy after changing them. The app is a single-page app with client-side routes (`/employees`, `/portal`, and so on), so the host must send unknown paths to `index.html`. If a refresh on a deep link gives a 404, add a `client/vercel.json` with a rewrite of `/(.*)` to `/index.html`.
 
-**Bulk actions (admin only).** `POST /api/employees/bulk`, `/positions/bulk`, `/deduction-types/bulk`, `/leave/requests/bulk` and `/payroll/runs/bulk` take `{ action, ids }` (up to 500 ids) or `{ action, matching: { q, ...filters } }` (up to 2000 rows; unknown keys are rejected). Rows that cannot take the action are skipped with a reason and are reported, for example a position that still has employees, or a locked payroll run. The response is `{ action, requested, succeeded, skipped, message }`, where `succeeded` lists the rows that changed and each `skipped` entry has `id`, `label`, `reason` and `code`. The demo viewer gets 403 and unauthenticated requests get 401.
+### 4. Cross-site cookies and CORS
 
-| Area | Actions |
-| --- | --- |
-| Employees | `deactivate`, `activate`, `delete` (inactive only) |
-| Leave requests | `approve`, `reject` (each row gets the same checks as a single decision) |
-| Positions, deduction types | `delete` (blocked while in use) |
-| Payroll runs | `delete` (drafts only; locked runs are always skipped) |
-
-Export selected, selected payslips and run-line export are done in the browser from the selected rows, or from all matching rows when "select all matching" is used.
-
-**Client toolkit.** `useListQuery` keeps the state in the URL (defaults are not written, other params such as `tab` are preserved, and a prefix such as `ded.` keeps two lists on one page apart). Typing in search is debounced 300 ms; other changes add history entries so back and forward work. `useListSelection` keeps selected rows across pages and has an "all matching" mode that resets when search or filters change. The pieces are in `client/src/components/list/` (toolbar, sortable headers, pagination, checkboxes, bulk bar, result dialog) and the pure logic is in `client/src/lib/listState.js`. Tables become stacked cards under 768px and the toolbar collapses behind a Filters button.
-
-**Trade-off.** Filtering, sorting and paging run in memory on the server after the rows are loaded. This is fine for the thousands of rows a small business has, and keeps the Supabase queries simple, but it would need to move into SQL for a much larger dataset.
-
-## Employee portal
-
-Staff sign in with the same login form as admins and land in a separate, small portal: **Overview, My payslips, My leave, My attendance, My profile**. They never see admin pages.
-
-**Setup.** Run `server/supabase/migrations/006_employee_portal.sql` in the Supabase SQL editor (it adds the `employee` role and an `employee_accounts` table linking one login to one employee; safe to re-run, changes no data). Needs migrations 001 to 005 first.
-
-**Giving someone a login.** Open the employee in the admin app, then the *Employee portal login* card: *Create login*. Leave the password blank to generate a random temporary one. It is shown **once** in a dialog (only its bcrypt hash is stored; it is never logged). The employee must choose their own password at first sign-in. The same card lets an admin reset the password, disable or re-enable the login, or remove it. Deleting an employee removes their login too.
-
-**What employees can do.** See their own payslips and download the branded PDF (only months with a **locked** payroll run; drafts and previews are never exposed), see leave balances and requests, send a leave request (pending until an admin approves; cancel while pending; same date, overlap and allowance rules as the admin side), see their own attendance for any month, see their profile and change their phone number and password.
-
-**Security model.** All of it is enforced on the server. Every `/api/me/*` route runs `authMiddleware` then `portalAccess`, which checks in the database that the login has the `employee` role and an active account, and reads the employee id from that account. No route takes an employee id, and ids in the URL, query or body are ignored, so changing them cannot reach another person's data. Employees get `403` on every admin route (they have no admin or viewer role), logged-out requests get `401`, and disabling a login stops an already-issued session on the next request. The tests in `server/src/portal.api.test.js` cover this, including a check that the list of admin routes it tries stays complete.
-
-**Endpoints** (employee role only): `GET /api/me`, `PUT /api/me/profile` (phone only), `POST /api/me/password`, `GET /api/me/payslips`, `GET /api/me/payslips/:period`, `GET /api/me/leave/types|balances|requests`, `POST /api/me/leave/requests`, `DELETE /api/me/leave/requests/:id` (pending only), `GET /api/me/attendance?month=`. Admin: `GET|POST|PUT|DELETE /api/employees/:id/portal-account` and `POST .../reset-password`.
-
-**"Try the employee portal" demo button.** 1) Run `npm run seed` in `server/` (it also locks payroll runs for the last three full months, so there are payslips). 2) Run `npm run create-demo-employee`. It links a read-only demo login (`DEMO_EMPLOYEE_EMAIL`, default `demo.employee@payrollpro.example`) to a demo-data employee (email ending `@example.com`, so a real employee can never be exposed); optionally pick one with `DEMO_EMPLOYEE_NUMBER`. The password is random and never shown; the button signs in without one. The server refuses every change for this account (`403`, code `DEMO_READ_ONLY`).
-
-Locked payroll runs cannot be deleted, so `npm run seed -- --reset` leaves them. Demo employees get stable ids, so the payslips still belong to them after a reset.
+- `CLIENT_URL` on the server must equal the client origin exactly, because it is the only origin CORS allows and credentials are enabled.
+- With `NODE_ENV=production` the cookie is `SameSite=None; Secure`, so both sites must use HTTPS.
+- Some browsers block third-party cookies. If login does not stick, put the client and API on subdomains of one domain.
+- After the first deploy, open `/register` on the deployed client to create the admin, then run the seed and demo scripts against the production project if you want the demo buttons to work. The seed refuses production unless you pass `--allow-production`.
 
 ## Branded payslips
 
-Payslip PDFs have a header with the company logo and name, the pay period, an employee details box, earnings and deductions tables, a highlighted net pay, and a footer with the generated date (and "Page x of y" in bulk files). Colours match the app (navy and gold). Payslips that are not from a locked run carry a "DRAFT PREVIEW - NOT FINAL" banner and watermark.
+Payslip PDFs have a header with the company logo and name, the pay period, an employee details box, earnings and deductions tables, a highlighted net pay and a footer with the generated date. Bulk files add "Page x of y". Colours match the app (navy and gold), and anything that is not from a locked run carries a "DRAFT PREVIEW" banner and watermark.
 
-**Bulk download, one PDF with a payslip per page.** Available from:
-- a run's page ("All payslips (PDF)", locked or draft run),
-- **Payroll Runs** (month picker, "All payslips for this month"),
-- **Employees** (next to the payroll CSV export, uses the same month picker).
+Bulk PDFs are available from a run's page, from Payroll Runs (month picker), and from Employees.
 
-For a locked month the pages come from the saved snapshot. For any other month (with or without a draft run) they are calculated live and marked as a draft preview, without saving anything. The read-only demo viewer can download too. A ZIP of separate PDFs is not offered, to avoid another dependency.
+To use your own logo and name:
 
-**Use your own company logo and name.** Everything lives in `client/src/lib/brand.js`:
-1. Put your logo in `client/public/`, for example `company-logo.png` (SVG, PNG or JPG; a transparent or white background looks best because the header is light).
-2. In `client/.env` set `VITE_COMPANY_LOGO=/company-logo.png` and `VITE_COMPANY_NAME=Your Company Ltd`, then restart `npm run dev` (on Vercel, add the same two variables and redeploy).
-3. Without those variables it uses the PayrollPro logo and name. The original logo file is never modified.
+1. Put the logo in `client/public/`, for example `company-logo.png` (SVG, PNG or JPG, a transparent or white background works best).
+2. In `client/.env` set `VITE_COMPANY_LOGO=/company-logo.png` and `VITE_COMPANY_NAME=Your Company Ltd`, then restart `npm run dev`. On Vercel add the same variables and redeploy.
+3. Without the variables the PayrollPro logo and name are used. Branding code and PDF colours live in `client/src/lib/brand.js`.
 
-The PDF colours (`navy`, `gold`) are also in `brand.js`.
+## Project structure
 
-## Validation
+```text
+Payroll-Pro/
+├── client/                      React + Vite app
+│   ├── public/                  logos and static files
+│   └── src/
+│       ├── pages/               admin pages (+ pages/portal for employees)
+│       ├── components/          layout, charts, leave, list toolkit, portal, ui primitives
+│       ├── contexts/ hooks/     auth state, list query and bulk hooks
+│       ├── lib/                 payslip PDF, brand, CSV, validation, list state (+ tests)
+│       ├── services/            axios instance and auth calls
+│       └── styles/              CSS files and design tokens
+├── docs/screenshots/            README images
+├── server/                      Express API
+│   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js
+│   ├── supabase/migrations/     001 to 006 SQL files
+│   └── src/
+│       ├── routes/              URL to controller wiring and role guards
+│       ├── controllers/         request handling
+│       ├── models/              data access (supabase-js)
+│       ├── middleware/          auth, admin, viewer, portal
+│       ├── utils/               payroll maths, validators, list query, bulk (+ tests)
+│       ├── config/              database client, payroll settings
+│       ├── testSupport/         in-memory fake Supabase for tests
+│       └── *.api.test.js        API tests
+├── LICENSE
+└── README.md
+```
 
-Every create and update route validates its body on the server (`server/src/utils/schemas.js`): types, required fields, lengths, email format, non-negative money with at most 2 decimals, percentages from 0 to 100, and real calendar dates. Failures return HTTP 400 with a readable `message` that the client shows in a toast. The forms check the same rules first (`client/src/lib/validation.js`).
+## Roadmap and known limitations
 
-## Payroll rules
+**Known limitations**
 
-- Money is computed in integer cents and rounded per line to the nearest cent.
-- Tax = salary x tax rate. A deduction applies to a month only if it is active and its start/end dates overlap that month.
-- Yearly figures = monthly x `PAYROLL_MONTHS_PER_YEAR` (13), using that month's deductions.
-- Payslips and summaries use the employee's **current** salary and tax rate, even for past months.
-
-## Known limitations
-
-- No rate limit on login or security-header middleware; add `express-rate-limit` and `helmet` (and set Express `trust proxy` correctly) before exposing it widely.
+- Tax is a flat percentage per employee. There are no progressive tax brackets and no pension, NHF or other statutory presets yet.
+- Deductions are percentages of gross only (no fixed amounts).
+- Deactivation dates are not stored, so an inactive employee is simply left out of new runs.
+- Leave is whole days only, with one yearly allowance per type (no per-employee overrides or carry-over).
+- Lists filter, sort and page in memory on the server, which suits a small business but not very large datasets.
+- No email notifications (new logins, leave decisions, payslips).
+- No login rate limiting or security headers yet.
 - Creating a salary record and syncing the employee's salary are two database calls, not one transaction.
-- A salary change dated "today" in a timezone ahead of UTC can count as future-dated for a few hours.
+- The migrations are run by hand in the SQL editor. There is no migration runner.
 
-## Deployment (free tiers)
+**Ideas**
 
-Free plans and limits change, so check each provider's current terms.
+- Nigerian tax (PAYE bands) and pension presets
+- Audit log of admin actions
+- Bulk CSV import of employees
+- Email delivery of payslips
+- Moving list queries into SQL
+- More roles, such as an HR role without payroll access
 
-- **Database:** the same Supabase project (free plan).
-- **API:** any free Node host (for example Render or a similar service). Set the same variables as `server/.env`, plus `NODE_ENV=production` and `CLIENT_URL` to the exact URL of the deployed client.
-- **Client:** any free static host (for example Netlify, Vercel or Cloudflare Pages). Set `VITE_API_URL` to the deployed API URL ending in `/api` at build time.
-- Cookies: in production the login cookie is `SameSite=None; Secure` (HTTPS required). Some browsers block third-party cookies; if login does not stick, put the client and API on subdomains of one domain.
+## What I learned
 
-## Project layout
+- Designing money handling around integer cents from the start, so totals always add up.
+- Using database triggers, not only API checks, to make locked payroll runs truly immutable.
+- Keeping authorisation on the server: reading the role and the employee link from the database on every request.
+- Migrating from MongoDB to Supabase and keeping the API response shape stable so the client did not change.
+- Testing an API without a database by building a stateful in-memory fake.
+- Deploying across two hosts, and the cookie and CORS details that come with it.
 
-```
-client/src/{pages,components,contexts,lib,services,styles}
-server/src/{routes,controllers,models,middleware,utils,config}
-server/supabase/migrations/   SQL for the Supabase SQL editor
-```
+## License
+
+Released under the [MIT License](LICENSE). Copyright (c) 2026 Jason Ugoh.
