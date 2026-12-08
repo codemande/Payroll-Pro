@@ -24,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { Plus, Users, Eye, Pencil, Trash2, UserX, UserCheck, Download, FileDown } from "lucide-react";
+import { Plus, Users, Eye, Pencil, Trash2, UserX, UserCheck, Download, FileDown, Upload } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
@@ -284,6 +284,11 @@ export default function EmployeesPage() {
         title="Employees"
         subtitle={list.isLoading ? "Loading..." : `${list.total} ${list.hasFilters ? "matching" : "total"} ${list.total === 1 ? "employee" : "employees"}`}
       >
+        {!isReadOnly && (
+          <Button variant="outline" asChild>
+            <Link to="/employees/import"><Upload size={16} aria-hidden="true" /> Import</Link>
+          </Button>
+        )}
         {!isReadOnly && (
 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>

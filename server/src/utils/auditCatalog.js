@@ -23,6 +23,7 @@ export const AUDIT_ACTIONS = [
   { value: "employee.deactivate", label: "Deactivated employee", group: "Employees" },
   { value: "employee.reactivate", label: "Reactivated employee", group: "Employees" },
   { value: "employee.delete", label: "Deleted employee", group: "Employees" },
+  { value: "employee.import", label: "Imported employees from a file", group: "Employees" },
 
   { value: "salary.add", label: "Added salary change", group: "Salaries" },
   { value: "salary.update", label: "Edited salary change", group: "Salaries" },

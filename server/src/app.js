@@ -44,7 +44,9 @@ app.use(cors({
 app.use("/api", noStore, originGuard, apiLimiter);
 
 // Middleware to parse incoming JSON requests (bodies here are small; bigger ones are refused with 413)
-app.use(express.json({ limit: "200kb" }));
+// (the employee import reads its own, bigger body inside its route, after sign-in and permission checks)
+const smallJson = express.json({ limit: "200kb" });
+app.use((req, res, next) => (req.path.startsWith("/api/employees/import") ? next() : smallJson(req, res, next)));
 
 app.use(cookieParser());
 

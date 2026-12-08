@@ -6,6 +6,9 @@ import deductionRoutes from "./deductionRoutes.js";
 import SalaryHistoryRoutes from "../routes/salaryHistoryRoutes.js";
 import portalAccountRoutes from "./portalAccountRoutes.js";
 import { employeeHistory } from "../controllers/auditController.js";
+import { previewEmployeeImport, importEmployees } from "../controllers/employeeImportController.js";
+import { employeeImportLimiter } from "../utils/rateLimit.js";
+import { IMPORT_BODY_LIMIT } from "../utils/employeeImport.js";
 
 const router = express.Router();
 
@@ -15,6 +18,11 @@ router.get("/", auth, canView, getEmployees);
 
 // Must stay above "/:id" so "bulk" is not read as an employee id
 router.post("/bulk", auth, canWrite, bulkEmployees);
+
+// Import from a CSV / Excel file: the browser reads the file and sends the rows as JSON. These routes read a bigger body
+// than the rest of the API (app.js skips its small limit for them), and only after sign-in, role and rate-limit checks.
+router.post("/import/preview", auth, canWrite, employeeImportLimiter, express.json({ limit: IMPORT_BODY_LIMIT }), previewEmployeeImport);
+router.post("/import", auth, canWrite, employeeImportLimiter, express.json({ limit: IMPORT_BODY_LIMIT }), importEmployees);
 
 router.get("/:id", auth, canView, getEmployeeById);
 

@@ -19,6 +19,7 @@ import RegisterPage from "./pages/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
 import EmployeesPage from "./pages/EmployeesPage";
 import EmployeeDetailPage from "./pages/EmployeeDetailPage";
+import ImportEmployeesPage from "./pages/ImportEmployeesPage";
 import PositionsPage from "./pages/PositionsPage";
 import DeductionsPage from "./pages/DeductionsPage";
 import TaxRulesPage from "./pages/TaxRulesPage";
@@ -139,6 +140,15 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <EmployeesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/employees/import"
+        element={
+          <ProtectedRoute permission="write">
+            <ImportEmployeesPage />
           </ProtectedRoute>
         }
       />

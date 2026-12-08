@@ -20,6 +20,7 @@ export const rateLimitConfig = {
   mfaVerify: { windowMs: 15 * MINUTE, max: 10, what: "failed verification code attempts" },
   mfaManage: { windowMs: 15 * MINUTE, max: 20, what: "two-factor changes" },
   adminSensitive: { windowMs: 15 * MINUTE, max: 30, what: "account changes" },
+  employeeImport: { windowMs: 15 * MINUTE, max: 30, what: "employee import requests" },
 };
 
 export const rateLimitEnabled = () => {
@@ -103,3 +104,5 @@ export const passwordLimiter = make("password", "Too many failed password change
 export const mfaVerifyLimiter = make("mfaVerify", "Too many incorrect verification codes.", { failuresOnly: true });
 export const mfaManageLimiter = make("mfaManage", "Too many two-factor changes.", { key: userKey });
 export const adminSensitiveLimiter = make("adminSensitive", "Too many account changes in a short time.", { key: userKey });
+// Employee import: previews and imports each read every employee, and an import can write up to 1000 rows
+export const employeeImportLimiter = make("employeeImport", "Too many import requests.", { key: userKey });

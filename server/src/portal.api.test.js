@@ -156,7 +156,7 @@ for (const [method, p] of ME_ROUTES) {
 
 // Every route of the admin API. The last test makes sure this list stays complete.
 const ADMIN_ROUTES = [
-  ["POST", "/api/employees"], ["GET", "/api/employees"], ["POST", "/api/employees/bulk"], ["GET", `/api/employees/${E2}`],
+  ["POST", "/api/employees"], ["GET", "/api/employees"], ["POST", "/api/employees/bulk"], ["POST", "/api/employees/import/preview"], ["POST", "/api/employees/import"], ["GET", `/api/employees/${E2}`],
   ["PUT", `/api/employees/${E2}`], ["DELETE", `/api/employees/${E2}`],
   ["POST", `/api/employees/${E2}/deductions`], ["GET", `/api/employees/${E2}/deductions`],
   ["POST", `/api/employees/${E2}/salary-history`], ["GET", `/api/employees/${E2}/salary-history`], ["PUT", `/api/employees/${E2}/salary-history/x`],

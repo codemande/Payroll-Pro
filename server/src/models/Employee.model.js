@@ -61,6 +61,13 @@ const Employee = {
     return toEmployee(unwrap(await supabase.from("employees").insert(toRow(body)).select(SELECT).single()));
   },
 
+  // Several employees in one statement (the import). Every row sends every column so none is left to a null default.
+  async createMany(bodies) {
+    if (bodies.length === 0) return [];
+    const rows = unwrap(await supabase.from("employees").insert(bodies.map(toRow), { defaultToNull: false }).select(SELECT));
+    return rows.map(toEmployee);
+  },
+
   async update(id, body) {
     if (!isUuid(id)) return null;
     const row = toRow(body);

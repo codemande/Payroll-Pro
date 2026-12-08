@@ -62,6 +62,7 @@ The API runs on a free Render instance that sleeps when idle, so the first reque
 
 **People**
 - Employees: add, edit, deactivate or reactivate, delete (inactive only).
+- **Import employees from CSV or Excel** (admin and HR): upload, connect columns, preview every row, then save. See [Importing employees](#importing-employees).
 - Positions and deduction types, with deletes blocked while something uses them.
 - Per-employee percentage deductions with start and end dates (for extras such as a loan repayment; deductions that apply to everyone are statutory deductions in the tax rules).
 - Salary history, where an employee's current salary follows the latest effective record.
@@ -110,7 +111,7 @@ All images use the fictional seed data (`npm run seed`).
 
 | Layer | Tools |
 |---|---|
-| Client | React 19, Vite 8, React Router 7, TanStack Query, axios, Radix UI primitives, Recharts, jsPDF, sonner, next-themes, lucide-react |
+| Client | React 19, Vite 8, React Router 7, TanStack Query, axios, Radix UI primitives, Recharts, jsPDF, papaparse and read-excel-file (CSV and .xlsx import), sonner, next-themes, lucide-react |
 | Server | Node.js, Express 5, supabase-js, jsonwebtoken, bcryptjs, cookie-parser, cors |
 | Database | Supabase (Postgres), Row Level Security on, SQL migrations |
 | Tests | Built-in `node:test`, no extra packages |
@@ -359,6 +360,7 @@ Every staff route also answers `403 ACCOUNT_DISABLED` for a deactivated login, a
 | GET, POST | `/employees` | view, admin |
 | GET, PUT, DELETE | `/employees/:id` | view, admin, admin (inactive only) |
 | POST | `/employees/bulk` | admin |
+| POST | `/employees/import/preview`, `/employees/import` | admin, hr (viewer `403 DEMO_READ_ONLY`, employee `403`); rate limited per user |
 | GET, POST | `/employees/:id/deductions` | view, admin |
 | GET, POST | `/employees/:id/salary-history` | view, admin |
 | PUT | `/employees/:id/salary-history/:historyId` | admin |
@@ -439,6 +441,24 @@ There is no `POST`, `PUT` or `DELETE` on the audit log. Entries are added only b
 List endpoints accept `q` (search, max 100 characters), list-specific filters, `sort` (`field`, or `-field` for descending), `page` and `pageSize` (default 20, max 100). If you send `page` or `pageSize` the response is `{ items, total, page, pageSize, pages }`. Without them you get a plain array of every matching row, which dropdowns and exports rely on. Each list's searchable fields, filters and sortable fields are defined in `server/src/utils/listSpecs.js`.
 
 Bulk endpoints take `{ action, ids }` (up to 500) or `{ action, matching: { q, ...filters } }` (up to 2000) and answer `{ action, requested, succeeded, skipped, message }`. Each skipped row has `id`, `label`, `reason` and `code`.
+
+### Importing employees
+
+Open **Employees > Import** (admin and HR; the read-only demo and employee logins are refused by the server). A template CSV can be downloaded on the first step.
+
+1. **Upload** a `.csv` or `.xlsx` file (up to 1,000 employees and 2 MB). It is read in the browser with [papaparse](https://www.papaparse.com/) and [read-excel-file](https://www.npmjs.com/package/read-excel-file) (loaded only when needed, no web worker, so the strict Content-Security-Policy is untouched). `npm audit` reports no vulnerabilities for either. The old `.xls` format is not supported; save it as `.xlsx` or CSV.
+2. **Connect columns.** Columns are guessed from their names (Staff ID, Surname, Mobile, Date Joined, ...) and can be corrected. Pick the date order (year-month-day, day/month/year or month/day/year) when dates are written with slashes; real Excel dates and `2024-03-15` are always read correctly.
+3. **Check.** Every row is validated by the server with the same rules as the Add employee form, and marked *will be added*, *will be updated*, *skipped* or *problem* with every reason listed (missing required values, bad email, bad salary, bad date, tax rate over 100, unknown position, employee number or email repeated in the file, a number and an email that belong to two different employees). Nothing is saved yet.
+4. **Import.** Choose what happens to employees that already exist (matched by employee number, otherwise by email): **skip** them, or **update** them. Empty cells never clear a value, and the employee number is never changed. Choose what happens to rows with problems: **skip** them and import the rest, or **stop** and save nothing. The result shows added, updated, skipped and not imported, with a CSV of the problem rows (with reasons) and a full report.
+
+Behaviour worth knowing:
+
+- Salaries behave like normal ones. A new employee gets the salary as their base salary, like Add employee. When an update changes a salary, a **salary history** record (effective today, reason "Imported from file") is added and the stored salary is synced from it, exactly like a salary change made on the employee page. Missing hire dates default to today and missing salaries to 0 (the preview warns).
+- Positions are matched by title and must already exist (Positions page); the import never creates positions.
+- The server re-validates everything on import (the preview is advice, not trust), caps the body at 1 MB, 1,000 rows and 500 characters per cell, and rate limits both endpoints per signed-in user (30 requests per 15 minutes).
+- The Audit Log gets one `employee.import` entry for the file (counts, file name, options) plus an `employee.create`, `employee.update` and `salary.add` entry for each employee affected, all sharing one batch id.
+- Large inserts go in chunks of 100. If a chunk fails (for example someone else added the same employee number a moment earlier), its rows are retried one by one so one bad row does not spoil the rest.
+- Template columns: Employee number (required), First name (required), Last name (required), Email, Phone, Position, Hire date, Monthly salary, Tax rate (%), Active (yes/no).
 
 ### Errors
 
@@ -547,11 +567,11 @@ cd server && npm test     # unit and API tests
 cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal, sign-in security)
 ```
 
-At the time of writing: 459 server tests and 72 client tests, all passing.
+At the time of writing: 484 server tests and 83 client tests, all passing.
 
 API tests use the real Express app against an in-memory fake of Supabase (`server/src/testSupport/fakeSupabase.js`), so no database or network is needed. The fake mimics the payroll lock triggers and the audit log's append-only rule. The SQL migrations themselves are not run by the test suite.
 
-Covered areas: payroll maths and rounding, validators, salary history, attendance and leave rules, list parsing and bulk actions, payroll run locking, dashboard overview, employee portal access control, and the audit log (what is recorded, that secrets never get in, filters, who may read it, append-only).
+Covered areas: payroll maths and rounding, validators, salary history, attendance and leave rules, list parsing and bulk actions, payroll run locking, dashboard overview, employee portal access control, the audit log (what is recorded, that secrets never get in, filters, who may read it, append-only), and the employee import (row rules, duplicates, update and skip modes, salary history, audit entries, limits, rate limiting, CSV and a real .xlsx file).
 
 ## Deployment
 
@@ -625,7 +645,7 @@ Payroll-Pro/
 │   ├── public/                  logos and static files
 │   └── src/
 │       ├── pages/               admin pages (+ pages/portal for employees)
-│       ├── components/          layout, charts, leave, audit, list toolkit, portal, ui primitives
+│       ├── components/          layout, charts, leave, audit, import steps, list toolkit, portal, ui primitives
 │       ├── contexts/ hooks/     auth state, list query and bulk hooks
 │       ├── lib/                 payslip PDF, brand, CSV, validation, tax rule helpers, list state (+ tests)
 │       ├── services/            axios instance and auth calls
@@ -661,12 +681,13 @@ Payroll-Pro/
 - Rate-limit counters are per server process (they reset on restart and are not shared between instances). Two-factor sign-in covers staff logins only, not the employee portal, and there are no hardware keys or passkeys.
 - Creating a salary record and syncing the employee's salary are two database calls, not one transaction.
 - The audit log starts when migration 008 is run: earlier changes are not in it. Attendance marked for several employees at once is one entry (with the dates and a count), not one per employee. Sign-in entries for failed attempts and demo visits are throttled. The log never shrinks, so on the free Supabase tier it is worth checking its size now and then. Someone with owner access to the database could still drop the triggers, which is outside what the app can prevent.
+- The employee import reads one sheet at a time (the first with data; others can be picked), holds at most 1,000 rows per file and does not create positions. Updates are applied one employee at a time, so a very large update takes a few seconds.
 - The migrations are run by hand in the SQL editor. There is no migration runner.
 
 **Ideas**
 
 - Year-to-date (cumulative) tax calculation
-- Bulk CSV import of employees
+- Import positions, deductions and leave balances from a file (employees are covered)
 - Email delivery of payslips
 - Moving list queries into SQL
 - Custom roles with per-permission switches (today the three staff roles are fixed)
