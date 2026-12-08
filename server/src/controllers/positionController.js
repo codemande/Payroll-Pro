@@ -5,6 +5,7 @@ import { positionSchema } from "../utils/schemas.js";
 import { parseListQuery, runList } from "../utils/listQuery.js";
 import { positionSpec } from "../utils/listSpecs.js";
 import { parseBulkRequest, selectTargets, bulkResult, inChunks } from "../utils/bulk.js";
+import { recordAudit, diff, snap, fieldList, newBatchId } from "../utils/audit.js";
 
 // Plain list for dropdowns; q / department / inUse / sort / page for the Positions page.
 // Every row carries employeeCount (inactive employees included, like the delete check).
@@ -25,6 +26,10 @@ const createPosition = async (req, res) => {
     const parsed = validate(req.body, positionSchema);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
     const position = await Position.create(parsed.value);
+    await recordAudit(req, {
+      action: "position.create", entityType: "position", entityId: position.id, entityLabel: position.title,
+      summary: `Added position ${position.title}`, changes: diff(null, snap.position(position)),
+    });
     res.status(201).json(position);
   } catch (error) {
     sendDbError(res, error, "Failed to create position", "A position with that title");
@@ -36,8 +41,16 @@ const updatePosition = async (req, res) => {
     const parsed = validate(req.body, positionSchema, { partial: true });
     if (parsed.error) return res.status(400).json({ message: parsed.error });
 
+    const before = await Position.findById(req.params.id);
     const position = await Position.update(req.params.id, parsed.value);
     if (!position) return res.status(404).json({ message: "Position not found" });
+    const changes = diff(snap.position(before), snap.position(position));
+    if (Object.keys(changes).length > 0) {
+      await recordAudit(req, {
+        action: "position.update", entityType: "position", entityId: position.id, entityLabel: position.title,
+        summary: `Edited position ${position.title}: ${fieldList(changes)}`, changes,
+      });
+    }
     res.json(position);
   } catch (error) {
     sendDbError(res, error, "Failed to update position", "A position with that title");
@@ -57,6 +70,10 @@ const deletePosition = async (req, res) => {
     }
 
     await Position.remove(position.id);
+    await recordAudit(req, {
+      action: "position.delete", entityType: "position", entityId: position.id, entityLabel: position.title,
+      summary: `Deleted position ${position.title}`, changes: diff(snap.position(position), null),
+    });
     res.json({ message: "Position deleted" });
   } catch (error) {
     sendDbError(res, error, "Failed to delete position");
@@ -90,6 +107,15 @@ const bulkPositions = async (req, res) => {
         skipped.push({ id, label: p.title, reason: f.code === "23503" ? "An employee was just assigned to it" : "Could not be deleted. Try again", code: "FAILED" });
       }
     }
+
+    const batchId = newBatchId();
+    await recordAudit(
+      req,
+      eligible.filter((p) => okSet.has(p.id)).map((p) => ({
+        action: "position.delete", entityType: "position", entityId: p.id, entityLabel: p.title,
+        summary: `Deleted position ${p.title} (bulk action)`, changes: diff(snap.position(p), null), metadata: { bulk: true, batchId },
+      }))
+    );
 
     res.json(
       bulkResult({

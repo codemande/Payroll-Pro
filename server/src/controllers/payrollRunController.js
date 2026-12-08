@@ -13,6 +13,7 @@ import { loadAttendanceLookup } from "../utils/attendanceLoader.js";
 import { parseListQuery, runList } from "../utils/listQuery.js";
 import { payrollRunSpec, payrollLineSpec } from "../utils/listSpecs.js";
 import { parseBulkRequest, selectTargets, bulkResult } from "../utils/bulk.js";
+import { recordAudit, monthLabel, money, newBatchId } from "../utils/audit.js";
 
 const LOCKED_MESSAGE = "This payroll run is locked. Locked runs can never be changed or deleted.";
 
@@ -100,6 +101,11 @@ const createRun = async (req, res) => {
     }
 
     const run = await PayrollRun.create({ period: key, snapshot, monthsPerYear: MONTHS_PER_YEAR, user: await whoIs(req.user) });
+    await recordAudit(req, {
+      action: "payroll_run.create", entityType: "payroll_run", entityId: run.id, entityLabel: monthLabel(key),
+      summary: `Created the draft payroll run for ${monthLabel(key)} (${snapshot.lines.length} employees)`,
+      metadata: { period: key, employees: snapshot.lines.length },
+    });
     res.status(201).json({ ...run, lines: await PayrollRun.lines(run.id) });
   } catch (error) {
     fail(res, error, "Failed to create the payroll run");
@@ -120,6 +126,11 @@ const recalculateRun = async (req, res) => {
     }
     const updated = await PayrollRun.recalculate(run.id, { snapshot, monthsPerYear: MONTHS_PER_YEAR });
     if (!updated) return res.status(409).json({ message: LOCKED_MESSAGE, code: "RUN_LOCKED" });
+    await recordAudit(req, {
+      action: "payroll_run.recalculate", entityType: "payroll_run", entityId: run.id, entityLabel: monthLabel(run.period),
+      summary: `Recalculated the draft payroll run for ${monthLabel(run.period)} (${snapshot.lines.length} employees)`,
+      metadata: { period: run.period, employees: snapshot.lines.length },
+    });
     res.json({ ...updated, lines: await PayrollRun.lines(updated.id) });
   } catch (error) {
     fail(res, error, "Failed to recalculate the payroll run");
@@ -136,6 +147,11 @@ const lockRun = async (req, res) => {
       if (!run) return res.status(404).json({ message: "Payroll run not found" });
       return res.status(409).json({ message: "This payroll run is already locked.", code: "RUN_LOCKED" });
     }
+    await recordAudit(req, {
+      action: "payroll_run.lock", entityType: "payroll_run", entityId: locked.id, entityLabel: monthLabel(locked.period),
+      summary: `Locked the payroll run for ${monthLabel(locked.period)}. It can never be changed again`,
+      metadata: { period: locked.period, employees: locked.employeeCount ?? locked.totals?.employees ?? null, totalNet: locked.totals?.net ?? null },
+    });
     res.json({ ...locked, lines: await PayrollRun.lines(locked.id) });
   } catch (error) {
     fail(res, error, "Failed to lock the payroll run");
@@ -145,7 +161,14 @@ const lockRun = async (req, res) => {
 // DELETE /api/payroll/runs/:id -> draft only
 const deleteRun = async (req, res) => {
   try {
-    if (await PayrollRun.removeDraft(req.params.id)) return res.json({ message: "Draft payroll run deleted" });
+    const draft = await PayrollRun.findById(req.params.id);
+    if (await PayrollRun.removeDraft(req.params.id)) {
+      await recordAudit(req, {
+        action: "payroll_run.delete", entityType: "payroll_run", entityId: req.params.id, entityLabel: draft ? monthLabel(draft.period) : null,
+        summary: `Deleted the draft payroll run${draft ? ` for ${monthLabel(draft.period)}` : ""}`, metadata: { period: draft?.period ?? null },
+      });
+      return res.json({ message: "Draft payroll run deleted" });
+    }
     const run = await PayrollRun.findById(req.params.id);
     if (!run) return res.status(404).json({ message: "Payroll run not found" });
     return res.status(409).json({ message: LOCKED_MESSAGE, code: "RUN_LOCKED" });
@@ -208,6 +231,15 @@ const bulkRuns = async (req, res) => {
         else throw error;
       }
     }
+
+    const batchId = newBatchId();
+    await recordAudit(
+      req,
+      succeeded.map((s) => ({
+        action: "payroll_run.delete", entityType: "payroll_run", entityId: s.id, entityLabel: s.label,
+        summary: `Deleted the draft payroll run for ${s.label} (bulk action)`, metadata: { bulk: true, batchId },
+      }))
+    );
 
     res.json(
       bulkResult({

@@ -6,6 +6,7 @@ import { employeeDeductionSchema } from "../utils/schemas.js";
 import { isUuid } from "../config/db.js";
 import { parseListQuery, runList } from "../utils/listQuery.js";
 import { employeeDeductionSpec } from "../utils/listSpecs.js";
+import { recordAudit, diff, snap, employeeLabel as auditLabel } from "../utils/audit.js";
 
 /* Add Deduction for a Specific Employee */
 const addEmployeeDeduction = async (req, res) => {
@@ -19,7 +20,8 @@ const addEmployeeDeduction = async (req, res) => {
     if (startDate && endDate && new Date(endDate) < new Date(startDate)) {
       return res.status(400).json({ message: "End date cannot be before the start date" });
     }
-    if (!(await Employee.findById(req.params.id))) return res.status(404).json({ message: "Employee not found" });
+    const employee = await Employee.findById(req.params.id);
+    if (!employee) return res.status(404).json({ message: "Employee not found" });
 
     const type = await DeductionType.findById(deductionType);
     if (!type) return res.status(400).json({ message: "That deduction type does not exist" });
@@ -33,6 +35,10 @@ const addEmployeeDeduction = async (req, res) => {
       endDate,
     });
 
+    await recordAudit(req, {
+      action: "deduction.add", entityType: "deduction", entityId: deduction.id, entityLabel: `${type.name} for ${auditLabel(employee)}`, employeeId: employee.id,
+      summary: `Added deduction ${type.name} (${deduction.percentage}%) for ${auditLabel(employee)}`, changes: diff(null, snap.employeeDeduction(deduction)),
+    });
     res.status(201).json(deduction);
   } catch (error) {
     if (error?.code === "23503") return res.status(400).json({ message: "That deduction type does not exist" });

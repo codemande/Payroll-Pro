@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../services/api";
 import { useAuth } from "../hooks/useAuth";
@@ -38,6 +38,8 @@ import ListToolbar from "../components/list/ListToolbar";
 import ListBody from "../components/list/ListBody";
 import Pagination from "../components/list/Pagination";
 import PortalAccountCard from "../components/portal/PortalAccountCard";
+import EmployeeHistory from "../components/audit/EmployeeHistory";
+import "../styles/leave.css"; // the .tabs / .tab styles
 import { taxLabel, deductionLabel } from "../lib/taxRules";
 
 export default function EmployeeDetailPage() {
@@ -45,6 +47,18 @@ export default function EmployeeDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get("tab") === "history" ? "history" : "overview";
+  const setTab = (next) =>
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === "overview") {
+        params.delete("tab");
+        for (const key of [...params.keys()]) if (key.startsWith("hist.")) params.delete(key); // the History tab's own search and paging
+      }
+      else params.set("tab", next);
+      return params;
+    }, { replace: true });
   
   const [salaryDialogOpen, setSalaryDialogOpen] = useState(false);
   const [deductionDialogOpen, setDeductionDialogOpen] = useState(false);
@@ -263,6 +277,19 @@ export default function EmployeeDetailPage() {
         </div>
       </div>
 
+      <div className="tabs" role="tablist" aria-label="Employee sections">
+        {[["overview", "Overview"], ["history", "History"]].map(([id, label]) => (
+          <button key={id} type="button" role="tab" id={`emp-tab-${id}`} aria-selected={tab === id} aria-controls="emp-panel" className="tab" onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div id="emp-panel" role="tabpanel" aria-labelledby={`emp-tab-${tab}`}>
+      {tab === "history" ? (
+        <EmployeeHistory employeeId={id} />
+      ) : (
+      <>
       <div className="detail-grid">
         <Card>
           <CardHeader className="card-header-row">
@@ -551,6 +578,9 @@ export default function EmployeeDetailPage() {
       </div>
 
       <PortalAccountCard employeeId={employee._id} employeeEmail={employee.email} />
+      </>
+      )}
+      </div>
     </div>
   );
 }

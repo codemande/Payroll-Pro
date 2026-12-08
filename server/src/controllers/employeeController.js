@@ -6,6 +6,7 @@ import { employeeSchema } from "../utils/schemas.js";
 import { parseListQuery, runList } from "../utils/listQuery.js";
 import { employeeSpec } from "../utils/listSpecs.js";
 import { parseBulkRequest, selectTargets, bulkResult, inChunks } from "../utils/bulk.js";
+import { recordAudit, diff, snap, employeeLabel as auditLabel, fieldList, newBatchId } from "../utils/audit.js";
 
 /* Create Employee */
 const createEmployee = async (req, res) => {
@@ -15,6 +16,10 @@ const createEmployee = async (req, res) => {
 
     const employee = await Employee.create(parsed.value);
 
+    await recordAudit(req, {
+      action: "employee.create", entityType: "employee", entityId: employee.id, entityLabel: auditLabel(employee), employeeId: employee.id,
+      summary: `Added employee ${auditLabel(employee)}`, changes: diff(null, snap.employee(employee)),
+    });
     res.status(201).json(employee);
   } catch (error) {
     sendDbError(res, error, "Failed to create employee", "An employee with that number");
@@ -61,10 +66,23 @@ const updateEmployee = async (req, res) => {
     const parsed = validate(changes, employeeSchema, { partial: true });
     if (parsed.error) return res.status(400).json({ message: parsed.error });
 
+    const before = await Employee.findById(req.params.id);
     const employee = await Employee.update(req.params.id, parsed.value);
 
     if (!employee) {
       return res.status(404).json({ message: "Employee not found" });
+    }
+
+    const changed = diff(snap.employee(before), snap.employee(employee));
+    const keys = Object.keys(changed);
+    if (keys.length > 0) {
+      const toggle = keys.length === 1 && keys[0] === "isActive";
+      await recordAudit(req, {
+        action: toggle ? (employee.isActive ? "employee.reactivate" : "employee.deactivate") : "employee.update",
+        entityType: "employee", entityId: employee.id, entityLabel: auditLabel(employee), employeeId: employee.id,
+        summary: toggle ? `${employee.isActive ? "Reactivated" : "Deactivated"} ${auditLabel(employee)}` : `Edited ${auditLabel(employee)}: ${fieldList(changed)}`,
+        changes: changed,
+      });
     }
 
     res.json(employee);
@@ -88,6 +106,10 @@ const deleteEmployee = async (req, res) => {
 
     await Employee.remove(employee.id);
 
+    await recordAudit(req, {
+      action: "employee.delete", entityType: "employee", entityId: employee.id, entityLabel: auditLabel(employee), employeeId: employee.id,
+      summary: `Deleted employee ${auditLabel(employee)} (with their deductions and salary history)`, changes: diff(snap.employee(employee), null),
+    });
     res.json({ message: "Employee deleted" });
   } catch (error) {
     sendDbError(res, error, "Failed to delete employee");
@@ -129,6 +151,18 @@ const bulkEmployees = async (req, res) => {
         skipped.push({ id, label: employeeLabel(e), reason: "Could not be saved. Try again", code: "FAILED" });
       }
     }
+
+    const batchId = newBatchId();
+    await recordAudit(
+      req,
+      eligible.filter((e) => okSet.has(e.id)).map((e) => ({
+        action: { deactivate: "employee.deactivate", reactivate: "employee.reactivate", delete: "employee.delete" }[action],
+        entityType: "employee", entityId: e.id, entityLabel: auditLabel(e), employeeId: e.id,
+        summary: `${{ deactivate: "Deactivated", reactivate: "Reactivated", delete: "Deleted" }[action]} ${auditLabel(e)} (bulk action)`,
+        changes: action === "delete" ? diff(snap.employee(e), null) : { isActive: { from: e.isActive, to: action === "reactivate" } },
+        metadata: { bulk: true, batchId },
+      }))
+    );
 
     res.json(
       bulkResult({

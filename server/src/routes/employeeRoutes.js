@@ -6,6 +6,7 @@ import canView from "../middleware/viewerMiddleware.js";
 import deductionRoutes from "./deductionRoutes.js";
 import SalaryHistoryRoutes from "../routes/salaryHistoryRoutes.js";
 import portalAccountRoutes from "./portalAccountRoutes.js";
+import { employeeHistory } from "../controllers/auditController.js";
 
 const router = express.Router();
 
@@ -17,6 +18,9 @@ router.get("/", auth, canView, getEmployees);
 router.post("/bulk", auth, admin, bulkEmployees);
 
 router.get("/:id", auth, canView, getEmployeeById);
+
+// Changes that concern this employee (salary changes, edits, leave decisions, ...), read from the audit log
+router.get("/:id/history", auth, canView, employeeHistory);
 
 router.put("/:id", auth, admin, updateEmployee );
 

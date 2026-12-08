@@ -174,6 +174,8 @@ const ADMIN_ROUTES = [
   ["GET", "/api/attendance"], ["POST", "/api/attendance/mark"],
   ["GET", "/api/tax-rules"], ["GET", "/api/tax-rules/presets"], ["POST", "/api/tax-rules/preview"], ["POST", "/api/tax-rules"],
   ["POST", "/api/tax-rules/from-preset"], ["PUT", "/api/tax-rules/x"], ["DELETE", "/api/tax-rules/x"],
+  ["GET", `/api/employees/${E2}/history`],
+  ["GET", "/api/audit-log"], ["GET", "/api/audit-log/export"], ["GET", "/api/audit-log/meta"],
   ["POST", "/api/auth/register"],
 ];
 

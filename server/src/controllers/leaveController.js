@@ -11,6 +11,14 @@ import { workingDaysBetween, rangesOverlap, balanceShortfall, leaveBalance, peri
 import { parseListQuery, runList } from "../utils/listQuery.js";
 import { leaveTypeSpec, leaveRequestSpec, leaveBalanceSpec } from "../utils/listSpecs.js";
 import { parseBulkRequest, selectTargets, bulkResult } from "../utils/bulk.js";
+import { recordAudit, diff, snap, fieldList, employeeLabel as auditLabel, newBatchId } from "../utils/audit.js";
+
+// One audit entry for a leave request, always filed under the employee it is about.
+const leaveEntry = (action, verb, request, employee, type, extra = {}) => ({
+  action, entityType: "leave_request", entityId: request.id, entityLabel: `${type?.name ?? "Leave"}, ${request.startDate} to ${request.endDate}`, employeeId: request.employeeId,
+  summary: `${verb} ${type?.name ?? "leave"} for ${auditLabel(employee) ?? "an employee"}, ${request.startDate} to ${request.endDate} (${request.days} day${request.days === 1 ? "" : "s"})`,
+  ...extra,
+});
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
@@ -50,7 +58,12 @@ const createLeaveType = async (req, res) => {
   try {
     const parsed = validate(req.body, leaveTypeSchema);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
-    res.status(201).json(await LeaveType.create({ isPaid: true, defaultDays: null, ...parsed.value }));
+    const created = await LeaveType.create({ isPaid: true, defaultDays: null, ...parsed.value });
+    await recordAudit(req, {
+      action: "leave_type.create", entityType: "leave_type", entityId: created.id, entityLabel: created.name,
+      summary: `Added leave type ${created.name}`, changes: diff(null, snap.leaveType(created)),
+    });
+    res.status(201).json(created);
   } catch (error) {
     sendDbError(res, error, "Failed to create leave type", "A leave type with that name");
   }
@@ -60,8 +73,16 @@ const updateLeaveType = async (req, res) => {
   try {
     const parsed = validate(req.body, leaveTypeSchema, { partial: true });
     if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const before = await LeaveType.findById(req.params.id);
     const type = await LeaveType.update(req.params.id, parsed.value);
     if (!type) return res.status(404).json({ message: "Leave type not found" });
+    const changes = diff(snap.leaveType(before), snap.leaveType(type));
+    if (Object.keys(changes).length > 0) {
+      await recordAudit(req, {
+        action: "leave_type.update", entityType: "leave_type", entityId: type.id, entityLabel: type.name,
+        summary: `Edited leave type ${type.name}: ${fieldList(changes)}`, changes,
+      });
+    }
     res.json(type);
   } catch (error) {
     sendDbError(res, error, "Failed to update leave type", "A leave type with that name");
@@ -79,6 +100,10 @@ const deleteLeaveType = async (req, res) => {
       });
     }
     await LeaveType.remove(type.id);
+    await recordAudit(req, {
+      action: "leave_type.delete", entityType: "leave_type", entityId: type.id, entityLabel: type.name,
+      summary: `Deleted leave type ${type.name}`, changes: diff(snap.leaveType(type), null),
+    });
     res.json({ message: "Leave type deleted" });
   } catch (error) {
     sendDbError(res, error, "Failed to delete leave type");
@@ -164,6 +189,9 @@ const createLeaveRequest = async (req, res) => {
       decidedBy: status === "approved" ? await whoDecided(req.user) : undefined,
     });
     const [item] = decorate([created], [checked.value.employee], [checked.value.type]);
+    await recordAudit(req, leaveEntry("leave_request.create", status === "approved" ? "Recorded approved" : "Added", created, checked.value.employee, checked.value.type, {
+      changes: diff(null, snap.leaveRequest(created)),
+    }));
     res.status(201).json({ ...item, lockedMonths: status === "approved" ? await lockedMonths(created.startDate, created.endDate) : [] });
   } catch (error) {
     sendDbError(res, error, "Failed to create the leave request");
@@ -187,6 +215,10 @@ const updateLeaveRequest = async (req, res) => {
 
     const updated = await LeaveRequest.updatePending(existing.id, { ...fields, days: checked.value.days });
     if (!updated) return res.status(409).json({ message: "This request was just decided. Reload the page.", code: "LEAVE_DECIDED" });
+    const changes = diff(snap.leaveRequest(existing), snap.leaveRequest(updated));
+    if (Object.keys(changes).length > 0) {
+      await recordAudit(req, leaveEntry("leave_request.update", "Edited", updated, checked.value.employee, checked.value.type, { changes }));
+    }
     res.json(decorate([updated], [checked.value.employee], [checked.value.type])[0]);
   } catch (error) {
     sendDbError(res, error, "Failed to update the leave request");
@@ -234,6 +266,9 @@ const decide = (status) => async (req, res) => {
     const decided = await LeaveRequest.decide(existing.id, status, { by: await whoDecided(req.user), note: parsed.value.note });
     if (!decided) return res.status(409).json({ message: "This request was just decided. Reload the page.", code: "LEAVE_DECIDED" });
     const out = decorate([decided], employee ? [employee] : [], type ? [type] : [])[0];
+    await recordAudit(req, leaveEntry(status === "approved" ? "leave_request.approve" : "leave_request.reject", status === "approved" ? "Approved" : "Rejected", decided, employee, type, {
+      changes: { status: { from: "pending", to: status } }, metadata: parsed.value.note ? { note: parsed.value.note } : null,
+    }));
     res.json({ ...out, lockedMonths: status === "approved" ? await lockedMonths(decided.startDate, decided.endDate) : [] });
   } catch (error) {
     sendDbError(res, error, "Failed to update the leave request");
@@ -266,6 +301,7 @@ const bulkLeaveRequests = async (req, res) => {
     const succeeded = [];
     const skipped = [];
     const locked = new Set();
+    const decidedRows = [];
 
     for (const r of picked.rows) {
       const label = `${r.employee ? `${r.employee.firstName} ${r.employee.lastName}` : "Deleted employee"}, ${r.startDate} to ${r.endDate}`;
@@ -290,8 +326,19 @@ const bulkLeaveRequests = async (req, res) => {
       }
       live.find((x) => x.id === r.id).status = status;
       succeeded.push({ id: r.id, label });
+      decidedRows.push({ decided, employee: r.employee, type: typeById.get(r.leaveTypeId) });
       if (status === "approved") for (const month of await lockedMonths(decided.startDate, decided.endDate)) locked.add(month);
     }
+
+    const batchId = newBatchId();
+    await recordAudit(
+      req,
+      decidedRows.map(({ decided, employee, type }) =>
+        leaveEntry(status === "approved" ? "leave_request.approve" : "leave_request.reject", `${status === "approved" ? "Approved" : "Rejected"} (bulk action)`, decided, employee, type, {
+          changes: { status: { from: "pending", to: status } }, metadata: { bulk: true, batchId, ...(note.value.note ? { note: note.value.note } : {}) },
+        })
+      )
+    );
 
     res.json(
       bulkResult({
@@ -315,7 +362,12 @@ const bulkLeaveRequests = async (req, res) => {
 // DELETE /api/leave/requests/:id  (cancels leave at any status; locked payroll runs are not touched)
 const deleteLeaveRequest = async (req, res) => {
   try {
+    const existing = await LeaveRequest.findById(req.params.id);
     if (!(await LeaveRequest.remove(req.params.id))) return res.status(404).json({ message: "Leave request not found" });
+    if (existing) {
+      const [employee, type] = await Promise.all([Employee.findById(existing.employeeId), LeaveType.findById(existing.leaveTypeId)]);
+      await recordAudit(req, leaveEntry("leave_request.delete", "Deleted", existing, employee, type, { changes: diff(snap.leaveRequest(existing), null) }));
+    }
     res.json({ message: "Leave request deleted" });
   } catch (error) {
     sendDbError(res, error, "Failed to delete the leave request");

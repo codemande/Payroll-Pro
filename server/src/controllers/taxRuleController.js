@@ -4,6 +4,7 @@ import { validateRuleSet, resolveRules } from "../utils/taxRules.js";
 import { TAX_PRESETS, findPreset } from "../utils/taxPresets.js";
 import { computePayroll } from "../utils/payrollMath.js";
 import { MONTHS_PER_YEAR } from "../config/payroll.js";
+import { recordAudit, diff, snap, fieldList } from "../utils/audit.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -31,7 +32,12 @@ const create = async (req, res) => {
   try {
     const parsed = validateRuleSet(req.body);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
-    res.status(201).json(await TaxRuleSet.create(parsed.value));
+    const created = await TaxRuleSet.create(parsed.value);
+    await recordAudit(req, {
+      action: "tax_rule.create", entityType: "tax_rule", entityId: created.id, entityLabel: created.name,
+      summary: `Added tax rule set ${created.name}`, changes: diff(null, snap.taxRule(created)),
+    });
+    res.status(201).json(created);
   } catch (error) {
     sendDbError(res, error, "Failed to create the tax rule set");
   }
@@ -44,7 +50,12 @@ const createFromPreset = async (req, res) => {
     if (!preset) return res.status(400).json({ message: "Unknown preset" });
     const parsed = validateRuleSet({ ...preset.ruleSet, effectiveFrom: req.body?.effectiveFrom || today(), isActive: false });
     if (parsed.error) return res.status(400).json({ message: parsed.error });
-    res.status(201).json(await TaxRuleSet.create(parsed.value, { isExample: true, presetKey: preset.key }));
+    const created = await TaxRuleSet.create(parsed.value, { isExample: true, presetKey: preset.key });
+    await recordAudit(req, {
+      action: "tax_rule.create", entityType: "tax_rule", entityId: created.id, entityLabel: created.name,
+      summary: `Added tax rule set ${created.name} from the "${preset.label}" example (inactive)`, changes: diff(null, snap.taxRule(created)), metadata: { preset: preset.key },
+    });
+    res.status(201).json(created);
   } catch (error) {
     sendDbError(res, error, "Failed to load the preset");
   }
@@ -56,7 +67,15 @@ const update = async (req, res) => {
     if (!existing) return res.status(404).json({ message: "Tax rule set not found" });
     const parsed = validateRuleSet({ ...existing, ...req.body });
     if (parsed.error) return res.status(400).json({ message: parsed.error });
-    res.json(await TaxRuleSet.update(existing.id, parsed.value));
+    const updated = await TaxRuleSet.update(existing.id, parsed.value);
+    const changes = diff(snap.taxRule(existing), snap.taxRule(updated));
+    if (Object.keys(changes).length > 0) {
+      await recordAudit(req, {
+        action: "tax_rule.update", entityType: "tax_rule", entityId: updated.id, entityLabel: updated.name,
+        summary: `Edited tax rule set ${updated.name}: ${fieldList(changes)}`, changes,
+      });
+    }
+    res.json(updated);
   } catch (error) {
     sendDbError(res, error, "Failed to update the tax rule set");
   }
@@ -65,7 +84,12 @@ const update = async (req, res) => {
 // Deleting is safe for past pay: locked payroll runs hold their own copy of the rules.
 const remove = async (req, res) => {
   try {
+    const existing = await TaxRuleSet.findById(req.params.id);
     if (!(await TaxRuleSet.remove(req.params.id))) return res.status(404).json({ message: "Tax rule set not found" });
+    await recordAudit(req, {
+      action: "tax_rule.delete", entityType: "tax_rule", entityId: req.params.id, entityLabel: existing?.name ?? null,
+      summary: `Deleted tax rule set ${existing?.name ?? ""}`.trim(), changes: diff(snap.taxRule(existing), null),
+    });
     res.json({ message: "Tax rule set deleted" });
   } catch (error) {
     sendDbError(res, error, "Failed to delete the tax rule set");

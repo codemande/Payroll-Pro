@@ -5,6 +5,7 @@ import { deductionTypeSchema } from "../utils/schemas.js";
 import { parseListQuery, runList } from "../utils/listQuery.js";
 import { deductionTypeSpec } from "../utils/listSpecs.js";
 import { parseBulkRequest, selectTargets, bulkResult, inChunks } from "../utils/bulk.js";
+import { recordAudit, diff, snap, fieldList, newBatchId } from "../utils/audit.js";
 
 /* Create Deduction Type */
 const createDeductionType = async (req, res) => {
@@ -14,6 +15,10 @@ const createDeductionType = async (req, res) => {
 
     const deductionType = await DeductionType.create(parsed.value);
 
+    await recordAudit(req, {
+      action: "deduction_type.create", entityType: "deduction_type", entityId: deductionType.id, entityLabel: deductionType.name,
+      summary: `Added deduction type ${deductionType.name}`, changes: diff(null, snap.deductionType(deductionType)),
+    });
     res.status(201).json(deductionType);
   } catch (error) {
     sendDbError(res, error, "Failed to create deduction type", "A deduction type with that name");
@@ -42,8 +47,16 @@ const updateDeductionType = async (req, res) => {
     if (parsed.error) return res.status(400).json({ message: parsed.error });
     const changes = parsed.value;
 
+    const before = await DeductionType.findById(req.params.id);
     const deductionType = await DeductionType.update(req.params.id, changes);
     if (!deductionType) return res.status(404).json({ message: "Deduction type not found" });
+    const changed = diff(snap.deductionType(before), snap.deductionType(deductionType));
+    if (Object.keys(changed).length > 0) {
+      await recordAudit(req, {
+        action: "deduction_type.update", entityType: "deduction_type", entityId: deductionType.id, entityLabel: deductionType.name,
+        summary: `Edited deduction type ${deductionType.name}: ${fieldList(changed)}`, changes: changed,
+      });
+    }
     res.json(deductionType);
   } catch (error) {
     sendDbError(res, error, "Failed to update deduction type", "A deduction type with that name");
@@ -64,6 +77,10 @@ const deleteDeductionType = async (req, res) => {
     }
 
     await DeductionType.remove(deductionType.id);
+    await recordAudit(req, {
+      action: "deduction_type.delete", entityType: "deduction_type", entityId: deductionType.id, entityLabel: deductionType.name,
+      summary: `Deleted deduction type ${deductionType.name}`, changes: diff(snap.deductionType(deductionType), null),
+    });
     res.json({ message: "Deduction type deleted" });
   } catch (error) {
     sendDbError(res, error, "Failed to delete deduction type");
@@ -96,6 +113,15 @@ const bulkDeductionTypes = async (req, res) => {
         skipped.push({ id, label: t.name, reason: f.code === "23503" ? "It was just added to an employee" : "Could not be deleted. Try again", code: "FAILED" });
       }
     }
+
+    const batchId = newBatchId();
+    await recordAudit(
+      req,
+      eligible.filter((t) => okSet.has(t.id)).map((t) => ({
+        action: "deduction_type.delete", entityType: "deduction_type", entityId: t.id, entityLabel: t.name,
+        summary: `Deleted deduction type ${t.name} (bulk action)`, changes: diff(snap.deductionType(t), null), metadata: { bulk: true, batchId },
+      }))
+    );
 
     res.json(
       bulkResult({

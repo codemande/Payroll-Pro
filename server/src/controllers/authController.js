@@ -7,6 +7,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { validate } from "../utils/validators.js";
 import { registerSchema, loginSchema } from "../utils/schemas.js";
+import { recordAudit } from "../utils/audit.js";
 
 // Production: client and API are on different sites, so the cookie must be SameSite=None + Secure (HTTPS).
 // Development (http://localhost): browsers reject SameSite=None without Secure, so use Lax.
@@ -46,6 +47,17 @@ const register = async (req, res) => {
       await Role.create({ userId: user.id, role: "admin" });
     }
 
+    const newRole = isFirstUser || role === "admin" ? "admin" : null;
+    await recordAudit(
+      req,
+      {
+        action: "user.create", entityType: "user", entityId: user.id, entityLabel: email,
+        summary: isFirstUser ? `Created the first administrator login ${email}` : `Created the login ${email}${newRole ? " (administrator)" : ""}`,
+        changes: { email: { to: email }, role: { to: newRole ?? "user" } },
+      },
+      // The very first account has nobody signed in yet: it is its own actor.
+      isFirstUser || !req.user?.id ? { actor: { actorId: user.id, actorEmail: user.email, actorRole: newRole } } : {}
+    );
     res.status(201).json({ message: "User created" });
   } catch (error) {
     if (user) await User.remove(user.id).catch(() => {}); // roll back partial signup
@@ -68,18 +80,26 @@ const login = async (req, res) => {
 
     const match = await bcrypt.compare(password, user.passwordHash);
 
+    const role = await Role.roleOf(user.id);
+    const actor = { actorId: user.id, actorEmail: user.email, actorRole: role };
+
     if (!match) {
+      // Only attempts on a real account are logged (never the text typed for an unknown email or any password), and at most one per 5 minutes per account.
+      await recordAudit(null, { action: "auth.login_failed", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `Failed sign-in (wrong password) for ${user.email}` }, { actor, throttleKey: `fail:${user.id}`, throttleMs: 5 * 60 * 1000 });
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
     // Employee portal logins can be disabled by an admin
-    if ((await Role.roleOf(user.id)) === "employee") {
+    if (role === "employee") {
       const account = await PortalAccount.findByUser(user.id);
       if (!account || !account.isActive) {
+        await recordAudit(null, { action: "auth.login_failed", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `Blocked sign-in: the portal login ${user.email} is disabled` }, { actor, throttleKey: `fail:${user.id}`, throttleMs: 5 * 60 * 1000 });
         return res.status(403).json({ message: "This portal account is disabled. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
       }
       await PortalAccount.update(account.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
     }
+
+    await recordAudit(null, { action: "auth.login", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `${user.email} signed in` }, { actor });
 
     const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "1d" });
 
@@ -105,6 +125,7 @@ const demoLogin = async (req, res) => {
     if (!user || (await Role.roleOf(user.id)) !== "viewer") {
       return res.status(404).json({ message: "The demo account is not set up on this server." });
     }
+    await recordAudit(null, { action: "auth.demo_login", entityType: "user", entityId: user.id, entityLabel: user.email, summary: "A visitor opened the read-only demo" }, { actor: { actorId: user.id, actorEmail: user.email, actorRole: "viewer" }, throttleKey: "demo:viewer", throttleMs: 10 * 60 * 1000 });
     const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "2h" });
     res
       .cookie("token", token, { ...cookieOptions, maxAge: 2 * 60 * 60 * 1000 })
@@ -127,6 +148,7 @@ const demoEmployeeLogin = async (req, res) => {
     if (!account || !account.isDemo || !account.isActive) {
       return res.status(404).json({ message: "The employee portal demo is not set up on this server." });
     }
+    await recordAudit(null, { action: "auth.demo_login", entityType: "user", entityId: user.id, entityLabel: user.email, summary: "A visitor opened the employee portal demo" }, { actor: { actorId: user.id, actorEmail: user.email, actorRole: "employee" }, throttleKey: "demo:employee", throttleMs: 10 * 60 * 1000 });
     const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "2h" });
     res
       .cookie("token", token, { ...cookieOptions, maxAge: 2 * 60 * 60 * 1000 })

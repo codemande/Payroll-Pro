@@ -16,12 +16,15 @@
 // portal and the Payroll Runs page have payslips to show. A locked run can never be changed or deleted, so
 // --reset leaves those runs alone. Demo employees get the same id every time (made from their number), so after
 // a --reset the payslips in those runs still belong to them.
+// It also adds some demo history to the audit log (needs migration 008). The log is append-only, so --reset and --clean
+// cannot remove those entries, and they are only added once.
 import "dotenv/config";
 import crypto from "node:crypto";
 import readline from "node:readline/promises";
 import { supabase, unwrap } from "../src/config/db.js";
 import PayrollRun from "../src/models/PayrollRun.model.js";
 import TaxRuleSet from "../src/models/TaxRuleSet.model.js";
+import AuditLog from "../src/models/AuditLog.model.js";
 import { validateRuleSet } from "../src/utils/taxRules.js";
 import { takeSnapshot } from "../src/controllers/payrollRunController.js";
 import { MONTHS_PER_YEAR } from "../src/config/payroll.js";
@@ -497,6 +500,99 @@ const seedPayrollRuns = async () => {
   return created;
 };
 
+// ---------- audit log ----------
+// A few weeks of believable history, so the Audit Log page and the employees' History tab have something to show.
+// The audit log is append-only (by design, the database refuses deletes), so --reset and --clean cannot remove
+// these entries. They are only added once: if the demo actor already appears in the log, nothing is added again.
+const AUDIT_ACTOR = "demo.admin@payrollpro.example";
+const seedAuditLog = async (employees, lockedRuns) => {
+  try {
+    if (await AuditLog.hasSeed(AUDIT_ACTOR)) return "demo history already in the log (kept: the log is append-only)";
+  } catch (error) {
+    if (["42P01", "PGRST205"].includes(error?.code)) return "skipped (run migration 008_audit_log.sql first)";
+    throw error;
+  }
+  const at = (daysBack, hour = 9, minute = 0) => {
+    const d = new Date(now.getTime() - daysBack * DAY);
+    d.setUTCHours(hour, minute, 0, 0);
+    return d.toISOString();
+  };
+  const actors = [
+    { actorEmail: AUDIT_ACTOR, actorRole: "admin" },
+    { actorEmail: "payroll.admin@payrollpro.example", actorRole: "admin" },
+  ];
+  const active = employees.filter((e) => e.active && e.title !== "Chief Executive Officer");
+  const label = (e) => `${e.first} ${e.last} (#${employeeNumber(e.index)})`;
+  const idOf = (e) => demoEmployeeId(employeeNumber(e.index));
+  const entries = [];
+  const add = (who, daysBack, hour, e) => entries.push({ ...actors[who], createdAt: at(daysBack, hour, (entries.length * 7) % 60), ...e });
+  const money = (n) => Number(n).toLocaleString("en-US");
+
+  // Sign-ins
+  [[0, 0, 8], [1, 1, 9], [2, 0, 8], [4, 1, 14], [6, 0, 9], [9, 0, 8], [13, 1, 10], [20, 0, 9], [27, 0, 8]].forEach(([d, who, h]) =>
+    add(who, d, h, { action: "auth.login", entityType: "user", entityLabel: actors[who].actorEmail, summary: `${actors[who].actorEmail} signed in` })
+  );
+
+  // Salary changes (the last raise in each person's history)
+  active.filter((e) => e.history.length >= 2).slice(0, 6).forEach((e, i) => {
+    const h = e.history[e.history.length - 1];
+    add(i % 2, 3 + i * 5, 11, {
+      action: "salary.add", entityType: "salary", entityLabel: label(e), employeeId: idOf(e),
+      summary: `Salary of ${label(e)} set to ${money(h.newSalary)} (was ${money(h.previousSalary)}), effective ${h.effectiveDate}`,
+      changes: { previousSalary: { to: h.previousSalary }, newSalary: { to: h.newSalary }, effectiveDate: { to: h.effectiveDate }, reason: { to: h.reason } },
+    });
+  });
+
+  // Edits, deactivation, portal login
+  active.slice(6, 10).forEach((e, i) => {
+    const phone = `+234 80${(i + 3) % 10} 000 ${String(1000 + i * 111)}`;
+    add(0, 4 + i * 6, 15, {
+      action: "employee.update", entityType: "employee", entityLabel: label(e), employeeId: idOf(e),
+      summary: `Edited ${label(e)}: phone`, changes: { phone: { from: e.phone ?? null, to: phone } },
+    });
+  });
+  const inactive = employees.filter((e) => !e.active).slice(0, 2);
+  inactive.forEach((e, i) =>
+    add(1, 11 + i * 9, 16, {
+      action: "employee.deactivate", entityType: "employee", entityLabel: label(e), employeeId: idOf(e),
+      summary: `Deactivated ${label(e)}`, changes: { isActive: { from: true, to: false } },
+    })
+  );
+  const portalEmployee = active[10] ?? active[0];
+  add(0, 16, 10, {
+    action: "portal_account.create", entityType: "portal_account", entityLabel: label(portalEmployee), employeeId: idOf(portalEmployee),
+    summary: `Created a portal login for ${label(portalEmployee)}`, changes: { mustChangePassword: { to: true } }, metadata: { temporaryPasswordGenerated: true },
+  });
+
+  // Leave decisions
+  active.slice(11, 15).forEach((e, i) => {
+    const approve = i !== 2;
+    add(approve ? 0 : 1, 2 + i * 7, 13, {
+      action: approve ? "leave_request.approve" : "leave_request.reject", entityType: "leave_request", entityLabel: `Annual leave for ${label(e)}`, employeeId: idOf(e),
+      summary: `${approve ? "Approved" : "Rejected"} Annual leave for ${label(e)} (${3 + i} days)`, changes: { status: { from: "pending", to: approve ? "approved" : "rejected" } },
+      metadata: approve ? null : { note: "Busy period, please choose other dates" },
+    });
+  });
+
+  // Setup changes
+  add(0, 19, 9, { action: "position.create", entityType: "position", entityLabel: "Operations Manager", summary: "Added position Operations Manager", changes: { title: { to: "Operations Manager" }, department: { to: "Operations" } } });
+  add(1, 23, 12, { action: "deduction_type.update", entityType: "deduction_type", entityLabel: "Health Insurance", summary: "Edited deduction type Health Insurance: default percentage", changes: { defaultPercentage: { from: 2, to: 2.5 } } });
+  add(0, 25, 10, { action: "tax_rule.update", entityType: "tax_rule", entityLabel: "Standard rules (demo)", summary: "Edited tax rule set Standard rules (demo): flat rate", changes: { flatRate: { from: 18, to: 20 } } });
+  add(1, 8, 17, { action: "attendance.mark", entityType: "attendance", entityLabel: "12 employees", summary: "Marked present for 12 employees, last Friday (12 days)", metadata: { status: "present", saved: 12, employees: 12 } });
+
+  // Payroll runs (the locked runs the seed creates)
+  lockedRuns.forEach((period, i) => {
+    const name = new Date(`${period}-15T00:00:00Z`).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+    const back = Math.max(1, 28 * (lockedRuns.length - i) - 22);
+    add(0, back + 1, 10, { action: "payroll_run.create", entityType: "payroll_run", entityLabel: name, summary: `Created the draft payroll run for ${name}`, metadata: { period } });
+    add(0, back, 16, { action: "payroll_run.lock", entityType: "payroll_run", entityLabel: name, summary: `Locked the payroll run for ${name}. It can never be changed again`, metadata: { period } });
+  });
+
+  entries.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  await AuditLog.createMany(entries);
+  return `${entries.length} demo history entries (these stay: the log is append-only)`;
+};
+
 const seed = async () => {
   const legacy = await removeLegacy();
   if (legacy) console.log(`Removed ${legacy} older SEED-xxxx demo employees so they are not duplicated.`);
@@ -623,6 +719,7 @@ const seed = async () => {
   const leaveStats = await seedLeaveAndAttendance(employees);
   const taxRulesNote = await seedTaxRules(); // before the runs, so the locked runs use them
   const lockedRuns = await seedPayrollRuns();
+  const auditNote = await seedAuditLog(employees, lockedRuns);
 
   const inactive = employees.filter((e) => !e.active).length;
   console.log(
@@ -637,6 +734,7 @@ const seed = async () => {
       `${leaveStats.attendance} attendance marks over the last ${ATTENDANCE_MONTHS} months.`
   );
   console.log(`Tax rules: ${taxRulesNote}.`);
+  console.log(`Audit log: ${auditNote}.`);
   console.log(
     lockedRuns.length
       ? `Payroll: locked runs created for ${lockedRuns.join(", ")}.`

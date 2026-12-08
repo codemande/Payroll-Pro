@@ -7,6 +7,7 @@ import { validate } from "../utils/validators.js";
 import { salaryHistorySchema } from "../utils/schemas.js";
 import { parseListQuery, runList } from "../utils/listQuery.js";
 import { salaryHistorySpec } from "../utils/listSpecs.js";
+import { recordAudit, diff, snap, employeeLabel as auditLabel, money, fieldList } from "../utils/audit.js";
 
 /* Create Salary Record
    previousSalary is computed here, never taken from the client. */
@@ -35,6 +36,11 @@ const addSalaryHistory = async (req, res) => {
 
     await syncEmployeeSalary(employeeId);
 
+    await recordAudit(req, {
+      action: "salary.add", entityType: "salary", entityId: history.id, entityLabel: auditLabel(employee), employeeId,
+      summary: `Salary of ${auditLabel(employee)} set to ${money(history.newSalary)} (was ${money(history.previousSalary)}), effective ${String(history.effectiveDate).slice(0, 10)}`,
+      changes: diff(null, snap.salary(history)),
+    });
     res.status(201).json(history);
   } catch (error) {
     res.status(500).json({ message: "Failed to add Salary History", error: error.message });
@@ -63,6 +69,7 @@ const updateSalaryHistory = async (req, res) => {
     const changes = parsed.value;
     if (changes.effectiveDate) changes.effectiveDate = new Date(changes.effectiveDate).toISOString();
 
+    const before = isUuid(req.params.id) ? (await SalaryHistory.findByEmployee(req.params.id)).find((h) => h.id === req.params.historyId) : null;
     const history = await SalaryHistory.update(req.params.historyId, req.params.id, changes);
 
     if (!history) {
@@ -70,6 +77,16 @@ const updateSalaryHistory = async (req, res) => {
     }
 
     await syncEmployeeSalary(req.params.id);
+
+    const changed = diff(snap.salary(before), snap.salary(history));
+    if (Object.keys(changed).length > 0) {
+      const employee = await Employee.findById(req.params.id);
+      await recordAudit(req, {
+        action: "salary.update", entityType: "salary", entityId: history.id, entityLabel: auditLabel(employee), employeeId: req.params.id,
+        summary: `Edited a salary change for ${auditLabel(employee)}: ${fieldList(changed)}${changed.newSalary ? ` (${money(changed.newSalary.from)} to ${money(changed.newSalary.to)})` : ""}`,
+        changes: changed,
+      });
+    }
 
     res.json(history);
   } catch (error) {

@@ -74,6 +74,13 @@ The API runs on a free Render instance that sleeps when idle, so the first reque
 - Separate `/portal` area for staff: locked payslips with PDF download, leave balances and requests, attendance, profile.
 - Admin creates the login. The employee must choose a new password at first sign-in.
 
+**Audit log**
+- A permanent record of who changed what and when: employees, salaries, deductions, positions, tax rules, leave decisions, payroll runs (create, recalculate, lock, delete), portal logins, bulk actions and sign-ins. Each entry has the person and their role, the time, the action, the record, a one-line summary and, for edits, the before and after values.
+- **Append-only, enforced in the database.** The server's key has no update or delete privilege on the table, and triggers refuse updates, deletes and truncates even if a privilege is granted back later. There is no write endpoint either.
+- Passwords, temporary passwords, tokens and hashes are never stored in the log. Sensitive-looking keys are redacted by the server before anything is written.
+- Admin page with filters (person, action, record type, date range), search, pagination and CSV export. The read-only demo can look but sees e-mail addresses masked. Employee portal logins get `403`.
+- A **History** tab on each employee's page shows the changes about that person, such as salary changes.
+
 **Platform**
 - Dashboard with headcount, payroll and tax totals, and charts (locked runs use their saved figures).
 - Search, filters, sorting and pagination on every list, with the state kept in the URL.
@@ -94,7 +101,7 @@ All images use the fictional seed data (`npm run seed`).
 | ![Payslip PDF](docs/screenshots/payslip.png)<br>**Branded payslip** (PDF, first page) | ![Leave requests](docs/screenshots/leave.png)<br>**Leave** requests and approvals |
 | ![Attendance register](docs/screenshots/attendance.png)<br>**Attendance** month grid | ![Employee portal](docs/screenshots/portal.png)<br>**Employee portal** |
 | ![Tax rules](docs/screenshots/tax-rules.png)<br>**Tax rules** with a live "try a salary" calculator | ![Login page](docs/screenshots/login.png)<br>**Login** with the two demo buttons |
-| <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="240" /><br>**Mobile** layout | |
+| <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="240" /><br>**Mobile** layout | ![Audit log](docs/screenshots/audit-log.png)<br>**Audit log** with filters and before/after values |
 
 ## Tech stack
 
@@ -182,6 +189,7 @@ cd client && npm install && cd ..
 | 5 | `005_leave_attendance.sql` | leave types (five defaults), requests, attendance register |
 | 6 | `006_employee_portal.sql` | the `employee` role and the `employee_accounts` table |
 | 7 | `007_tax_rules.sql` | `tax_rule_sets`, plus the columns that let a payroll run keep its own copy of the rules (`tax_rules`, employer totals) |
+| 8 | `008_audit_log.sql` | `audit_log`, append-only (triggers refuse update, delete and truncate; the service role may only select and insert) |
 
 3. In **Project Settings, API**, copy the **Project URL**.
 4. In **Project Settings, API Keys**, reveal the **secret / service_role** key. It is for the server only.
@@ -249,6 +257,8 @@ npm run create-demo-employee    # read-only employee ("Try the employee portal")
 - Payroll runs for the last three full months are created and locked, so there are payslips to see. Locked runs survive `--reset`.
 - When there are no tax rules yet, the seed adds an active demo rule set ("Standard rules (demo)": three tax bands with an allowance, a statutory pension and a capped social security deduction) before it creates the runs. It never overwrites rules you made yourself. This needs migration 007 first.
 - The demo accounts get a random password that is never shown. The buttons sign in without a password, and only for accounts with the matching demo role.
+
+- With migration 008 run, the seed also adds about 40 demo entries to the audit log (sign-ins, salary changes, edits, leave decisions, payroll locks). The log is append-only, so `--reset` and `--clean` cannot remove them, and they are only added once. They use the fictional actors `demo.admin@payrollpro.example` and `payroll.admin@payrollpro.example`.
 
 If the live site and your local setup share one Supabase project, they also share this data.
 
@@ -346,6 +356,17 @@ All routes are under `/api` and exchange JSON. Authentication is the httpOnly `t
 | PUT | `/me/profile` (phone only) |
 | DELETE | `/me/leave/requests/:id` (pending only) |
 
+### Audit log (admin and demo viewer, read only)
+
+| Method | Path |
+|---|---|
+| GET | `/audit-log?q=&actor=&action=a,b&entityType=&employeeId=&from=&to=&sort=time&dir=&page=&pageSize=` returns `{ items, total, page, pageSize, pages }`, newest first. `from` and `to` are UTC days (`YYYY-MM-DD`, inclusive) |
+| GET | `/audit-log/export` takes the same filters and returns up to 5000 entries (`{ items, truncated, max }`); the page turns it into a CSV |
+| GET | `/audit-log/meta` returns the actions, record types and people for the filter drop-downs |
+| GET | `/employees/:id/history` takes the same filters and returns the entries about one employee |
+
+There is no `POST`, `PUT` or `DELETE` on the audit log. Entries are added only by the server, after a change has succeeded (`server/src/utils/audit.js`).
+
 ### Lists, pagination and bulk actions
 
 List endpoints accept `q` (search, max 100 characters), list-specific filters, `sort` (`field`, or `-field` for descending), `page` and `pageSize` (default 20, max 100). If you send `page` or `pageSize` the response is `{ items, total, page, pageSize, pages }`. Without them you get a plain array of every matching row, which dropdowns and exports rely on. Each list's searchable fields, filters and sortable fields are defined in `server/src/utils/listSpecs.js`.
@@ -419,6 +440,7 @@ A run uses the salary in force at the **end** of the month, so run payroll once 
 
 - **Roles are checked on the server.** The role is looked up in the database for each request. Hiding a button in the UI is never the only protection.
 - **Employees are scoped server-side.** Every `/api/me/*` route reads the employee id from the signed-in account's link in the database. No route takes an employee id, so changing ids in the URL, query or body cannot reach someone else's data. Employees get `403` on admin routes. Disabling a login stops an existing session on the next request.
+- **Audit log.** The actor always comes from the signed-in user, never from the request. Failed requests record nothing. A write to the log that fails is logged on the server and never blocks the change itself. Repeated demo sign-ins and failed sign-ins are throttled so they cannot flood the table, and failed attempts are only recorded for real accounts (the text typed for an unknown e-mail or any password is never kept). The demo viewer sees e-mail addresses masked.
 - **Passwords** are hashed with bcrypt. Temporary passwords for employees are shown once and only the hash is stored.
 - **Cookies.** The login token is an httpOnly JWT cookie (one day, two hours for demo sessions). In production it is `Secure` and `SameSite=None` (needed because client and API are on different sites), locally it is `Lax`.
 - **Input validation** runs on every create and update route (`server/src/utils/schemas.js`): types, required fields, lengths, email format, money with at most 2 decimals, percentages from 0 to 100, real calendar dates.
@@ -434,11 +456,11 @@ cd server && npm test     # unit and API tests
 cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal)
 ```
 
-At the time of writing: 365 server tests and 54 client tests, all passing.
+At the time of writing: 390 server tests and 61 client tests, all passing.
 
-API tests use the real Express app against an in-memory fake of Supabase (`server/src/testSupport/fakeSupabase.js`), so no database or network is needed. The fake mimics the lock triggers. The SQL migrations themselves are not run by the test suite.
+API tests use the real Express app against an in-memory fake of Supabase (`server/src/testSupport/fakeSupabase.js`), so no database or network is needed. The fake mimics the payroll lock triggers and the audit log's append-only rule. The SQL migrations themselves are not run by the test suite.
 
-Covered areas: payroll maths and rounding, validators, salary history, attendance and leave rules, list parsing and bulk actions, payroll run locking, dashboard overview, and employee portal access control.
+Covered areas: payroll maths and rounding, validators, salary history, attendance and leave rules, list parsing and bulk actions, payroll run locking, dashboard overview, employee portal access control, and the audit log (what is recorded, that secrets never get in, filters, who may read it, append-only).
 
 ## Deployment
 
@@ -446,7 +468,7 @@ Everything below fits in the free tiers. Plans and limits change, so check each 
 
 ### 1. Supabase
 
-Use a Supabase project and run migrations 001 to 007 as in [Getting started](#2-create-the-supabase-project-and-run-the-migrations). Using a separate project for production avoids sharing data with local development.
+Use a Supabase project and run migrations 001 to 008 as in [Getting started](#2-create-the-supabase-project-and-run-the-migrations). Using a separate project for production avoids sharing data with local development.
 
 ### 2. API on Render
 
@@ -510,7 +532,7 @@ Payroll-Pro/
 │   ├── public/                  logos and static files
 │   └── src/
 │       ├── pages/               admin pages (+ pages/portal for employees)
-│       ├── components/          layout, charts, leave, list toolkit, portal, ui primitives
+│       ├── components/          layout, charts, leave, audit, list toolkit, portal, ui primitives
 │       ├── contexts/ hooks/     auth state, list query and bulk hooks
 │       ├── lib/                 payslip PDF, brand, CSV, validation, tax rule helpers, list state (+ tests)
 │       ├── services/            axios instance and auth calls
@@ -518,7 +540,7 @@ Payroll-Pro/
 ├── docs/screenshots/            README images
 ├── server/                      Express API
 │   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js
-│   ├── supabase/migrations/     001 to 007 SQL files
+│   ├── supabase/migrations/     001 to 008 SQL files
 │   └── src/
 │       ├── routes/              URL to controller wiring and role guards
 │       ├── controllers/         request handling
@@ -545,12 +567,12 @@ Payroll-Pro/
 - No email notifications (new logins, leave decisions, payslips).
 - No login rate limiting or security headers yet.
 - Creating a salary record and syncing the employee's salary are two database calls, not one transaction.
+- The audit log starts when migration 008 is run: earlier changes are not in it. Attendance marked for several employees at once is one entry (with the dates and a count), not one per employee. Sign-in entries for failed attempts and demo visits are throttled. The log never shrinks, so on the free Supabase tier it is worth checking its size now and then. Someone with owner access to the database could still drop the triggers, which is outside what the app can prevent.
 - The migrations are run by hand in the SQL editor. There is no migration runner.
 
 **Ideas**
 
 - Year-to-date (cumulative) tax calculation
-- Audit log of admin actions
 - Bulk CSV import of employees
 - Email delivery of payslips
 - Moving list queries into SQL

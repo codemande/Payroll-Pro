@@ -7,6 +7,7 @@ import { sendDbError } from "../utils/httpErrors.js";
 import { validate } from "../utils/validators.js";
 import { isUuid } from "../config/db.js";
 import { HOLIDAYS } from "../config/payroll.js";
+import { recordAudit, employeeLabel as auditLabel } from "../utils/audit.js";
 import { monthRange, eachDay, isWorkingDay, isWeekend, dayOfWeek, monthDays, summariseMonth, ATTENDANCE_STATUSES } from "../utils/attendance.js";
 
 const PERIOD_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -136,6 +137,15 @@ const markAttendance = async (req, res) => {
     if (pairs.length > 0) {
       if (status === "clear") await Attendance.clear(pairs);
       else await Attendance.mark(pairs, status);
+    }
+    if (pairs.length > 0) {
+      const who = ids.length === 1 ? emp.get(ids[0]) : null;
+      const range = uniqueDates.length === 1 ? uniqueDates[0] : `${uniqueDates[0]} to ${uniqueDates.at(-1)}`;
+      await recordAudit(req, {
+        action: "attendance.mark", entityType: "attendance", entityLabel: who ? auditLabel(who) : `${ids.length} employees`, employeeId: who?.id ?? null,
+        summary: `${status === "clear" ? "Cleared attendance" : `Marked ${status}`} for ${who ? auditLabel(who) : `${ids.length} employees`}, ${range} (${pairs.length} day${pairs.length === 1 ? "" : "s"})`,
+        metadata: { status, saved: pairs.length, employees: ids.length, from: uniqueDates[0], to: uniqueDates.at(-1), onlyEmpty },
+      });
     }
     res.json({ status, saved: pairs.length, skipped });
   } catch (error) {

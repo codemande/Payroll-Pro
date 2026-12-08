@@ -62,6 +62,15 @@ export default function ListToolbar({ list, searchLabel, placeholder, filterOpti
 
         <div id="list-filter-panel" className={`list-filters${open ? " is-open" : ""}`}>
           {filters.map(([name, f]) => {
+            if (f.type === "date") {
+              const value = state.filters[name] === ALL ? "" : state.filters[name];
+              return (
+                <label key={name} className="list-date-filter">
+                  <span className="list-date-label">{f.label}</span>
+                  <Input type="date" aria-label={f.label} value={value} onChange={(e) => list.setFilter(name, e.target.value)} className="list-date-input" />
+                </label>
+              );
+            }
             const opts = f.dynamic ? filterOptions[name] ?? [] : f.options;
             const value = state.filters[name] ?? ALL;
             // A value from a shared link that is not in the options (yet) still shows up instead of an empty select

@@ -11,6 +11,7 @@ import {
   CalendarCheck,
   CalendarDays,
   ClipboardCheck,
+  ScrollText,
   LogOut,
   ChevronRight,
   Menu,
@@ -31,6 +32,7 @@ const adminNavItems = [
   { label: "Leave", icon: CalendarDays, path: "/leave" },
   { label: "Attendance", icon: ClipboardCheck, path: "/attendance" },
   { label: "Payroll Runs", icon: CalendarCheck, path: "/payroll-runs" },
+  { label: "Audit Log", icon: ScrollText, path: "/audit-log" },
 ];
 
 // The shell for signed-in pages. Admins and the demo viewer get the admin menu; the employee portal passes its own

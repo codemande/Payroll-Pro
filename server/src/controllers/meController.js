@@ -10,6 +10,7 @@ import LeaveType from "../models/LeaveType.model.js";
 import LeaveRequest from "../models/LeaveRequest.model.js";
 import Attendance from "../models/Attendance.model.js";
 import { sendDbError } from "../utils/httpErrors.js";
+import { recordAudit, diff, employeeLabel as auditLabel } from "../utils/audit.js";
 import { validate } from "../utils/validators.js";
 import { changePasswordSchema, myProfileSchema, myLeaveRequestSchema, PHONE_RE } from "../utils/schemas.js";
 import { payslipSummary, payslipDetail } from "../utils/portal.js";
@@ -61,6 +62,13 @@ const updateProfile = async (req, res) => {
       return res.status(400).json({ message: "Phone must be a valid number (digits, spaces and + - ( ) only)" });
     }
     const updated = await Employee.update(req.portal.employee.id, { phone });
+    if ((req.portal.employee.phone ?? null) !== (updated.phone ?? null)) {
+      await recordAudit(req, {
+        action: "employee.update", entityType: "employee", entityId: updated.id, entityLabel: auditLabel(updated), employeeId: updated.id,
+        summary: `${auditLabel(updated)} changed their own phone number`, changes: diff({ phone: req.portal.employee.phone ?? null }, { phone: updated.phone ?? null }),
+        metadata: { via: "employee portal" },
+      });
+    }
     res.json({ employee: profileOf(updated) });
   } catch (error) {
     sendDbError(res, error, "Failed to update your profile");
@@ -83,6 +91,10 @@ const changePassword = async (req, res) => {
 
     await User.setPassword(user.id, await bcrypt.hash(newPassword, 10));
     await PortalAccount.update(account.id, { mustChangePassword: false, passwordChangedAt: new Date().toISOString() });
+    await recordAudit(req, {
+      action: "auth.password_change", entityType: "user", entityId: user.id, entityLabel: auditLabel(req.portal.employee),
+      summary: `${auditLabel(req.portal.employee)} changed their own password`, metadata: { via: "employee portal" },
+    });
     res.json({ message: "Password changed" });
   } catch (error) {
     sendDbError(res, error, "Failed to change the password");
@@ -180,6 +192,11 @@ const createLeaveRequest = async (req, res) => {
     if (checked.error) return sendCheckError(res, checked.error);
 
     const created = await LeaveRequest.create({ ...fields, days: checked.value.days, status: "pending" });
+    await recordAudit(req, {
+      action: "leave_request.create", entityType: "leave_request", entityId: created.id, entityLabel: `${checked.value.type.name}, ${created.startDate} to ${created.endDate}`, employeeId: created.employeeId,
+      summary: `${auditLabel(req.portal.employee)} requested ${checked.value.type.name}, ${created.startDate} to ${created.endDate} (${created.days} day${created.days === 1 ? "" : "s"})`,
+      changes: { startDate: { to: created.startDate }, endDate: { to: created.endDate }, days: { to: created.days }, status: { to: "pending" } }, metadata: { via: "employee portal" },
+    });
     res.status(201).json(requestOf(created, new Map([[checked.value.type.id, checked.value.type]])));
   } catch (error) {
     sendDbError(res, error, "Failed to submit your leave request");
@@ -199,6 +216,11 @@ const cancelLeaveRequest = async (req, res) => {
     if (!(await LeaveRequest.removePending(existing.id, employeeId))) {
       return res.status(409).json({ message: "This request was just decided. Reload the page.", code: "LEAVE_DECIDED" });
     }
+    const type = await LeaveType.findById(existing.leaveTypeId);
+    await recordAudit(req, {
+      action: "leave_request.cancel", entityType: "leave_request", entityId: existing.id, entityLabel: `${type?.name ?? "Leave"}, ${existing.startDate} to ${existing.endDate}`, employeeId,
+      summary: `${auditLabel(req.portal.employee)} cancelled their ${type?.name ?? "leave"} request, ${existing.startDate} to ${existing.endDate}`, metadata: { via: "employee portal" },
+    });
     res.json({ message: "Leave request cancelled" });
   } catch (error) {
     sendDbError(res, error, "Failed to cancel the leave request");

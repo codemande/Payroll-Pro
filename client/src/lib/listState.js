@@ -13,13 +13,15 @@
 //     defaultPageSize: 20,                       // optional
 //     sorts:   { name: { label: "Name", kind: "text" | "number" | "date" } },
 //     filters: { status: { label: "Status", allLabel: "All statuses", options: [{ value, label }] },
-//                positionId: { label: "Position", allLabel: "All positions", dynamic: true } },  // options come from the page
+//                positionId: { label: "Position", allLabel: "All positions", dynamic: true },  // options come from the page
+//                from: { label: "From", type: "date" } },                                       // a date picker (YYYY-MM-DD)
 //   }
 
 export const PAGE_SIZES = [10, 20, 50, 100];
 export const DEFAULT_PAGE_SIZE = 20;
 export const ALL = "all";
 export const MAX_SEARCH_LENGTH = 100;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const keyOf = (ns, name) => (ns ? `${ns}.${name}` : name);
 const asParams = (search) => (search instanceof URLSearchParams ? search : new URLSearchParams(search || ""));
@@ -46,6 +48,7 @@ export const parseListState = (search, config, ns = "") => {
   for (const [name, f] of Object.entries(config.filters ?? {})) {
     const raw = get(name);
     if (!raw || raw === ALL) filters[name] = ALL;
+    else if (f.type === "date") filters[name] = DATE_RE.test(raw) && !Number.isNaN(Date.parse(raw)) ? raw : ALL; // a date picker, not a select
     else if (f.dynamic) filters[name] = raw.slice(0, MAX_SEARCH_LENGTH);
     else filters[name] = f.options.some((o) => o.value === raw) ? raw : ALL;
   }
@@ -104,7 +107,7 @@ export const activeChips = (state, config, filterOptions = {}) => {
   for (const [name, f] of Object.entries(config.filters ?? {})) {
     const value = state.filters[name];
     if (!value || value === ALL) continue;
-    const options = f.dynamic ? filterOptions[name] ?? [] : f.options;
+    const options = f.dynamic ? filterOptions[name] ?? [] : f.options ?? [];
     chips.push({ name, label: f.label, valueLabel: options.find((o) => o.value === value)?.label ?? value });
   }
   return chips;

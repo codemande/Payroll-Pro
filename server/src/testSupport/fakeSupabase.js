@@ -9,13 +9,13 @@ export const installFakeSupabase = (tables, { unique = {} } = {}) => {
   const realFetch = globalThis.fetch;
   const calls = [];
 
-  const respond = (status, body) =>
-    new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const respond = (status, body, headers = {}) =>
+    new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
   const dbError = (status, code, message) => respond(status, { code, message, details: null, hint: null });
 
   const matches = (row, params) => {
     for (const [key, val] of params) {
-      if (["select", "order", "limit", "offset", "columns", "on_conflict"].includes(key)) continue;
+      if (["select", "order", "limit", "offset", "columns", "on_conflict", "or"].includes(key)) continue;
       const m = /^eq\.(.*)$/.exec(val);
       if (m && String(row[key]) !== decodeURIComponent(m[1])) return false;
       const c = /^(gte|lte|gt|lt)\.(.*)$/.exec(val);
@@ -76,30 +76,44 @@ export const installFakeSupabase = (tables, { unique = {} } = {}) => {
     const params = [...url.searchParams.entries()];
     calls.push({ method, table, url: url.href });
 
+    // Embedded rows, e.g. select=*,position:positions(*): look the related row up by "<table minus s>_id".
+    // Applied to reads and to writes that ask for the row back (like PostgREST does).
+    const embeds = [...(url.searchParams.get("select") || "").matchAll(/(\w+):(\w+)\(\*\)/g)];
+    const withEmbeds = (r) => {
+      const copy = structuredClone(r);
+      for (const [, alias, other] of embeds) {
+        if (copy[alias] === undefined) copy[alias] = structuredClone((tables[other] || []).find((x) => x.id === r[`${other.replace(/s$/, "")}_id`]) ?? null);
+      }
+      return copy;
+    };
+
     const sendRows = (list, status = 200) => {
       if (wantsObject) {
         if (list.length !== 1) return dbError(406, "PGRST116", "The result contains " + list.length + " rows");
         return respond(status, list[0]);
       }
-      return respond(status, list);
+      return respond(status, list, sendRows.headers);
+    };
+
+    // or=(summary.ilike.*x*,actor_email.ilike.*x*): each part is column.operator.value; supports ilike / like / eq
+    const orMatches = (row) => {
+      const raw = url.searchParams.get("or");
+      if (!raw) return true;
+      return raw.replace(/^\(|\)$/g, "").split(",").some((part) => {
+        const [col, op, ...rest] = part.split(".");
+        return matches(row, [[col, `${op}.${rest.join(".")}`]]);
+      });
     };
 
     if (method === "GET" || method === "HEAD") {
-      let out = sortRows(rows.filter((r) => matches(r, params)), url.searchParams.get("order"));
+      let out = sortRows(rows.filter((r) => matches(r, params) && orMatches(r)), url.searchParams.get("order"));
+      const total = out.length; // for Prefer: count=exact
       const offset = Number(url.searchParams.get("offset") || 0);
       const limit = url.searchParams.get("limit");
       out = out.slice(offset, limit ? offset + Number(limit) : undefined);
-      // Embedded rows, e.g. select=*,position:positions(*): look the related row up by "<table minus s>_id".
-      const embeds = [...(url.searchParams.get("select") || "").matchAll(/(\w+):(\w+)\(\*\)/g)];
-      return sendRows(
-        out.map((r) => {
-          const copy = structuredClone(r);
-          for (const [, alias, other] of embeds) {
-            if (copy[alias] === undefined) copy[alias] = structuredClone((tables[other] || []).find((x) => x.id === r[`${other.replace(/s$/, "")}_id`]) ?? null);
-          }
-          return copy;
-        })
-      );
+      const counted = (headers.get("prefer") || "").includes("count=exact") ? { "Content-Range": `${offset}-${Math.max(offset, offset + out.length - 1)}/${total}` } : {};
+      sendRows.headers = counted;
+      return sendRows(out.map(withEmbeds));
     }
 
     const body = init.body ? JSON.parse(init.body) : undefined;
@@ -140,8 +154,11 @@ export const installFakeSupabase = (tables, { unique = {} } = {}) => {
         if (blocked) return dbError(400, "P0001", blocked);
       }
       rows.push(...items);
-      return wantsRows ? sendRows(items.map((r) => structuredClone(r)), 201) : respond(201);
+      return wantsRows ? sendRows(items.map(withEmbeds), 201) : respond(201);
     }
+
+    // Mimics migration 008: the audit log refuses UPDATE and DELETE
+    if (table === "audit_log") return dbError(400, "P0001", "The audit log is append-only: entries cannot be changed or deleted");
 
     const targets = rows.filter((r) => matches(r, params));
     for (const t of targets) {
@@ -151,7 +168,7 @@ export const installFakeSupabase = (tables, { unique = {} } = {}) => {
 
     if (method === "PATCH") {
       for (const t of targets) Object.assign(t, body, { updated_at: new Date().toISOString() });
-      return wantsRows ? sendRows(targets.map((r) => structuredClone(r))) : respond(204);
+      return wantsRows ? sendRows(targets.map(withEmbeds)) : respond(204);
     }
 
     if (method === "DELETE") {

@@ -149,3 +149,27 @@ export const salaryHistoryList = {
   },
   filters: {},
 };
+
+// Audit log (server: utils/auditCatalog.js + controllers/auditController.js). Only the time can be sorted.
+export const auditLogList = {
+  defaultSort: { key: "time", dir: "desc" },
+  defaultPageSize: 20,
+  sorts: { time: { label: "When", kind: "date", startDir: "desc" } },
+  filters: {
+    actor: { label: "Person", allLabel: "Everyone", dynamic: true },
+    action: { label: "Action", allLabel: "All actions", dynamic: true },
+    entityType: { label: "Record type", allLabel: "All record types", dynamic: true },
+    from: { label: "From", type: "date" },
+    to: { label: "To", type: "date" },
+  },
+};
+
+// The history shown on one employee's page: no filters, newest first
+export const employeeHistoryList = {
+  defaultSort: { key: "time", dir: "desc" },
+  defaultPageSize: 10,
+  sorts: { time: { label: "When", kind: "date", startDir: "desc" } },
+  filters: {
+    action: { label: "Action", allLabel: "All changes", dynamic: true },
+  },
+};

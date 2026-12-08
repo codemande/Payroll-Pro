@@ -22,6 +22,7 @@ import LeavePage from "./pages/LeavePage";
 import AttendancePage from "./pages/AttendancePage";
 import PayrollRunsPage from "./pages/PayrollRunsPage";
 import PayrollRunDetailPage from "./pages/PayrollRunDetailPage";
+import AuditLogPage from "./pages/AuditLogPage";
 import PortalLayout from "./components/portal/PortalLayout";
 import PortalOverviewPage from "./pages/portal/PortalOverviewPage";
 import PortalPayslipsPage from "./pages/portal/PortalPayslipsPage";
@@ -173,6 +174,15 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <PayrollRunDetailPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/audit-log"
+        element={
+          <ProtectedRoute>
+            <AuditLogPage />
           </ProtectedRoute>
         }
       />
