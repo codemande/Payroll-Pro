@@ -126,4 +126,29 @@ const deleteRun = async (req, res) => {
   }
 };
 
-export { listRuns, getRun, createRun, recalculateRun, lockRun, deleteRun };
+// GET /api/payroll/payslips?period=YYYY-MM -> every payslip of a month, ready for one bulk PDF.
+// Locked month: the stored snapshot (source "locked"). Draft run or no run: calculated live and NOT saved
+// (source "live"), so the PDF is marked DRAFT PREVIEW. Does not need a run to exist.
+const getMonthPayslips = async (req, res) => {
+  try {
+    const period = parseRunPeriod(req.query.period);
+    if (period.error) return res.status(400).json({ message: period.error });
+    const key = period.value.toISOString().slice(0, 7);
+
+    const run = await PayrollRun.findByPeriod(key);
+    if (run?.status === "locked") {
+      return res.json({ source: "locked", period: key, run, lines: await PayrollRun.lines(run.id) });
+    }
+    const snapshot = await takeSnapshot(period.value);
+    res.json({
+      source: "live",
+      period: key,
+      run: { status: "draft", period: key, lockedAt: null },
+      lines: snapshot.lines.map((l, i) => ({ id: `live-${i}`, ...l })),
+    });
+  } catch (error) {
+    fail(res, error, "Failed to load payslips");
+  }
+};
+
+export { getMonthPayslips, listRuns, getRun, createRun, recalculateRun, lockRun, deleteRun };

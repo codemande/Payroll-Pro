@@ -146,6 +146,7 @@ All routes are under `/api`. Everything except login, logout, demo login and fir
 | GET, POST | `/deduction-types`; PUT, DELETE `/deduction-types/:id` | DELETE blocked while in use |
 | GET | `/payroll?period=YYYY-MM` | summary for all active employees; for a locked month it is the run's saved figures (`source: "locked"`) |
 | GET | `/payroll/:id?period=YYYY-MM` | one employee, defaults to the current month; `source` is `"locked"` (stored snapshot) or `"live"` (preview) |
+| GET | `/payroll/payslips?period=YYYY-MM` | every payslip of a month for the bulk PDF: locked run snapshot, or live draft preview (nothing saved) |
 | GET | `/payroll/runs`; GET `/payroll/runs/:id` | list of runs; one run with every payslip line (viewer allowed) |
 | POST | `/payroll/runs` | `{ period: "YYYY-MM" }` creates a draft; 409 if that month already has a run; 400 for a future month |
 | POST | `/payroll/runs/:id/recalculate` | draft only (409 if locked) |
@@ -170,6 +171,24 @@ How it is enforced:
 - RLS is on with no policies, like every other table.
 
 Good to know: the run uses the salary in force at the **end** of the month from salary history, so a raise dated later in the same month is in the run but not in the "today" figure of a live preview. Run payroll when the month's data is final.
+
+## Branded payslips
+
+Payslip PDFs have a header with the company logo and name, the pay period, an employee details box, earnings and deductions tables, a highlighted net pay, and a footer with the generated date (and "Page x of y" in bulk files). Colours match the app (navy and gold). Payslips that are not from a locked run carry a "DRAFT PREVIEW - NOT FINAL" banner and watermark.
+
+**Bulk download, one PDF with a payslip per page.** Available from:
+- a run's page ("All payslips (PDF)", locked or draft run),
+- **Payroll Runs** (month picker, "All payslips for this month"),
+- **Employees** (next to the payroll CSV export, uses the same month picker).
+
+For a locked month the pages come from the saved snapshot. For any other month (with or without a draft run) they are calculated live and marked as a draft preview, without saving anything. The read-only demo viewer can download too. A ZIP of separate PDFs is not offered, to avoid another dependency.
+
+**Use your own company logo and name.** Everything lives in `client/src/lib/brand.js`:
+1. Put your logo in `client/public/`, for example `company-logo.png` (SVG, PNG or JPG; a transparent or white background looks best because the header is light).
+2. In `client/.env` set `VITE_COMPANY_LOGO=/company-logo.png` and `VITE_COMPANY_NAME=Your Company Ltd`, then restart `npm run dev` (on Vercel, add the same two variables and redeploy).
+3. Without those variables it uses the PayrollPro logo and name. The original logo file is never modified.
+
+The PDF colours (`navy`, `gold`) are also in `brand.js`.
 
 ## Validation
 

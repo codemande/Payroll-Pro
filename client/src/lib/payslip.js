@@ -1,5 +1,7 @@
-// Builds payslip PDFs in the browser with jsPDF (free, MIT). The numbers come from the server.
+// Builds branded payslip PDFs in the browser with jsPDF (free, MIT). Name and logo come from lib/brand.js. The numbers come from the server.
 // A payslip is FINAL when it comes from a locked payroll run (stored snapshot) and a DRAFT PREVIEW otherwise.
+import { brand, loadLogo } from "./brand.js";
+
 const money = (n) =>
   "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -48,81 +50,113 @@ export const slipFromRunLine = (run, line) => ({
   lockedAt: run.lockedAt,
 });
 
-// Draws one payslip on the current page of `doc`.
-const drawSlip = (doc, slip, period, companyName) => {
+// Draws one payslip on the current page of `doc`. A4 portrait, 595 x 842 pt.
+// page: { index, total } for "Page 2 of 11" in bulk files.
+const drawSlip = (doc, slip, period, { logo, page }) => {
+  const { companyName, navy, gold } = brand;
   const left = 50;
   const right = 545;
-  let y = 60;
+  const width = right - left;
+  let y;
 
-  doc.setFont("helvetica", "bold").setFontSize(20).setTextColor(0).text(companyName, left, y);
-  doc.setFontSize(12).setFont("helvetica", "normal").text("PAYSLIP", right, y, { align: "right" });
-  y += 18;
-  doc.setFontSize(10).setTextColor(100).text(monthLabel(period), right, y, { align: "right" });
-  if (!slip.final) {
-    doc.setFont("helvetica", "bold").setTextColor(180, 83, 9).text("DRAFT PREVIEW - NOT FINAL", left, y);
+  // --- Header: gold bar, logo + company name, PAYSLIP and the pay period
+  doc.setFillColor(...gold).rect(0, 0, 595, 8, "F");
+  let textX = left;
+  if (logo) {
+    const h = 46;
+    const w = Math.min(120, (logo.width / logo.height) * h);
+    doc.addImage(logo.data, "PNG", left, 30, w, h);
+    textX = left + w + 12;
   }
-  doc.setTextColor(0);
-  y += 14;
-  doc.setDrawColor(200).line(left, y, right, y);
-  y += 24;
+  doc.setFont("helvetica", "bold").setFontSize(20).setTextColor(...navy).text(companyName, textX, 58);
+  doc.setFontSize(9).setFont("helvetica", "normal").setTextColor(110).text("Payroll statement", textX, 72);
+  doc.setFont("helvetica", "bold").setFontSize(18).setTextColor(...navy).text("PAYSLIP", right, 52, { align: "right" });
+  doc.setFont("helvetica", "normal").setFontSize(11).setTextColor(90).text(monthLabel(period), right, 70, { align: "right" });
+  doc.setLineWidth(1.5);
+  doc.setDrawColor(gold[0], gold[1], gold[2]);
+  doc.line(left, 92, right, 92);
+  y = 112;
 
+  if (!slip.final) {
+    // diagonal watermark behind the content + a banner
+    doc.saveGraphicsState();
+    doc.setGState(new doc.GState({ opacity: 0.07 }));
+    doc.setFont("helvetica", "bold").setFontSize(50).setTextColor(...navy);
+    doc.text("DRAFT PREVIEW", 150, 640, { angle: 38 });
+    doc.restoreGraphicsState();
+    doc.setFillColor(254, 243, 219).setDrawColor(...gold).setLineWidth(0.8).roundedRect(left, y - 4, width, 24, 4, 4, "FD");
+    doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(146, 84, 6).text("DRAFT PREVIEW - NOT FINAL", left + 10, y + 12);
+    y += 38;
+  }
+
+  // --- Employee details (two columns in a light box)
   const info = [
-    ["Employee", slip.name],
-    ["Employee #", slip.number],
-    ["Position", slip.position],
-    ["Department", slip.department],
-    ["Hire date", dateLabel(slip.hireDate)],
+    ["Employee", slip.name, "Employee #", slip.number],
+    ["Position", slip.position, "Department", slip.department],
+    ["Hire date", dateLabel(slip.hireDate), "Pay period", monthLabel(period)],
   ];
-  doc.setFontSize(10);
-  info.forEach(([label, value]) => {
-    doc.setFont("helvetica", "normal").setTextColor(100).text(label, left, y);
-    doc.setFont("helvetica", "bold").setTextColor(0).text(String(value), left + 100, y);
-    y += 16;
+  doc.setFillColor(246, 247, 249).setDrawColor(225).setLineWidth(0.6).roundedRect(left, y, width, 92, 4, 4, "FD");
+  info.forEach(([l1, v1, l2, v2], i) => {
+    const ry = y + 24 + i * 28;
+    doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(120);
+    doc.text(l1.toUpperCase(), left + 14, ry - 8);
+    doc.text(l2.toUpperCase(), left + 270, ry - 8);
+    doc.setFont("helvetica", "bold").setFontSize(10.5).setTextColor(...navy);
+    doc.text(String(v1), left + 14, ry + 3, { maxWidth: 240 });
+    doc.text(String(v2), left + 270, ry + 3, { maxWidth: 210 });
   });
-  y += 12;
+  y += 122;
 
   const section = (title) => {
-    doc.setFillColor(240, 240, 240).rect(left, y - 12, right - left, 20, "F");
-    doc.setFont("helvetica", "bold").setFontSize(10).text(title, left + 8, y + 2);
-    y += 24;
+    doc.setFillColor(...navy).rect(left, y - 13, width, 22, "F");
+    doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(255).text(title.toUpperCase(), left + 10, y + 2);
+    doc.text("AMOUNT", right - 10, y + 2, { align: "right" });
+    y += 26;
   };
-  const line = (label, amount, { bold = false } = {}) => {
-    doc.setFont("helvetica", bold ? "bold" : "normal").setFontSize(10);
-    doc.text(label, left + 8, y);
-    doc.text(money(amount), right - 8, y, { align: "right" });
-    y += 18;
+  const line = (label, amount, { bold = false, negative = false } = {}) => {
+    doc.setFont("helvetica", bold ? "bold" : "normal").setFontSize(10.5).setTextColor(...navy);
+    doc.text(label, left + 10, y);
+    doc.text(`${negative ? "-" : ""}${money(amount)}`, right - 10, y, { align: "right" });
+    doc.setDrawColor(235).setLineWidth(0.5).line(left, y + 7, right, y + 7);
+    y += 22;
   };
 
   section("Earnings");
   line("Gross salary", slip.gross);
-  y += 6;
+  y += 8;
 
   section("Deductions");
-  line(`Tax (${slip.taxRate}%)`, slip.tax);
-  slip.deductions.forEach((d) => line(`${d.name || "Deduction"} (${d.percentage}%)`, d.amount));
-  line("Total deductions", slip.tax + slip.totalDeductions, { bold: true });
-  y += 10;
+  line(`Tax (${slip.taxRate}%)`, slip.tax, { negative: true });
+  slip.deductions.forEach((d) => line(`${d.name || "Deduction"} (${d.percentage}%)`, d.amount, { negative: true }));
+  line("Total deductions", slip.tax + slip.totalDeductions, { bold: true, negative: true });
+  y += 14;
 
-  doc.setDrawColor(0).line(left, y - 8, right, y - 8);
-  doc.setFont("helvetica", "bold").setFontSize(13);
-  doc.text("Net pay", left + 8, y + 10);
-  doc.text(money(slip.net), right - 8, y + 10, { align: "right" });
-  y += 50;
+  // --- Net pay highlight
+  doc.setFillColor(254, 243, 219).setDrawColor(...gold).setLineWidth(1.2).roundedRect(left, y, width, 46, 5, 5, "FD");
+  doc.setFont("helvetica", "bold").setFontSize(12).setTextColor(...navy).text("NET PAY", left + 14, y + 28);
+  doc.setFontSize(20).text(money(slip.net), right - 14, y + 30, { align: "right" });
+  y += 72;
 
-  doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(130);
+  // --- Note + footer
+  doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(120);
   const note = slip.final
     ? `Final payslip from the locked payroll run for ${monthLabel(period)}${slip.lockedAt ? ` (locked on ${dateLabel(slip.lockedAt)})` : ""}. These figures are a permanent record and do not change when salaries, deductions or positions are edited later.`
-    : `Draft preview generated on ${new Date().toLocaleDateString("en-US")}, calculated with the employee's current salary and tax rate. It is not final: run and lock payroll for ${monthLabel(period)} to make it permanent.`;
-  doc.text(note, left, y, { maxWidth: right - left });
+    : `Draft preview calculated with the employee's current salary and tax rate. It is not final: run and lock payroll for ${monthLabel(period)} to make it permanent.`;
+  doc.text(note, left, y, { maxWidth: width });
+
+  doc.setDrawColor(...gold).setLineWidth(0.8).line(left, 790, right, 790);
+  doc.setFontSize(8).setTextColor(130);
+  doc.text(`${companyName}  |  Generated on ${new Date().toLocaleDateString("en-US")}  |  Confidential`, left, 806);
+  if (page && page.total > 1) doc.text(`Page ${page.index} of ${page.total}`, right, 806, { align: "right" });
 };
 
 const fileSafe = (s) => String(s).replace(/[^\w-]+/g, "_");
 
 // One payslip. args: { employee, payroll, period, companyName? }
-export const buildPayslip = async ({ employee, payroll, period, companyName = "PayrollPro" }) => {
+export const buildPayslip = async ({ employee, payroll, period }) => {
   const { jsPDF } = await import("jspdf"); // loaded only when a payslip is requested
   const doc = new jsPDF({ unit: "pt", format: "a4" });
-  drawSlip(doc, slipFromPayroll({ employee, payroll }), period, companyName);
+  drawSlip(doc, slipFromPayroll({ employee, payroll }), period, { logo: await loadLogo() });
   return doc;
 };
 
@@ -133,12 +167,13 @@ export const downloadPayslip = async (args) => {
 };
 
 // Every payslip of a payroll run in one PDF (one page each), or just one employee's.
-export const downloadRunPayslips = async ({ run, lines, companyName = "PayrollPro" }) => {
+export const downloadRunPayslips = async ({ run, lines }) => {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const logo = await loadLogo();
   lines.forEach((line, i) => {
     if (i > 0) doc.addPage();
-    drawSlip(doc, slipFromRunLine(run, line), run.period, companyName);
+    drawSlip(doc, slipFromRunLine(run, line), run.period, { logo, page: { index: i + 1, total: lines.length } });
   });
   const name = lines.length === 1 ? `${lines[0].employeeNumber}-${run.period}` : `all-${run.period}`;
   doc.save(`payslip${lines.length === 1 ? "" : "s"}-${fileSafe(name)}.pdf`);

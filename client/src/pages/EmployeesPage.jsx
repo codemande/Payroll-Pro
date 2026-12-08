@@ -25,10 +25,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { Plus, Search, SearchX, Users, AlertCircle, Eye, Pencil, Trash2, UserX, UserCheck, Download } from "lucide-react";
+import { Plus, Search, SearchX, Users, AlertCircle, Eye, Pencil, Trash2, UserX, UserCheck, Download, FileDown } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
+import { downloadMonthPayslips } from "../lib/monthPayslips";
 import { toCsv, downloadCsv } from "../lib/csv";
 import { validateEmployee } from "../lib/validation";
 
@@ -43,6 +44,7 @@ export default function EmployeesPage() {
   const [deleting, setDeleting] = useState(null); // employee pending delete confirmation
   const [exportMonth, setExportMonth] = useState(new Date().toISOString().slice(0, 7));
   const [exporting, setExporting] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [form, setForm] = useState({
     employeeNumber: "",
     firstName: "",
@@ -165,6 +167,18 @@ export default function EmployeesPage() {
   };
 
   // CSV of the server's payroll summary for the chosen month (active employees)
+  // One PDF with every payslip of the chosen month (locked run, or a labelled draft preview)
+  const bulkPayslips = async () => {
+    setBulkBusy(true);
+    try {
+      if ((await downloadMonthPayslips(exportMonth)) === 0) toast.info("There are no active employees to make payslips for that month.");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to create payslips"));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   const exportPayroll = async () => {
     setExporting(true);
     try {
@@ -311,6 +325,9 @@ export default function EmployeesPage() {
         />
         <Button variant="outline" size="sm" onClick={exportPayroll} disabled={!exportMonth} loading={exporting}>
           {!exporting && <Download size={14} />} {exporting ? "Exporting..." : "Export payroll (CSV)"}
+        </Button>
+        <Button variant="outline" size="sm" onClick={bulkPayslips} disabled={!exportMonth} loading={bulkBusy}>
+          {!bulkBusy && <FileDown size={14} />} {bulkBusy ? "Creating..." : "All payslips (PDF)"}
         </Button>
       </div>
 

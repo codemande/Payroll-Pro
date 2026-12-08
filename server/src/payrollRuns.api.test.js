@@ -285,6 +285,29 @@ test("the payroll summary for a locked month also comes from the run", async () 
   assert.equal(live.totals.gross, 10000);
 });
 
+test("bulk payslips: locked month from the snapshot, other months live; viewer allowed; bad period 400", async () => {
+  reset();
+  assert.equal((await call("GET", `/api/payroll/payslips?period=${thisMonth}`)).status, 401);
+  // no run at all -> live preview, nothing is saved
+  const live = await (await call("GET", `/api/payroll/payslips?period=${thisMonth}`, { as: VIEWER })).json();
+  assert.equal(live.source, "live");
+  assert.equal(live.lines.length, 2);
+  assert.equal(live.run.status, "draft");
+  assert.equal(tables.payroll_runs.length, 0);
+
+  const run = await (await createRun(thisMonth)).json();
+  await call("POST", `/api/payroll/runs/${run.id}/lock`, { as: ADMIN });
+  tables.employees[0].base_salary = 7777;
+  const locked = await (await call("GET", `/api/payroll/payslips?period=${thisMonth}`, { as: VIEWER })).json();
+  assert.equal(locked.source, "locked");
+  assert.equal(locked.run.status, "locked");
+  assert.equal(locked.lines.find((l) => l.employeeNumber === "EMP-1").gross, 1000);
+
+  for (const bad of ["", "2026-13", "x", future]) {
+    assert.equal((await call("GET", `/api/payroll/payslips?period=${bad}`, { as: ADMIN })).status, 400, bad);
+  }
+});
+
 test("a draft run does not freeze payslips: that month is still a live preview", async () => {
   reset();
   await createRun(thisMonth);

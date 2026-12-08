@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { AlertCircle, CalendarCheck, Eye, Lock, FilePen, Play } from "lucide-react";
+import { AlertCircle, CalendarCheck, Eye, FileDown, Lock, FilePen, Play } from "lucide-react";
 import api from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { Button } from "../components/ui/button";
@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../components/
 import EmptyState from "../components/EmptyState";
 import PageHeader from "../components/PageHeader";
 import { getErrorMessage } from "../lib/errors";
+import { downloadMonthPayslips } from "../lib/monthPayslips";
 import { money, monthLong } from "../lib/chartFormat";
 import { currentPeriod, periodProblem, statusLabel } from "../lib/payrollRuns";
 import "../styles/payroll-runs.css";
@@ -30,6 +31,19 @@ export default function PayrollRunsPage() {
   const navigate = useNavigate();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [period, setPeriod] = useState(currentPeriod());
+  const [slipMonth, setSlipMonth] = useState(currentPeriod());
+  const [slipBusy, setSlipBusy] = useState(false);
+
+  const bulkPayslips = async () => {
+    setSlipBusy(true);
+    try {
+      if ((await downloadMonthPayslips(slipMonth)) === 0) toast.info("There are no active employees to make payslips for that month.");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to create payslips"));
+    } finally {
+      setSlipBusy(false);
+    }
+  };
 
   const { data: runs = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["payroll-runs"],
@@ -162,6 +176,14 @@ export default function PayrollRunsPage() {
           </table>
         </div>
       )}
+
+      <div className="toolbar run-toolbar-bulk">
+        <Input type="month" aria-label="Payslips month" value={slipMonth} max={currentPeriod()} onChange={(e) => setSlipMonth(e.target.value)} />
+        <Button variant="outline" size="sm" onClick={bulkPayslips} disabled={!slipMonth} loading={slipBusy}>
+          {!slipBusy && <FileDown size={14} />} {slipBusy ? "Creating..." : "All payslips for this month (PDF)"}
+        </Button>
+        <span className="form-hint">Locked months use the saved run. Other months are a draft preview.</span>
+      </div>
 
       <p className="form-hint run-hint">
         A draft can be recalculated or deleted. Once locked, a run and its payslips can never change, even if salaries,

@@ -81,6 +81,7 @@ const PROTECTED = [
   ["GET", "/api/payroll/overview"],
   ["GET", "/api/payroll/00000000-0000-0000-0000-000000000000"],
   ["GET", "/api/payroll/runs"],
+  ["GET", "/api/payroll/payslips"],
   ["POST", "/api/payroll/runs"],
   ["GET", "/api/payroll/runs/00000000-0000-0000-0000-000000000000"],
   ["POST", "/api/payroll/runs/00000000-0000-0000-0000-000000000000/recalculate"],
