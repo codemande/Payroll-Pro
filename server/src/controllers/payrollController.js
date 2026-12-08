@@ -6,6 +6,8 @@ import { syncEmployeeSalary } from "../utils/salarySync.js";
 import { calculatePayroll } from "../utils/payrollCalculator.js";
 import { computePayroll } from "../utils/payrollMath.js";
 import { MONTHS_PER_YEAR } from "../config/payroll.js";
+import TaxRuleSet from "../models/TaxRuleSet.model.js";
+import { resolveRules } from "../utils/taxRules.js";
 import PayrollRun from "../models/PayrollRun.model.js";
 import { lineToPayroll } from "../utils/payrollRun.js";
 import { isUuid } from "../config/db.js";
@@ -57,6 +59,7 @@ const lockedRunSummary = async (run) => {
     source: "locked",
     runId: run.id,
     period: run.period,
+    rules: run.rules ? { id: run.rules.id, name: run.rules.name, taxMethod: run.rules.taxMethod } : null,
     monthsPerYear: mpy,
     rows: lines.map((l) => ({
       employeeId: l.employeeId,
@@ -71,6 +74,7 @@ const lockedRunSummary = async (run) => {
       gross: l.gross,
       tax: l.tax,
       totalDeductions: l.totalDeductions,
+      employerTotal: l.employerTotal ?? 0,
       net: l.net,
       yearlyGross: yearly(l.gross),
       yearlyTax: yearly(l.tax),
@@ -81,6 +85,7 @@ const lockedRunSummary = async (run) => {
       gross: run.totals.gross,
       tax: run.totals.tax,
       totalDeductions: run.totals.totalDeductions,
+      employer: run.totals.employer ?? 0,
       net: run.totals.net,
       yearlyGross: yearly(run.totals.gross),
       yearlyTax: yearly(run.totals.tax),
@@ -101,11 +106,13 @@ const getPayrollSummary = async (req, res) => {
     if (lockedRun) return res.json(await lockedRunSummary(lockedRun));
 
     const periodKey = period.value.toISOString().slice(0, 7);
-    const [employees, allDeductions, attendanceLookup] = await Promise.all([
+    const [employees, allDeductions, attendanceLookup, ruleSets] = await Promise.all([
       Employee.find(),
       EmployeeDeduction.findAllActive(),
       loadAttendanceLookup(periodKey),
+      TaxRuleSet.list(),
     ]);
+    const rules = resolveRules(ruleSets, period.value);
 
     const byEmployee = new Map();
     for (const d of allDeductions) {
@@ -124,6 +131,7 @@ const getPayrollSummary = async (req, res) => {
           asOf: period.value,
           monthsPerYear: MONTHS_PER_YEAR,
           attendance: attendanceLookup(e.id, periodKey),
+          rules,
         });
         return {
           employeeId: e.id,
@@ -138,6 +146,7 @@ const getPayrollSummary = async (req, res) => {
           gross: p.monthly.gross,
           tax: p.monthly.tax,
           totalDeductions: p.monthly.totalDeductions,
+          employerTotal: p.monthly.employerTotal,
           net: p.monthly.net,
           yearlyGross: p.yearly.gross,
           yearlyTax: p.yearly.tax,
@@ -149,6 +158,7 @@ const getPayrollSummary = async (req, res) => {
 
     res.json({
       source: "live",
+      rules: rules ? { id: rules.id, name: rules.name, taxMethod: rules.taxMethod } : null,
       period: period.value.toISOString().slice(0, 7),
       monthsPerYear: MONTHS_PER_YEAR,
       rows,
@@ -157,6 +167,7 @@ const getPayrollSummary = async (req, res) => {
         gross: sum("gross"),
         tax: sum("tax"),
         totalDeductions: sum("totalDeductions"),
+        employer: sum("employerTotal"),
         net: sum("net"),
         yearlyGross: sum("yearlyGross"),
         yearlyTax: sum("yearlyTax"),
@@ -183,16 +194,17 @@ const getPayrollOverview = async (req, res) => {
 
     const now = new Date();
     const range = lastMonths(now, months).map(periodOf);
-    const [employees, deductions, salaryHistory, lockedRuns, attendanceLookup] = await Promise.all([
+    const [employees, deductions, salaryHistory, lockedRuns, attendanceLookup, ruleSets] = await Promise.all([
       Employee.find(),
       EmployeeDeduction.findAllActive(),
       SalaryHistory.findAll(),
       PayrollRun.listLocked(),
       loadAttendanceLookup(range[0], range.at(-1)),
+      TaxRuleSet.list(),
     ]);
 
     res.json(
-      buildPayrollOverview({ employees, deductions, salaryHistory, lockedRuns, now, months, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup })
+      buildPayrollOverview({ employees, deductions, salaryHistory, lockedRuns, now, months, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup, ruleSets })
     );
   } catch (error) {
     console.error("Payroll overview error:", error);

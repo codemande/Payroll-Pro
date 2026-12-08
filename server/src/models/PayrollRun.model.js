@@ -16,7 +16,9 @@ const toRun = (r) =>
       totalDeductions: num(r.total_deductions),
       net: num(r.total_net),
       attendanceDeduction: num(r.total_attendance_deduction ?? 0),
+      employer: num(r.total_employer ?? 0),
     },
+    rules: r.tax_rules ?? null, // the tax rule set this run was made under (a copy)
     skippedInactive: r.skipped_inactive,
     skippedNotHired: r.skipped_not_hired,
     createdBy: r.created_by_email,
@@ -45,12 +47,24 @@ const toLine = (r) =>
     dailyRate: num(r.daily_rate ?? 0),
     attendanceDeduction: num(r.attendance_deduction ?? 0),
     tax: num(r.tax),
-    deductions: (r.deductions || []).map((d) => ({ name: d.name, percentage: Number(d.percentage), amount: Number(d.amount) })),
+    taxDetail: r.tax_detail ?? null,
+    deductions: (r.deductions || []).map((d) => ({
+      name: d.name,
+      kind: d.kind ?? "deduction",
+      percentage: d.percentage === null || d.percentage === undefined ? null : Number(d.percentage),
+      amount: Number(d.amount),
+    })),
     totalDeductions: num(r.total_deductions),
+    employerContributions: (r.employer_contributions || []).map((d) => ({
+      name: d.name,
+      percentage: d.percentage === null || d.percentage === undefined ? null : Number(d.percentage),
+      amount: Number(d.amount),
+    })),
+    employerTotal: num(r.employer_total ?? 0),
     net: num(r.net),
   };
 
-const runRow = (period, status, { totals, employeeCount, monthsPerYear, skippedInactive, skippedNotHired }) => ({
+const runRow = (period, status, { totals, employeeCount, monthsPerYear, skippedInactive, skippedNotHired, rules }) => ({
   period,
   status,
   months_per_year: monthsPerYear,
@@ -60,6 +74,8 @@ const runRow = (period, status, { totals, employeeCount, monthsPerYear, skippedI
   total_deductions: totals.totalDeductions,
   total_net: totals.net,
   total_attendance_deduction: totals.attendanceDeduction ?? 0,
+  total_employer: totals.employer ?? 0,
+  tax_rules: rules ?? null,
   skipped_inactive: skippedInactive,
   skipped_not_hired: skippedNotHired,
 });
@@ -81,8 +97,11 @@ const lineRows = (runId, lines) =>
     daily_rate: l.dailyRate ?? 0,
     attendance_deduction: l.attendanceDeduction ?? 0,
     tax: l.tax,
+    tax_detail: l.taxDetail ?? null,
     deductions: l.deductions,
     total_deductions: l.totalDeductions,
+    employer_contributions: l.employerContributions ?? [],
+    employer_total: l.employerTotal ?? 0,
     net: l.net,
   }));
 

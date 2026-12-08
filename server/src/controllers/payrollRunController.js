@@ -3,6 +3,8 @@ import EmployeeDeduction from "../models/EmployeeDeduction.model.js";
 import SalaryHistory from "../models/SalaryHistory.model.js";
 import PayrollRun from "../models/PayrollRun.model.js";
 import User from "../models/User.model.js";
+import TaxRuleSet from "../models/TaxRuleSet.model.js";
+import { resolveRules } from "../utils/taxRules.js";
 import { isUuid } from "../config/db.js";
 import { MONTHS_PER_YEAR } from "../config/payroll.js";
 import { buildRunSnapshot, parseRunPeriod } from "../utils/payrollRun.js";
@@ -27,13 +29,16 @@ const whoIs = async (reqUser) => {
 
 const takeSnapshot = async (asOf) => {
   const period = asOf.toISOString().slice(0, 7);
-  const [employees, deductions, salaryHistory, attendanceLookup] = await Promise.all([
+  const [employees, deductions, salaryHistory, attendanceLookup, ruleSets] = await Promise.all([
     Employee.find(),
     EmployeeDeduction.findAllActive(),
     SalaryHistory.findAll(),
     loadAttendanceLookup(period),
+    TaxRuleSet.list(),
   ]);
-  return buildRunSnapshot({ employees, deductions, salaryHistory, asOf, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup });
+  // The rule set in force for that month is copied onto the run, so later edits to the rules never change it.
+  const rules = resolveRules(ruleSets, asOf);
+  return buildRunSnapshot({ employees, deductions, salaryHistory, asOf, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup, rules });
 };
 
 // GET /api/payroll/runs[?q=&status=&from=YYYY-MM&to=YYYY-MM&sort=&dir=&page=&pageSize=]

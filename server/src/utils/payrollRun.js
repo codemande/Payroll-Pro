@@ -2,6 +2,7 @@
 // It reuses computePayroll, so a run's numbers are exactly what the live payslip would show.
 import { computePayroll, monthBounds, toCentsAmount } from "./payrollMath.js";
 import { salaryInMonth } from "./payrollOverview.js";
+import { snapshotRules } from "./taxRules.js";
 
 export const PERIOD_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
@@ -19,7 +20,8 @@ const fromCents = (c) => c / 100;
 
 // employees: all employees. deductions: active employee deductions. salaryHistory: all salary records.
 // Returns { lines, totals, skippedInactive, skippedNotHired }.
-export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [], asOf, monthsPerYear, attendanceLookup }) => {
+// rules: the tax rule set in force for the month (or null). It is saved on the run so the run keeps its own copy.
+export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [], asOf, monthsPerYear, attendanceLookup, rules = null }) => {
   const { end } = monthBounds(asOf);
   const period = asOf.toISOString().slice(0, 7);
 
@@ -55,6 +57,7 @@ export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [
       asOf,
       monthsPerYear,
       attendance: attendanceLookup?.(e.id, period),
+      rules,
     });
     lines.push({
       employeeId: e.id,
@@ -71,19 +74,22 @@ export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [
       dailyRate: p.monthly.attendance.dailyRate,
       attendanceDeduction: p.monthly.attendanceDeduction,
       tax: p.monthly.tax,
-      deductions: p.monthly.deductions.map((d) => ({ name: d.name, percentage: d.percentage, amount: d.amount })),
+      taxDetail: { method: p.monthly.taxDetail.method, rate: p.monthly.taxDetail.rate, taxableIncome: p.monthly.taxDetail.taxableIncome, bands: p.monthly.taxDetail.bands },
+      deductions: p.monthly.deductions.map((d) => ({ name: d.name, kind: d.kind, percentage: d.percentage, amount: d.amount })),
       totalDeductions: p.monthly.totalDeductions,
+      employerContributions: p.monthly.employerContributions,
+      employerTotal: p.monthly.employerTotal,
       net: p.monthly.net,
     });
   }
 
-  return { lines, totals: sumLines(lines), skippedInactive, skippedNotHired };
+  return { lines, totals: sumLines(lines), skippedInactive, skippedNotHired, rules: snapshotRules(rules) };
 };
 
 // Exact totals (summed in cents).
 export const sumLines = (lines) => {
   const sum = (key) => fromCents(lines.reduce((t, l) => t + toCentsAmount(l[key] ?? 0), 0));
-  return { gross: sum("gross"), tax: sum("tax"), totalDeductions: sum("totalDeductions"), net: sum("net"), attendanceDeduction: sum("attendanceDeduction") };
+  return { gross: sum("gross"), tax: sum("tax"), totalDeductions: sum("totalDeductions"), net: sum("net"), attendanceDeduction: sum("attendanceDeduction"), employer: sum("employerTotal") };
 };
 
 // A stored line -> the same shape computePayroll returns (plus a `snapshot` block), so the client
@@ -111,9 +117,14 @@ export const lineToPayroll = (run, line) => {
         dailyRate: line.dailyRate ?? 0,
       },
       gross: line.gross,
+      taxableIncome: line.taxDetail?.taxableIncome ?? line.gross,
       tax: line.tax,
-      deductions: line.deductions.map((d, i) => ({ id: `${line.id}-${i}`, name: d.name, percentage: d.percentage, amount: d.amount })),
+      taxDetail: line.taxDetail ?? { method: "employee_rate", rate: line.taxRate, taxableIncome: line.gross, bands: [] },
+      deductions: line.deductions.map((d, i) => ({ id: `${line.id}-${i}`, name: d.name, kind: d.kind ?? "deduction", percentage: d.percentage, amount: d.amount })),
       totalDeductions: line.totalDeductions,
+      employerContributions: line.employerContributions ?? [],
+      employerTotal: line.employerTotal ?? 0,
+      employerCost: fromCents(cents(line.gross) + cents(line.employerTotal ?? 0)),
       net: line.net,
     },
     yearly: {
@@ -121,7 +132,9 @@ export const lineToPayroll = (run, line) => {
       tax: yearly(line.tax),
       totalDeductions: yearly(line.totalDeductions),
       net: yearly(line.net),
+      employerTotal: yearly(line.employerTotal ?? 0),
     },
+    rules: run.rules ? { id: run.rules.id, name: run.rules.name, taxMethod: run.rules.taxMethod } : null,
     snapshot: {
       employeeNumber: line.employeeNumber,
       employeeName: line.employeeName,

@@ -1,6 +1,7 @@
 // Builds branded payslip PDFs in the browser with jsPDF (free, MIT). Name and logo come from lib/brand.js. The numbers come from the server.
 // A payslip is FINAL when it comes from a locked payroll run (stored snapshot) and a DRAFT PREVIEW otherwise.
 import { brand, loadLogo } from "./brand.js";
+import { deductionLabel, taxLabel } from "./taxRules.js";
 
 const money = (n) =>
   "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -28,8 +29,12 @@ export const slipFromPayroll = ({ employee, payroll }) => {
     attendanceDeduction: payroll.monthly.attendanceDeduction ?? 0,
     attendance: payroll.monthly.attendance,
     tax: payroll.monthly.tax,
+    taxDetail: payroll.monthly.taxDetail,
     deductions: payroll.monthly.deductions,
     totalDeductions: payroll.monthly.totalDeductions,
+    employerContributions: payroll.monthly.employerContributions || [],
+    employerTotal: payroll.monthly.employerTotal || 0,
+    rulesName: payroll.rules?.name || null,
     net: payroll.monthly.net,
     final: payroll.source === "locked",
     lockedAt: payroll.lockedAt,
@@ -54,8 +59,12 @@ export const slipFromRunLine = (run, line) => ({
     dailyRate: line.dailyRate || 0,
   },
   tax: line.tax,
+  taxDetail: line.taxDetail,
   deductions: line.deductions,
   totalDeductions: line.totalDeductions,
+  employerContributions: line.employerContributions || [],
+  employerTotal: line.employerTotal || 0,
+  rulesName: run.rules?.name || null,
   net: line.net,
   final: run.status === "locked",
   lockedAt: run.lockedAt,
@@ -154,8 +163,8 @@ const drawSlip = (doc, slip, period, { logo, page }) => {
   y += 8;
 
   section("Deductions");
-  line(`Tax (${slip.taxRate}%)`, slip.tax, { negative: true });
-  slip.deductions.forEach((d) => line(`${d.name || "Deduction"} (${d.percentage}%)`, d.amount, { negative: true }));
+  line(taxLabel({ taxDetail: slip.taxDetail, taxRate: slip.taxRate, tax: slip.tax }), slip.tax, { negative: true });
+  slip.deductions.forEach((d) => line(deductionLabel(d), d.amount, { negative: true }));
   line("Total deductions", slip.tax + slip.totalDeductions, { bold: true, negative: true });
   y += 14;
 
@@ -163,13 +172,29 @@ const drawSlip = (doc, slip, period, { logo, page }) => {
   doc.setFillColor(254, 243, 219).setDrawColor(...gold).setLineWidth(1.2).roundedRect(left, y, width, 46, 5, 5, "FD");
   doc.setFont("helvetica", "bold").setFontSize(12).setTextColor(...navy).text("NET PAY", left + 14, y + 28);
   doc.setFontSize(20).text(money(slip.net), right - 14, y + 30, { align: "right" });
-  y += 72;
+  y += 66;
+
+  // --- Employer contributions: paid by the employer on top of the pay, NOT taken from it
+  if (slip.employerContributions?.length) {
+    doc.setFont("helvetica", "bold").setFontSize(9).setTextColor(...navy).text("EMPLOYER CONTRIBUTIONS (paid by your employer, not deducted from your pay)", left, y);
+    y += 14;
+    doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(90);
+    slip.employerContributions.forEach((c) => {
+      doc.text(deductionLabel(c), left + 10, y);
+      doc.text(money(c.amount), right - 10, y, { align: "right" });
+      y += 14;
+    });
+    y += 8;
+  } else {
+    y += 6;
+  }
 
   // --- Note + footer
   doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(120);
+  const rulesNote = slip.rulesName ? ` Tax rules used: ${slip.rulesName}.` : "";
   const note = slip.final
-    ? `Final payslip from the locked payroll run for ${monthLabel(period)}${slip.lockedAt ? ` (locked on ${dateLabel(slip.lockedAt)})` : ""}. These figures are a permanent record and do not change when salaries, deductions or positions are edited later.`
-    : `Draft preview calculated with the employee's current salary and tax rate. It is not final: run and lock payroll for ${monthLabel(period)} to make it permanent.`;
+    ? `Final payslip from the locked payroll run for ${monthLabel(period)}${slip.lockedAt ? ` (locked on ${dateLabel(slip.lockedAt)})` : ""}. These figures are a permanent record and do not change when salaries, deductions, positions or tax rules are edited later.${rulesNote}`
+    : `Draft preview calculated with the employee's current salary and the current tax rules.${rulesNote} It is not final: run and lock payroll for ${monthLabel(period)} to make it permanent.`;
   doc.text(note, left, y, { maxWidth: width });
 
   doc.setDrawColor(...gold).setLineWidth(0.8).line(left, 790, right, 790);

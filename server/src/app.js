@@ -9,6 +9,7 @@ import payrollRoutes from "./routes/payrollRoutes.js";
 import leaveRoutes from "./routes/leaveRoutes.js";
 import attendanceRoutes from "./routes/attendanceRoutes.js";
 import meRoutes from "./routes/meRoutes.js";
+import taxRuleRoutes from "./routes/taxRuleRoutes.js";
 import deductionTypeRoute from "./routes/deductionTypeRoutes.js";
 
 const app = express();
@@ -38,6 +39,7 @@ app.use("/api/employees", employeeRoutes);
 app.use("/api/positions", positionRoutes);
 app.use("/api/payroll", payrollRoutes);
 app.use("/api/deduction-types", deductionTypeRoute);
+app.use("/api/tax-rules", taxRuleRoutes);
 app.use("/api/leave", leaveRoutes);
 app.use("/api/attendance", attendanceRoutes);
 app.use("/api/me", meRoutes); // employee self-service portal

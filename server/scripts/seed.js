@@ -21,6 +21,8 @@ import crypto from "node:crypto";
 import readline from "node:readline/promises";
 import { supabase, unwrap } from "../src/config/db.js";
 import PayrollRun from "../src/models/PayrollRun.model.js";
+import TaxRuleSet from "../src/models/TaxRuleSet.model.js";
+import { validateRuleSet } from "../src/utils/taxRules.js";
 import { takeSnapshot } from "../src/controllers/payrollRunController.js";
 import { MONTHS_PER_YEAR } from "../src/config/payroll.js";
 import { validate } from "../src/utils/validators.js";
@@ -75,7 +77,7 @@ const POSITIONS = [
 // The app stores deductions as percentages, so every demo deduction is a percentage.
 // (PAYE income tax is the per-employee tax rate, so it is not repeated here.)
 const DEDUCTION_TYPES = [
-  { name: "Pension (Employee)", description: "Employee contribution to the pension scheme", defaultPercentage: 8 },
+  { name: "Pension (Employee)", description: "Optional extra pension saving on top of the statutory pension", defaultPercentage: 3 },
   { name: "NHF Contribution", description: "National Housing Fund", defaultPercentage: 2.5 },
   { name: "Health Insurance", description: "Staff health insurance (HMO) premium", defaultPercentage: 1.5 },
   { name: "Cooperative Society", description: "Monthly cooperative savings", defaultPercentage: 5 },
@@ -218,6 +220,9 @@ const clean = async () => {
       removedTypes++;
     }
   }
+  // the demo tax rules (locked runs keep their own copy); ignore a missing table if migration 007 is not run yet
+  const { error: rulesError } = await supabase.from("tax_rule_sets").delete().eq("preset_key", DEMO_RULES_KEY);
+  if (rulesError && !["42P01", "PGRST205"].includes(rulesError.code)) throw rulesError;
   console.log(`Removed ${removedEmployees} demo employees, ${removedPositions} positions, ${removedTypes} deduction types.`);
 };
 
@@ -441,6 +446,39 @@ const seedLeaveAndAttendance = async (employees) => {
   };
 };
 
+// The demo tax rules: income tax bands with a tax-free allowance, plus statutory pension and social security with an
+// employer share. Only created when there are no tax rules yet, so it never overwrites rules you set up yourself.
+// Amounts suit the demo salaries; they are an example, not any country's real rules.
+const DEMO_RULES_KEY = "seed-demo";
+const seedTaxRules = async () => {
+  if ((await TaxRuleSet.list()).length) return "kept your existing tax rules";
+  const parsed = validateRuleSet({
+    name: "Standard rules (demo)",
+    description: "Demo rules created by the seed script: tax bands with an allowance, statutory pension and social security. An example, not legal advice.",
+    effectiveFrom: `${now.getUTCFullYear() - 1}-01-01`,
+    isActive: true,
+    taxMethod: "progressive",
+    annualAllowance: 800000,
+    brackets: [
+      { from: 0, to: 3000000, rate: 10 },
+      { from: 3000000, to: 12000000, rate: 18 },
+      { from: 12000000, to: null, rate: 24 },
+    ],
+    contributions: [
+      { name: "Pension", type: "percentage", employeeValue: 8, employerValue: 10, baseCap: null, reducesTaxableIncome: true },
+      { name: "Social security", type: "percentage", employeeValue: 1, employerValue: 2, baseCap: 500000, reducesTaxableIncome: false },
+    ],
+  });
+  if (parsed.error) throw new Error(`demo tax rules: ${parsed.error}`);
+  try {
+    await TaxRuleSet.create(parsed.value, { isExample: true, presetKey: DEMO_RULES_KEY });
+  } catch (error) {
+    if (error?.code === "42P01" || error?.code === "PGRST205") throw new Error("Run migration 007_tax_rules.sql in Supabase first, then run the seed again.");
+    throw error;
+  }
+  return "created the demo tax rules";
+};
+
 // Locks a payroll run for each of the last three full months that has none yet, so payslips exist.
 // Uses the same calculation as "Create run" + "Lock" on the Payroll Runs page (attendance and leave included).
 const seedPayrollRuns = async () => {
@@ -539,8 +577,9 @@ const seed = async () => {
     unwrap(await supabase.from("salary_history").insert(historyRows));
     rowsHistory += historyRows.length;
 
-    // Deductions with varied dates: always pension; most have NHF; some health, coop, loan, union.
-    const planned = [{ name: "Pension (Employee)", start: e.hire }];
+    // Deductions with varied dates: most have NHF; some health, coop, loan, union. (Pension and social security
+    // are statutory deductions in the demo tax rules, so they are not repeated here.)
+    const planned = [];
     if (chance(0.85)) planned.push({ name: "NHF Contribution", start: addDays(e.hire, randInt(0, 90)) });
     if (chance(0.55)) planned.push({ name: "Health Insurance", start: addDays(e.hire, randInt(0, 30)), pct: choice([1, 1.5, 2]) });
     if (chance(0.35)) planned.push({ name: "Cooperative Society", start: daysAgo(randInt(60, 700)), pct: choice([3, 5, 7.5]) });
@@ -582,6 +621,7 @@ const seed = async () => {
   }
 
   const leaveStats = await seedLeaveAndAttendance(employees);
+  const taxRulesNote = await seedTaxRules(); // before the runs, so the locked runs use them
   const lockedRuns = await seedPayrollRuns();
 
   const inactive = employees.filter((e) => !e.active).length;
@@ -596,6 +636,7 @@ const seed = async () => {
       `(${leaveStats.approved} approved, ${leaveStats.pending} pending, ${leaveStats.rejected} rejected), ` +
       `${leaveStats.attendance} attendance marks over the last ${ATTENDANCE_MONTHS} months.`
   );
+  console.log(`Tax rules: ${taxRulesNote}.`);
   console.log(
     lockedRuns.length
       ? `Payroll: locked runs created for ${lockedRuns.join(", ")}.`

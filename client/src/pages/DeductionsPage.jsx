@@ -110,7 +110,7 @@ export default function DeductionsPage() {
 
   return (
     <div>
-      <PageHeader title="Deduction Types" subtitle="Manage housing, pension, insurance and other deductions">
+      <PageHeader title="Deduction Types" subtitle="Optional deductions you assign to individual employees. Pension and social security that apply to everyone belong in Tax Rules.">
         {!isReadOnly && (
 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>

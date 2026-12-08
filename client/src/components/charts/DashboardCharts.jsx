@@ -97,7 +97,7 @@ function MonthlyCostChart({ months }) {
       table={
         <table className="chart-table">
           <thead>
-            <tr><th>Month</th><th>Gross</th><th>Net pay</th><th>Tax</th><th>Deductions</th><th>Employees</th><th>Source</th></tr>
+            <tr><th>Month</th><th>Gross</th><th>Net pay</th><th>Tax</th><th>Deductions</th><th>Employer share</th><th>Employees</th><th>Source</th></tr>
           </thead>
           <tbody>
             {months.map((m) => (
@@ -107,6 +107,7 @@ function MonthlyCostChart({ months }) {
                 <td>{money(m.net, 2)}</td>
                 <td>{money(m.tax, 2)}</td>
                 <td>{money(m.deductions, 2)}</td>
+                <td>{money(m.employer ?? 0, 2)}</td>
                 <td>{m.headcount}</td>
                 <td>{m.locked ? "Locked run" : "Estimate"}</td>
               </tr>

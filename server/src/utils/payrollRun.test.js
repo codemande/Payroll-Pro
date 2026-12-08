@@ -25,7 +25,7 @@ test("a line matches the live payroll maths (cents, deduction dates)", () => {
   const [l] = r.lines;
   assert.equal(l.gross, 1000);
   assert.equal(l.tax, 100);
-  assert.deepEqual(l.deductions, [{ name: "Pension", percentage: 5, amount: 50 }]); // the ended deduction is out
+  assert.deepEqual(l.deductions, [{ name: "Pension", kind: "deduction", percentage: 5, amount: 50 }]); // the ended deduction is out
   assert.equal(l.net, 850);
   assert.equal(l.employeeName, "Ada Obi");
   assert.equal(l.positionTitle, "Cashier");

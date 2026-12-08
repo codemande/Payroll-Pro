@@ -38,6 +38,7 @@ import ListToolbar from "../components/list/ListToolbar";
 import ListBody from "../components/list/ListBody";
 import Pagination from "../components/list/Pagination";
 import PortalAccountCard from "../components/portal/PortalAccountCard";
+import { taxLabel, deductionLabel } from "../lib/taxRules";
 
 export default function EmployeeDetailPage() {
   const { isReadOnly } = useAuth();
@@ -282,13 +283,24 @@ export default function EmployeeDetailPage() {
             ) : (
               <Row label="Gross Salary" value={monthlySalary} />
             )}
-            <Row label={`Tax (${employee.taxRate}%)`} value={-payroll.monthly.tax} negative />
+            <Row label={taxLabel({ taxDetail: payroll.monthly.taxDetail, taxRate: employee.taxRate, tax: payroll.monthly.tax })} value={-payroll.monthly.tax} negative />
             {payroll.monthly.deductions.map((d) => (
-              <Row key={d.id} label={`${d.name} (${d.percentage}%)`} value={-d.amount} negative />
+              <Row key={d.id} label={deductionLabel(d)} value={-d.amount} negative />
             ))}
             <div>
               <Row label="Net Salary" value={payroll.monthly.net} bold />
             </div>
+            {payroll.monthly.employerContributions?.length > 0 && (
+              <>
+                <p className="form-hint">Paid by the employer on top of the salary, not deducted from it:</p>
+                {payroll.monthly.employerContributions.map((c) => (
+                  <Row key={c.name} label={deductionLabel(c)} value={c.amount} />
+                ))}
+              </>
+            )}
+            <p className="form-hint">
+              {payroll.rules ? `Tax rules: ${payroll.rules.name}` : "Tax rules: none (the employee's own tax rate is used)"}
+            </p>
           </CardContent>
         </Card>
 

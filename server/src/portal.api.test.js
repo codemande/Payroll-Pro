@@ -172,6 +172,8 @@ const ADMIN_ROUTES = [
   ["POST", "/api/leave/requests/x/approve"], ["POST", "/api/leave/requests/x/reject"], ["DELETE", "/api/leave/requests/x"],
   ["GET", "/api/leave/balances"], ["GET", "/api/leave/summary"],
   ["GET", "/api/attendance"], ["POST", "/api/attendance/mark"],
+  ["GET", "/api/tax-rules"], ["GET", "/api/tax-rules/presets"], ["POST", "/api/tax-rules/preview"], ["POST", "/api/tax-rules"],
+  ["POST", "/api/tax-rules/from-preset"], ["PUT", "/api/tax-rules/x"], ["DELETE", "/api/tax-rules/x"],
   ["POST", "/api/auth/register"],
 ];
 

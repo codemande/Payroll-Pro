@@ -1,0 +1,154 @@
+/* Tax rules page */
+.rule-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.rule-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.rule-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.rule-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.rule-meta {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.rule-desc {
+  margin-top: 0.625rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.rule-summary {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+.rule-summary li::before {
+  content: "•";
+  margin-right: 0.5rem;
+  color: var(--accent-text);
+}
+.rule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* Editor dialog */
+.tax-dialog {
+  max-width: 46rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+.rule-section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.875rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.rule-section-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.rule-row {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0.625rem;
+  border-radius: var(--radius);
+  background-color: hsla(var(--muted-hsl), 0.55);
+  align-items: end;
+}
+.rule-row .span-all {
+  grid-column: 1 / -1;
+}
+@media (min-width: 640px) {
+  .rule-row-band {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .rule-row-contrib {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  }
+  .rule-row-contrib .span-all {
+    grid-column: 1 / -1;
+  }
+}
+.band-from {
+  font-size: 0.875rem;
+  padding-bottom: 0.5rem;
+  color: var(--muted-foreground);
+}
+.rule-add {
+  justify-self: start;
+}
+
+/* Preset picker */
+.preset-list {
+  display: grid;
+  gap: 0.75rem;
+}
+.preset-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.preset-item p {
+  margin: 0;
+}
+
+/* Try a salary */
+.try-grid {
+  display: grid;
+  gap: 1rem;
+}
+@media (min-width: 720px) {
+  .try-grid {
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.try-result {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+}
+.try-section-label {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+.try-section-label:first-child {
+  margin-top: 0;
+}
+
+.card-content.rule-card-body {
+  padding-top: 1.25rem;
+}

@@ -27,6 +27,7 @@ import BulkBar from "../components/list/BulkBar";
 import { PageCheckbox, RowCheckbox, MobileSelectAll } from "../components/list/RowCheckbox";
 import "../styles/employee-detail.css";
 import "../styles/payroll-runs.css";
+import { methodLabel, taxLabel, deductionLabel } from "../lib/taxRules";
 
 export default function PayrollRunDetailPage() {
   const { id } = useParams();
@@ -182,6 +183,7 @@ export default function PayrollRunDetailPage() {
     { label: "Tax and deductions", value: money(run.totals.tax + run.totals.totalDeductions, 2) },
     ...(run.totals.attendanceDeduction > 0 ? [{ label: "Unpaid leave / absence", value: `-${money(run.totals.attendanceDeduction, 2)}` }] : []),
     { label: "Net pay", value: money(run.totals.net, 2) },
+    ...(run.totals.employer > 0 ? [{ label: "Employer contributions", value: money(run.totals.employer, 2) }] : []),
   ];
   const skipped = [
     run.skippedInactive > 0 && `${run.skippedInactive} inactive ${run.skippedInactive === 1 ? "employee was" : "employees were"} left out`,
@@ -231,6 +233,12 @@ export default function PayrollRunDetailPage() {
           )}
         </span>
       </div>
+
+      <p className="form-hint run-hint">
+        {run.rules
+          ? `Tax rules used: ${run.rules.name} (${methodLabel(run.rules.taxMethod).toLowerCase()}, effective ${run.rules.effectiveFrom}).`
+          : "Tax rules used: none. Income tax uses each employee's own tax rate and there are no statutory deductions."}
+      </p>
 
       <div className="run-stats">
         {stats.map((s) => (
@@ -294,8 +302,8 @@ export default function PayrollRunDetailPage() {
                   >
                     {l.attendanceDeduction > 0 ? `-${money(l.attendanceDeduction, 2)}` : <span className="text-muted">—</span>}
                   </td>
-                  <td data-label={`Tax (${l.taxRate}%)`} className="text-right tabular">{money(l.tax, 2)}</td>
-                  <td data-label="Deductions" className="text-right tabular" title={l.deductions.map((d) => `${d.name} ${d.percentage}%`).join(", ")}>
+                  <td data-label="Tax" className="text-right tabular" title={taxLabel({ taxDetail: l.taxDetail, taxRate: l.taxRate, tax: l.tax })}>{money(l.tax, 2)}</td>
+                  <td data-label="Deductions" className="text-right tabular" title={l.deductions.map((d) => `${deductionLabel(d)}: ${money(d.amount, 2)}`).join(", ")}>
                     {money(l.totalDeductions, 2)}
                   </td>
                   <td data-label="Net pay" className="text-right font-medium tabular">{money(l.net, 2)}</td>

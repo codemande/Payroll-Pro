@@ -17,6 +17,7 @@ import EmployeesPage from "./pages/EmployeesPage";
 import EmployeeDetailPage from "./pages/EmployeeDetailPage";
 import PositionsPage from "./pages/PositionsPage";
 import DeductionsPage from "./pages/DeductionsPage";
+import TaxRulesPage from "./pages/TaxRulesPage";
 import LeavePage from "./pages/LeavePage";
 import AttendancePage from "./pages/AttendancePage";
 import PayrollRunsPage from "./pages/PayrollRunsPage";
@@ -127,6 +128,15 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <DeductionsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/tax-rules"
+        element={
+          <ProtectedRoute>
+            <TaxRulesPage />
           </ProtectedRoute>
         }
       />

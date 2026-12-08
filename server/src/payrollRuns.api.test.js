@@ -120,13 +120,13 @@ test("admin creates a draft run that snapshots every active employee", async () 
   assert.equal(run.period, thisMonth);
   assert.equal(run.employeeCount, 2);
   assert.equal(run.skippedInactive, 1);
-  assert.deepEqual(run.totals, { gross: 4000, tax: 400, totalDeductions: 50, net: 3550, attendanceDeduction: 0 });
+  assert.deepEqual(run.totals, { gross: 4000, tax: 400, totalDeductions: 50, net: 3550, attendanceDeduction: 0, employer: 0 });
   assert.equal(run.createdBy, "boss@example.com");
   assert.equal(run.lines.length, 2);
   const l1 = run.lines.find((l) => l.employeeNumber === "EMP-1");
   assert.equal(l1.employeeName, "Ada EMP-1");
   assert.equal(l1.positionTitle, "Cashier");
-  assert.deepEqual(l1.deductions, [{ name: "Pension", percentage: 5, amount: 50 }]);
+  assert.deepEqual(l1.deductions, [{ name: "Pension", kind: "deduction", percentage: 5, amount: 50 }]);
   assert.equal(l1.net, 850);
 });
 
@@ -214,7 +214,7 @@ test("a locked run cannot be recalculated or deleted (409), and its figures stay
   assert.equal((await del.json()).code, "RUN_LOCKED");
 
   const after = await (await call("GET", `/api/payroll/runs/${run.id}`, { as: ADMIN })).json();
-  assert.deepEqual(after.totals, { gross: 4000, tax: 400, totalDeductions: 50, net: 3550, attendanceDeduction: 0 });
+  assert.deepEqual(after.totals, { gross: 4000, tax: 400, totalDeductions: 50, net: 3550, attendanceDeduction: 0, employer: 0 });
   assert.equal(after.lines.length, 2);
 });
 

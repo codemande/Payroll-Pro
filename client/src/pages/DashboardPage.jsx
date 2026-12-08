@@ -56,6 +56,8 @@ export default function DashboardPage() {
   const totalYearly = summary?.totals.yearlyGross ?? 0;
   const totalTax = summary?.totals.tax ?? 0;
   const totalYearlyTax = summary?.totals.yearlyTax ?? 0;
+  const totalEmployer = summary?.totals.employer ?? 0;
+  const rulesName = summary?.rules?.name ?? null;
 
   const positionCounts = {};
 
@@ -202,7 +204,17 @@ export default function DashboardPage() {
               <p className="tax-label">Yearly Tax Obligations ({months}mo)</p>
               <p className="tax-value">{money(totalYearlyTax, 2)}</p>
             </div>
+            {totalEmployer > 0 && (
+              <div className="tax-box">
+                <p className="tax-label">Employer Contributions (monthly)</p>
+                <p className="tax-value">{money(totalEmployer, 2)}</p>
+              </div>
+            )}
           </div>
+          <p className="form-hint">
+            {rulesName ? `Tax rules in effect: ${rulesName}. Statutory deductions are included in the deductions totals.` : "No tax rules set up: each employee's own tax rate is used."}{" "}
+            <Link to="/tax-rules">Tax rules</Link>
+          </p>
         </CardContent>
       </Card>
     </div>

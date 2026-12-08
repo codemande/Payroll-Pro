@@ -2,6 +2,7 @@
 // deductions breakdown. Money is summed in integer cents, like the rest of the payroll maths.
 import { computePayroll, monthBounds, toCentsAmount } from "./payrollMath.js";
 import { pickCurrentSalary } from "./salaryHistoryMath.js";
+import { resolveRules } from "./taxRules.js";
 
 const fromCents = (c) => c / 100;
 
@@ -36,6 +37,7 @@ export const buildPayrollOverview = ({
   months = 12,
   monthsPerYear,
   attendanceLookup,
+  ruleSets = [],
 }) => {
   const active = employees.filter((e) => e.isActive !== false);
 
@@ -61,6 +63,7 @@ export const buildPayrollOverview = ({
         gross: locked.totals.gross,
         tax: locked.totals.tax,
         deductions: locked.totals.totalDeductions,
+        employer: locked.totals.employer ?? 0,
         net: locked.totals.net,
         attendanceDeduction: locked.totals.attendanceDeduction ?? 0,
         headcount: locked.employeeCount,
@@ -68,7 +71,8 @@ export const buildPayrollOverview = ({
       };
     }
     const { end } = monthBounds(asOf);
-    let gross = 0, tax = 0, ded = 0, net = 0, att = 0, headcount = 0;
+    let gross = 0, tax = 0, ded = 0, net = 0, att = 0, employer = 0, headcount = 0;
+    const rules = resolveRules(ruleSets, asOf);
     for (const e of active) {
       if (e.hireDate && new Date(e.hireDate) > end) continue;
       const p = computePayroll({
@@ -78,7 +82,9 @@ export const buildPayrollOverview = ({
         asOf,
         monthsPerYear,
         attendance: attendanceLookup?.(e.id, periodOf(asOf)),
+        rules,
       });
+      employer += toCentsAmount(p.monthly.employerTotal);
       att += toCentsAmount(p.monthly.attendanceDeduction);
       gross += toCentsAmount(p.monthly.gross);
       tax += toCentsAmount(p.monthly.tax);
@@ -91,6 +97,7 @@ export const buildPayrollOverview = ({
       gross: fromCents(gross),
       tax: fromCents(tax),
       deductions: fromCents(ded),
+      employer: fromCents(employer),
       net: fromCents(net),
       attendanceDeduction: fromCents(att),
       headcount,
@@ -111,6 +118,7 @@ export const buildPayrollOverview = ({
 
   // Deductions for the current month, grouped by deduction type.
   const byType = new Map();
+  const currentRules = resolveRules(ruleSets, now);
   for (const e of active) {
     const p = computePayroll({
       baseSalary: e.baseSalary,
@@ -119,6 +127,7 @@ export const buildPayrollOverview = ({
       asOf: now,
       monthsPerYear,
       attendance: attendanceLookup?.(e.id, periodOf(now)),
+      rules: currentRules,
     });
     for (const line of p.monthly.deductions) {
       const name = line.name || "Other";

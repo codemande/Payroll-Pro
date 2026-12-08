@@ -38,8 +38,11 @@ export const payslipDetail = ({ run, line }) => ({
     dailyRate: line.dailyRate,
     attendanceDeduction: line.attendanceDeduction,
     tax: line.tax,
+    taxDetail: line.taxDetail,
     deductions: line.deductions,
     totalDeductions: line.totalDeductions,
+    employerContributions: line.employerContributions,
+    employerTotal: line.employerTotal,
     net: line.net,
   },
 });

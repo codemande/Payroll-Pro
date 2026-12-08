@@ -53,7 +53,8 @@ The API runs on a free Render instance that sleeps when idle, so the first reque
 ## Features
 
 **Payroll**
-- Payroll calculated on the server in whole cents: salary, tax, percentage deductions and net pay.
+- Payroll calculated on the server in whole cents: salary, income tax, statutory and other deductions, and net pay.
+- **Configurable tax rules, not tied to any country.** Income tax as a flat rate, progressive bands or each employee's own rate, with a tax-free allowance. Statutory deductions (pension, social security and similar) as a percentage or a fixed amount, with an optional cap, separate employee and employer shares, and an option to reduce taxable income. Rule sets have an effective date, and locked runs keep a copy of the rules they used.
 - **Payroll runs that lock.** Create a draft for a month, recalculate or delete it while it is a draft, then lock it. A locked run is a permanent snapshot, enforced by database triggers.
 - Branded PDF payslips per employee, plus one bulk PDF with a payslip per page. Unlocked months are stamped "DRAFT PREVIEW".
 - CSV export of employees, the payroll summary and run lines.
@@ -61,7 +62,7 @@ The API runs on a free Render instance that sleeps when idle, so the first reque
 **People**
 - Employees: add, edit, deactivate or reactivate, delete (inactive only).
 - Positions and deduction types, with deletes blocked while something uses them.
-- Per-employee percentage deductions with start and end dates.
+- Per-employee percentage deductions with start and end dates (for extras such as a loan repayment; deductions that apply to everyone are statutory deductions in the tax rules).
 - Salary history, where an employee's current salary follows the latest effective record.
 
 **Leave and attendance**
@@ -92,7 +93,8 @@ All images use the fictional seed data (`npm run seed`).
 | ![Payroll runs](docs/screenshots/payroll-runs.png)<br>**Payroll runs**, draft and locked | ![A locked payroll run](docs/screenshots/payroll-run-detail.png)<br>**A locked run** with per-employee lines |
 | ![Payslip PDF](docs/screenshots/payslip.png)<br>**Branded payslip** (PDF, first page) | ![Leave requests](docs/screenshots/leave.png)<br>**Leave** requests and approvals |
 | ![Attendance register](docs/screenshots/attendance.png)<br>**Attendance** month grid | ![Employee portal](docs/screenshots/portal.png)<br>**Employee portal** |
-| ![Login page](docs/screenshots/login.png)<br>**Login** with the two demo buttons | <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="240" /><br>**Mobile** layout |
+| ![Tax rules](docs/screenshots/tax-rules.png)<br>**Tax rules** with a live "try a salary" calculator | ![Login page](docs/screenshots/login.png)<br>**Login** with the two demo buttons |
+| <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="240" /><br>**Mobile** layout | |
 
 ## Tech stack
 
@@ -179,6 +181,7 @@ cd client && npm install && cd ..
 | 4 | `004_payroll_runs.sql` | payroll runs and lines, with the lock triggers |
 | 5 | `005_leave_attendance.sql` | leave types (five defaults), requests, attendance register |
 | 6 | `006_employee_portal.sql` | the `employee` role and the `employee_accounts` table |
+| 7 | `007_tax_rules.sql` | `tax_rule_sets`, plus the columns that let a payroll run keep its own copy of the rules (`tax_rules`, employer totals) |
 
 3. In **Project Settings, API**, copy the **Project URL**.
 4. In **Project Settings, API Keys**, reveal the **secret / service_role** key. It is for the server only.
@@ -244,6 +247,7 @@ npm run create-demo-employee    # read-only employee ("Try the employee portal")
 - The seed prints the Supabase project it will change and asks you to type `yes` (or pass `--yes`). It refuses to run with `NODE_ENV=production` unless you add `--allow-production`.
 - Demo employees are numbered `EMP-1001` to `EMP-1034` and use `@example.com` emails. `npm run seed -- --reset` and `-- --clean` remove only rows that match both, and never touch your admin account or your own data.
 - Payroll runs for the last three full months are created and locked, so there are payslips to see. Locked runs survive `--reset`.
+- When there are no tax rules yet, the seed adds an active demo rule set ("Standard rules (demo)": three tax bands with an allowance, a statutory pension and a capped social security deduction) before it creates the runs. It never overwrites rules you made yourself. This needs migration 007 first.
 - The demo accounts get a random password that is never shown. The buttons sign in without a password, and only for accounts with the matching demo role.
 
 If the live site and your local setup share one Supabase project, they also share this data.
@@ -296,6 +300,16 @@ All routes are under `/api` and exchange JSON. Authentication is the httpOnly `t
 | GET, POST, PUT, DELETE | `/employees/:id/portal-account`, plus POST `/employees/:id/portal-account/reset-password` | GET view, others admin |
 | GET, POST, PUT, DELETE | `/positions`, `/positions/:id`; POST `/positions/bulk` | GET view, writes admin |
 | GET, POST, PUT, DELETE | `/deduction-types`, `/deduction-types/:id`; POST `/deduction-types/bulk` | GET view, writes admin |
+
+### Tax rules
+
+| Method | Path | Access |
+|---|---|---|
+| GET | `/tax-rules` | view. Every rule set, newest effective date first, and which one is `currentId` (in effect today) |
+| GET | `/tax-rules/presets` | view. The starter examples |
+| POST | `/tax-rules/preview` | view. `{ id or ruleSet, monthlySalary }` returns a sample payslip and saves nothing |
+| POST | `/tax-rules`, `/tax-rules/from-preset` | admin. `from-preset` takes `{ key, effectiveFrom }` and saves an inactive copy |
+| PUT, DELETE | `/tax-rules/:id` | admin |
 
 ### Payroll
 
@@ -362,10 +376,31 @@ All money is calculated in integer cents and rounded to the nearest cent per lin
 1. **Base pay** is the employee's salary in force for the month.
 2. **Attendance deduction** (if enabled): `daily rate x (unpaid leave days + absent days)`, where the daily rate is `monthly salary / working days of that month`, rounded to the cent. The deduction never exceeds the salary. Late days, unmarked days, paid leave, and pending or rejected leave cost nothing.
 3. **Gross** = base pay minus the attendance deduction.
-4. **Tax** = gross x the employee's tax rate (a flat percentage per employee).
-5. **Percentage deductions** apply to gross. A deduction counts for a month only if it is active and its start and end dates overlap that month.
-6. **Net** = gross minus tax minus deductions.
-7. **Yearly figures** = the month x `PAYROLL_MONTHS_PER_YEAR` (13 by default).
+4. **Statutory deductions** from the rule set in force (see below). A percentage deduction is taken on gross, or on the capped amount when the rule has a monthly cap. A fixed deduction is a flat monthly amount and never exceeds gross. The employee share comes off pay. The employer share is an extra cost for the business and never reduces net pay.
+5. **Income tax** from the same rule set, on taxable income = gross minus the employee shares marked "reduces taxable income". With no rule set, tax = gross x the employee's own tax rate, as before rule sets existed.
+6. **Other deductions** are the per-employee percentage deductions, on gross. A deduction counts for a month only if it is active and its start and end dates overlap that month.
+7. **Net** = gross minus income tax, statutory deductions and other deductions.
+8. **Yearly figures** = the month x `PAYROLL_MONTHS_PER_YEAR` (13 by default).
+
+### Tax rules
+
+A rule set is plain data an admin edits on the **Tax Rules** page. Nothing about any country is built in.
+
+| Setting | Meaning |
+|---|---|
+| Method | `none`, `employee_rate` (each employee's own rate), `flat`, or `progressive` bands |
+| Tax-free allowance | A yearly amount taken off taxable income before tax (flat and progressive) |
+| Bands | `from`, `to`, `rate` on **yearly** taxable income. They must start at 0, join up with no gaps, and the last has no upper limit. Each slice is taxed at its own band's rate |
+| Statutory deductions | Name, `percentage` or `fixed`, employee share, employer share, optional monthly cap on the pay counted (percentage only), and "reduces taxable income" |
+| Effective from | The rule set in force for a month is the **active** one with the **latest effective date on or before the end of that month**. Turn a set off to stop using it |
+
+Income tax is worked out on the year (monthly taxable income x `PAYROLL_MONTHS_PER_YEAR`, minus the allowance, through the bands) and divided back into months, rounded to the cent.
+
+**Past payslips never change.** When a run is created or recalculated, the rule set in force for that month is copied onto the run (`payroll_runs.tax_rules`), and each line stores its own tax detail, statutory lines and employer contributions. Editing or deleting a rule set afterwards does not touch a locked run. Months without a locked run are live and use whichever rule set is in force now.
+
+**Starter examples.** The page can add a copy of a simple flat rate, a generic progressive example, a simplified United Kingdom set or a simplified Nigeria set. They are saved **switched off** and labelled "Example". They are simplified illustrations to edit, not legal or tax advice: real rules have thresholds, exceptions and yearly changes.
+
+Statutory lines appear with the other deductions on payslips (PDF), payroll runs, CSV exports, the employee detail page and the dashboard. Employer contributions are shown separately as cost on top of pay. Only admins can edit rules. The demo viewer can read them and try the calculator, and employees only ever see their own locked payslip.
 
 Working days are Monday to Friday minus the dates in `PAYROLL_HOLIDAYS`. Settings that change these rules:
 
@@ -399,7 +434,7 @@ cd server && npm test     # unit and API tests
 cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal)
 ```
 
-At the time of writing: 326 server tests and 45 client tests, all passing.
+At the time of writing: 365 server tests and 54 client tests, all passing.
 
 API tests use the real Express app against an in-memory fake of Supabase (`server/src/testSupport/fakeSupabase.js`), so no database or network is needed. The fake mimics the lock triggers. The SQL migrations themselves are not run by the test suite.
 
@@ -411,7 +446,7 @@ Everything below fits in the free tiers. Plans and limits change, so check each 
 
 ### 1. Supabase
 
-Use a Supabase project and run migrations 001 to 006 as in [Getting started](#2-create-the-supabase-project-and-run-the-migrations). Using a separate project for production avoids sharing data with local development.
+Use a Supabase project and run migrations 001 to 007 as in [Getting started](#2-create-the-supabase-project-and-run-the-migrations). Using a separate project for production avoids sharing data with local development.
 
 ### 2. API on Render
 
@@ -457,7 +492,7 @@ Import the repository, set the **root directory** to `client`, framework preset 
 
 ## Branded payslips
 
-Payslip PDFs have a header with the company logo and name, the pay period, an employee details box, earnings and deductions tables, a highlighted net pay and a footer with the generated date. Bulk files add "Page x of y". Colours match the app (navy and gold), and anything that is not from a locked run carries a "DRAFT PREVIEW" banner and watermark.
+Payslip PDFs have a header with the company logo and name, the pay period, an employee details box, earnings and deductions tables (income tax and each statutory deduction on their own lines), a highlighted net pay, the employer contributions paid on top of pay, and a footer with the generated date. Bulk files add "Page x of y". Colours match the app (navy and gold), and anything that is not from a locked run carries a "DRAFT PREVIEW" banner and watermark.
 
 Bulk PDFs are available from a run's page, from Payroll Runs (month picker), and from Employees.
 
@@ -477,19 +512,19 @@ Payroll-Pro/
 │       ├── pages/               admin pages (+ pages/portal for employees)
 │       ├── components/          layout, charts, leave, list toolkit, portal, ui primitives
 │       ├── contexts/ hooks/     auth state, list query and bulk hooks
-│       ├── lib/                 payslip PDF, brand, CSV, validation, list state (+ tests)
+│       ├── lib/                 payslip PDF, brand, CSV, validation, tax rule helpers, list state (+ tests)
 │       ├── services/            axios instance and auth calls
 │       └── styles/              CSS files and design tokens
 ├── docs/screenshots/            README images
 ├── server/                      Express API
 │   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js
-│   ├── supabase/migrations/     001 to 006 SQL files
+│   ├── supabase/migrations/     001 to 007 SQL files
 │   └── src/
 │       ├── routes/              URL to controller wiring and role guards
 │       ├── controllers/         request handling
 │       ├── models/              data access (supabase-js)
 │       ├── middleware/          auth, admin, viewer, portal
-│       ├── utils/               payroll maths, validators, list query, bulk (+ tests)
+│       ├── utils/               payroll maths, tax rules and presets, validators, list query, bulk (+ tests)
 │       ├── config/              database client, payroll settings
 │       ├── testSupport/         in-memory fake Supabase for tests
 │       └── *.api.test.js        API tests
@@ -501,8 +536,9 @@ Payroll-Pro/
 
 **Known limitations**
 
-- Tax is a flat percentage per employee. There are no progressive tax brackets and no pension, NHF or other statutory presets yet.
-- Deductions are percentages of gross only (no fixed amounts).
+- Tax rules cover the common shapes (flat or banded income tax, an allowance, percentage or fixed statutory deductions with a cap), but not everything real tax systems do: contribution bands with thresholds, per-person reliefs, filing status, regional rates or tax on bonuses. The starter examples are simplified.
+- Per-employee deductions are percentages of gross only. Fixed amounts are available for statutory deductions.
+- Tax is worked out on the month's pay times the number of pay periods, not on cumulative year-to-date earnings.
 - Deactivation dates are not stored, so an inactive employee is simply left out of new runs.
 - Leave is whole days only, with one yearly allowance per type (no per-employee overrides or carry-over).
 - Lists filter, sort and page in memory on the server, which suits a small business but not very large datasets.
@@ -513,7 +549,7 @@ Payroll-Pro/
 
 **Ideas**
 
-- Nigerian tax (PAYE bands) and pension presets
+- Year-to-date (cumulative) tax calculation
 - Audit log of admin actions
 - Bulk CSV import of employees
 - Email delivery of payslips

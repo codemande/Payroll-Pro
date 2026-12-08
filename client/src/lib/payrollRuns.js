@@ -1,5 +1,6 @@
 // Small pure helpers for the payroll runs screens (no React), so they can be unit tested.
 import { toCsv } from "./csv.js";
+import { deductionLabel } from "./taxRules.js";
 
 export const currentPeriod = (now = new Date()) => now.toISOString().slice(0, 7);
 
@@ -36,11 +37,12 @@ export const runToCsv = (run, lines, { partial = false } = {}) => {
     { header: "Absent days", value: (l) => l.absentDays ?? 0 },
     { header: "Unpaid leave / absence deduction", value: (l) => l.attendanceDeduction || 0 },
     { header: "Gross", value: (l) => l.gross },
-    { header: "Tax rate %", value: (l) => l.taxRate },
-    { header: "Tax", value: (l) => l.tax },
-    { header: "Deductions", value: (l) => l.deductions.map((d) => `${d.name} ${d.percentage}%: ${d.amount}`).join("; ") },
+    { header: "Income tax", value: (l) => l.tax },
+    { header: "Statutory deductions", value: (l) => (l.deductions || []).filter((d) => d.kind === "statutory").map((d) => `${deductionLabel(d)}: ${d.amount}`).join("; ") },
+    { header: "Other deductions", value: (l) => (l.deductions || []).filter((d) => d.kind !== "statutory").map((d) => `${deductionLabel(d)}: ${d.amount}`).join("; ") },
     { header: "Total deductions", value: (l) => l.totalDeductions },
     { header: "Net pay", value: (l) => l.net },
+    { header: "Employer contributions", value: (l) => l.employerTotal ?? 0 },
   ];
   const total = partial
     ? {
@@ -54,6 +56,7 @@ export const runToCsv = (run, lines, { partial = false } = {}) => {
         deductions: [],
         totalDeductions: sumOf(lines, "totalDeductions"),
         net: sumOf(lines, "net"),
+        employerTotal: sumOf(lines, "employerTotal"),
       }
     : {
         employeeNumber: "TOTAL",
@@ -66,6 +69,7 @@ export const runToCsv = (run, lines, { partial = false } = {}) => {
         deductions: [],
         totalDeductions: run.totals.totalDeductions,
         net: run.totals.net,
+        employerTotal: run.totals.employer || 0,
       };
   return toCsv([...lines, total], cols);
 };

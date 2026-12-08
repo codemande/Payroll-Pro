@@ -1,4 +1,5 @@
 import { ATTENDANCE_RULE } from "../config/payroll.js";
+import { computeContributions, computeIncomeTax } from "./taxRules.js";
 // Pure payroll math (no database). All money is computed in integer cents so totals add up.
 
 const toCents = (amount) => Math.round(Number(amount || 0) * 100);
@@ -36,30 +37,48 @@ export const attendanceDeduction = (baseCents, attendance, rule = ATTENDANCE_RUL
   return { dailyRateCents, deductionDays: days, cents: Math.min(baseCents, dailyRateCents * days) };
 };
 
-export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = new Date(), monthsPerYear, attendance, attendanceRule = ATTENDANCE_RULE }) => {
+// rules: the tax rule set in force for the month (see taxRules.js), or null/undefined to use the employee's own
+// tax rate, which is how payroll worked before rule sets existed.
+export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = new Date(), monthsPerYear, attendance, attendanceRule = ATTENDANCE_RULE, rules = null }) => {
   const { start, end } = monthBounds(asOf);
 
   // Gross = what was earned: salary minus unpaid leave / absence. Tax and percentage deductions apply to it.
   const basePay = toCents(baseSalary);
   const att = attendanceDeduction(basePay, attendance, attendanceRule);
   const gross = basePay - att.cents;
-  const tax = percentOf(gross, taxRate);
 
-  const lines = deductions
+  // Statutory deductions (pension, social security, ...). The employee share comes off pay; the employer share is extra cost.
+  const statutory = computeContributions(gross, rules);
+  const taxable = Math.max(0, gross - statutory.relief);
+  const incomeTax = computeIncomeTax({ taxableCents: taxable, monthsPerYear, rules, employeeRate: taxRate });
+  const tax = incomeTax.cents;
+
+  const statutoryLines = statutory.employee.map((l, i) => ({
+    id: `statutory-${i}`,
+    name: l.name,
+    kind: "statutory",
+    percentage: l.rate,
+    cents: l.cents,
+  }));
+  const otherLines = deductions
     .filter((d) => deductionApplies(d, start, end))
     .map((d) => ({
       id: d.id,
       name: d.deductionType?.name ?? null,
+      kind: "deduction",
       percentage: Number(d.percentage),
       cents: percentOf(gross, d.percentage),
     }));
+  const lines = [...statutoryLines, ...otherLines];
 
   const totalDeductions = lines.reduce((sum, l) => sum + l.cents, 0);
   const net = gross - tax - totalDeductions;
+  const employerTotal = statutory.employer.reduce((sum, l) => sum + l.cents, 0);
 
   return {
     period: { start: start.toISOString(), end: end.toISOString() },
     monthsPerYear,
+    rules: rules ? { id: rules.id ?? null, name: rules.name, taxMethod: rules.taxMethod } : null,
     monthly: {
       basePay: fromCents(basePay),
       attendanceDeduction: fromCents(att.cents),
@@ -71,10 +90,20 @@ export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = ne
         dailyRate: fromCents(att.dailyRateCents),
       },
       gross: fromCents(gross),
+      taxableIncome: fromCents(taxable),
       tax: fromCents(tax),
-      deductions: lines.map((l) => ({ id: l.id, name: l.name, percentage: l.percentage, amount: fromCents(l.cents) })),
+      taxDetail: {
+        method: incomeTax.method,
+        rate: incomeTax.rate ?? null,
+        taxableIncome: fromCents(taxable),
+        bands: incomeTax.bands || [],
+      },
+      deductions: lines.map((l) => ({ id: l.id, name: l.name, kind: l.kind, percentage: l.percentage, amount: fromCents(l.cents) })),
       totalDeductions: fromCents(totalDeductions),
       net: fromCents(net),
+      employerContributions: statutory.employer.map((l) => ({ name: l.name, percentage: l.rate, amount: fromCents(l.cents) })),
+      employerTotal: fromCents(employerTotal),
+      employerCost: fromCents(gross + employerTotal),
     },
     // Yearly = monthly cents x months, so it always equals the sum of the months.
     yearly: {
@@ -82,6 +111,7 @@ export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = ne
       tax: fromCents(tax * monthsPerYear),
       totalDeductions: fromCents(totalDeductions * monthsPerYear),
       net: fromCents(net * monthsPerYear),
+      employerTotal: fromCents(employerTotal * monthsPerYear),
     },
     // Legacy fields kept for older callers
     baseSalary: fromCents(basePay),
