@@ -5,7 +5,7 @@
 // so tests can show the API and the "database" agree. The real triggers live in migration 004.
 import { randomUUID } from "node:crypto";
 
-export const installFakeSupabase = (tables, { unique = {} } = {}) => {
+export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } = {}) => {
   const realFetch = globalThis.fetch;
   const calls = [];
 
@@ -69,6 +69,8 @@ export const installFakeSupabase = (tables, { unique = {} } = {}) => {
     const table = /\/rest\/v1\/([a-z_]+)/.exec(url.pathname)?.[1];
     if (!table) return respond(404, { message: "not found" });
     const method = (init.method || input.method || "GET").toUpperCase();
+    // A table whose migration has not been run: PostgREST answers with this error (tests use it for "migration missing" paths)
+    if (missingTables.includes(table)) return dbError(404, "PGRST205", `Could not find the table 'public.${table}' in the schema cache`);
     const headers = new Headers(init.headers || {});
     const wantsObject = (headers.get("accept") || "").includes("vnd.pgrst.object");
     const wantsRows = (headers.get("prefer") || "").includes("return=representation");

@@ -14,6 +14,7 @@ import {
   ScrollText,
   UserCog,
   UserRound,
+  ShieldCheck,
   LogOut,
   ChevronRight,
   Menu,
@@ -138,9 +139,14 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
             <ThemeToggle className="sidebar-theme-toggle" />
           </div>
           {staff && !isReadOnly && (
-            <Link to="/account" className="sidebar-account-link">
-              <UserRound size={16} /> My account
-            </Link>
+            <>
+              <Link to="/account" className="sidebar-account-link">
+                <UserRound size={16} /> My account
+              </Link>
+              <Link to="/security" className="sidebar-account-link">
+                <ShieldCheck size={16} /> Security
+              </Link>
+            </>
           )}
           <Button variant="ghost" size="sm" onClick={signOut} className="sidebar-logout-btn">
             <LogOut size={16} />

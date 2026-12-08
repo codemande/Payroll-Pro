@@ -6,13 +6,14 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 
-import { Lock, Mail, AlertCircle, Eye, UserRound } from "lucide-react";
+import { Lock, Mail, AlertCircle, Eye, UserRound, ShieldCheck, ArrowLeft } from "lucide-react";
+import { validateCode } from "../lib/security";
 
 import ThemeToggle from "../components/ThemeToggle";
 import "../styles/login.css";
 
 export default function LoginPage() {
-  const { signIn, signInDemo, signInDemoEmployee } = useAuth();
+  const { signIn, signInWithCode, signInDemo, signInDemoEmployee } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
@@ -21,6 +22,9 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [demoEmployeeLoading, setDemoEmployeeLoading] = useState(false);
+  const [mfaToken, setMfaToken] = useState(null); // set after the password step when a 2FA code is needed
+  const [code, setCode] = useState("");
+  const [useBackup, setUseBackup] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,10 +35,40 @@ export default function LoginPage() {
 
     if (result.error) {
       setError(result.error);
+    } else if (result.mfaRequired) {
+      setMfaToken(result.mfaToken);
+      setPassword(""); // not needed any more
     } else {
       navigate("/");
     }
 
+    setLoading(false);
+  };
+
+  const backToPassword = () => {
+    setMfaToken(null);
+    setCode("");
+    setUseBackup(false);
+    setError("");
+  };
+
+  const handleCode = async (e) => {
+    e.preventDefault();
+    const problem = validateCode(code, { allowBackup: useBackup });
+    if (problem) return setError(problem);
+    setError("");
+    setLoading(true);
+    const result = await signInWithCode(mfaToken, code.trim());
+    if (result.error) {
+      setError(result.error);
+      if (result.expired) {
+        setMfaToken(null);
+        setUseBackup(false);
+      }
+      setCode("");
+    } else {
+      navigate("/");
+    }
     setLoading(false);
   };
 
@@ -77,11 +111,57 @@ export default function LoginPage() {
         <Card className="login-card">
           <CardHeader className="login-card-header">
             <h2 className="login-card-title">
-              Sign in to your account
+              {mfaToken ? "Two-factor verification" : "Sign in to your account"}
             </h2>
           </CardHeader>
 
           <CardContent>
+            {mfaToken ? (
+              <form onSubmit={handleCode} className="login-form" noValidate>
+                {error && (
+                  <div className="form-error" role="alert">
+                    <AlertCircle size={16} />
+                    {error}
+                  </div>
+                )}
+                <p className="login-mfa-intro">
+                  {useBackup
+                    ? "Enter one of your backup codes. Each code works only once."
+                    : "Open your authenticator app and enter the 6-digit code for Payroll Pro."}
+                </p>
+                <div className="login-field">
+                  <Label htmlFor="mfa-code">{useBackup ? "Backup code" : "Verification code"}</Label>
+                  <div className="login-input-wrapper">
+                    <ShieldCheck className="login-input-icon" size={16} />
+                    <Input
+                      id="mfa-code"
+                      type="text"
+                      inputMode={useBackup ? "text" : "numeric"}
+                      autoComplete="one-time-code"
+                      autoFocus
+                      placeholder={useBackup ? "K7M2P-9QXRD" : "123456"}
+                      maxLength={useBackup ? 16 : 7}
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      className="login-input login-code-input"
+                      aria-invalid={Boolean(error)}
+                    />
+                  </div>
+                </div>
+                <Button type="submit" variant="accent" className="btn-block" loading={loading} disabled={loading}>
+                  {loading ? "Verifying..." : "Verify and sign in"}
+                </Button>
+                <div className="login-mfa-links">
+                  <button type="button" className="login-link login-link-button" onClick={() => { setUseBackup((v) => !v); setCode(""); setError(""); }}>
+                    {useBackup ? "Use my authenticator app instead" : "Use a backup code instead"}
+                  </button>
+                  <button type="button" className="login-link login-link-button" onClick={backToPassword}>
+                    <ArrowLeft size={14} /> Back to sign in
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
             <form onSubmit={handleSubmit} className="login-form">
               {error && (
                 <div className="form-error" role="alert">
@@ -139,6 +219,8 @@ export default function LoginPage() {
               {!demoEmployeeLoading && <UserRound size={16} />} {demoEmployeeLoading ? "Starting demo..." : "Try the employee portal"}
             </Button>
             <p className="login-demo-hint">Read-only tours with sample data. No sign-up needed. The demo shows what an admin sees, or what an employee sees.</p>
+              </>
+            )}
           </CardContent>
         </Card>
 

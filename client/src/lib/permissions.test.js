@@ -48,7 +48,9 @@ test("row actions: you and the demo account are protected", () => {
   assert.equal(userRowActions({ isSelf: true }).role, false);
   assert.match(userRowActions({ isSelf: true }).reason, /own role/);
   assert.equal(userRowActions({ isDemo: true }).status, false);
-  assert.deepEqual(userRowActions({}), { reason: null, role: true, status: true, reset: true });
+  assert.deepEqual(userRowActions({}), { reason: null, role: true, status: true, reset: true, twoFactor: false });
+  assert.equal(userRowActions({ twoFactorEnabled: true }).twoFactor, true, "the 2FA reset is offered only where 2FA is on");
+  assert.equal(userRowActions({ isSelf: true, twoFactorEnabled: true }).twoFactor, false);
 });
 
 test("invite validation mirrors the server", () => {

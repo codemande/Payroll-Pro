@@ -7,6 +7,7 @@ import User from "../models/User.model.js";
 import Profile from "../models/Profile.model.js";
 import Role from "../models/Role.model.js";
 import StaffAccount from "../models/StaffAccount.model.js";
+import TwoFactor from "../models/TwoFactor.model.js";
 import { sendDbError } from "../utils/httpErrors.js";
 import { validate } from "../utils/validators.js";
 import { generateTempPassword } from "../utils/portal.js";
@@ -40,9 +41,9 @@ const present = (u, selfId) => ({ ...u, isSelf: u.id === selfId, isDemo: u.email
 // GET /api/users -> every staff login (admin / hr / viewer) and the roles that can be given
 export const listUsers = async (req, res) => {
   try {
-    const users = await StaffAccount.list();
+    const [users, mfaIds] = await Promise.all([StaffAccount.list(), TwoFactor.enabledUserIds()]);
     res.json({
-      users: users.map((u) => present(u, req.user.id)),
+      users: users.map((u) => present({ ...u, twoFactorEnabled: mfaIds.has(u.id) }, req.user.id)),
       roles: ASSIGNABLE_ROLES.map((value) => ({ value, ...ROLE_INFO[value] })),
     });
   } catch (error) {
@@ -189,5 +190,26 @@ export const resetUserPassword = async (req, res) => {
     const hint = migrationHint(error);
     if (hint) return res.status(409).json({ message: hint, code: "MIGRATION_REQUIRED" });
     sendDbError(res, error, "Failed to reset the password");
+  }
+};
+
+// POST /api/users/:id/disable-2fa -> for someone who lost their authenticator device and backup codes.
+// They can sign in with just their password afterwards and set 2FA up again from the Security page.
+export const disableUserTwoFactor = async (req, res) => {
+  try {
+    const target = await loadTarget(req, res);
+    if (!target) return;
+    if (refuseIfProtected(req, res, target, "turn off two-factor sign-in for")) return;
+    const mfa = await TwoFactor.findByUser(target.id);
+    if (!mfa?.enabled) return res.status(409).json({ message: "Two-factor sign-in is not turned on for this login.", code: "NOT_ENABLED" });
+
+    await TwoFactor.remove(target.id);
+    await recordAudit(req, {
+      action: "user.disable_2fa", entityType: "user", entityId: target.id, entityLabel: target.email,
+      summary: `Turned off two-factor sign-in for ${nameOf(target)}`,
+    });
+    res.json({ user: present({ ...target, twoFactorEnabled: false }, req.user.id) });
+  } catch (error) {
+    sendDbError(res, error, "Failed to turn off two-factor sign-in");
   }
 };

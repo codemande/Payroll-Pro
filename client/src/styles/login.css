@@ -144,3 +144,34 @@
 .login-demo-second {
   margin-top: 0.5rem;
 }
+
+/* Second step of a two-factor sign-in */
+.login-mfa-intro {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.login-code-input {
+  letter-spacing: 0.15em;
+  font-variant-numeric: tabular-nums;
+}
+
+.login-mfa-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.login-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}

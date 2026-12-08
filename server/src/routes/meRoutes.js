@@ -1,6 +1,7 @@
 import express from "express";
 import auth from "../middleware/authMiddleware.js";
 import { portalAccess, blockDemoWrites } from "../middleware/portalMiddleware.js";
+import { passwordLimiter } from "../utils/rateLimit.js";
 import {
   getProfile, updateProfile, changePassword, listPayslips, getPayslip,
   listLeaveTypes, getBalances, listLeaveRequests, createLeaveRequest, cancelLeaveRequest, getAttendance,
@@ -13,7 +14,7 @@ const router = express.Router();
 router.use(auth);
 
 // The one thing allowed before the forced first-login password change
-router.post("/password", portalAccess({ allowPasswordChange: true }), blockDemoWrites, changePassword);
+router.post("/password", passwordLimiter, portalAccess({ allowPasswordChange: true }), blockDemoWrites, changePassword);
 
 router.use(portalAccess());
 

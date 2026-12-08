@@ -1,6 +1,7 @@
 // Express app without side effects (no database check, no listen) so tests can import it.
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import employeeRoutes from "./routes/employeeRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
@@ -13,17 +14,37 @@ import taxRuleRoutes from "./routes/taxRuleRoutes.js";
 import auditRoutes from "./routes/auditRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import deductionTypeRoute from "./routes/deductionTypeRoutes.js";
+import { apiLimiter } from "./utils/rateLimit.js";
+import { allowedOrigins, originGuard, noStore } from "./middleware/security.js";
 
 const app = express();
 
+// Behind Render's proxy the real visitor address is in X-Forwarded-For; trust exactly one proxy hop so rate limits
+// count visitors, not the proxy (and cannot be dodged by sending a fake header). TRUST_PROXY overrides (0 = none).
+const trust = process.env.TRUST_PROXY;
+app.set("trust proxy", trust !== undefined && trust !== "" ? (/^\d+$/.test(trust) ? Number(trust) : trust) : process.env.NODE_ENV === "production" ? 1 : false);
+
+// Security headers. This server only answers JSON, so the Content-Security-Policy forbids loading anything;
+// "cross-origin" resource policy lets the app on another domain (Vercel) read the answers and downloads.
+app.use(
+  helmet({
+    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] } },
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    referrerPolicy: { policy: "no-referrer" },
+  })
+);
+
 app.use(cors({
-  origin: process.env.CLIENT_URL || "http://localhost:5173",
+  origin: (origin, cb) => cb(null, !origin || allowedOrigins().includes(origin.replace(/\/+$/, ""))),
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE"],
+  exposedHeaders: ["Retry-After", "Content-Disposition"],
 }));
 
-// Middleware to parse incoming JSON requests
-app.use(express.json());
+app.use("/api", noStore, originGuard, apiLimiter);
+
+// Middleware to parse incoming JSON requests (bodies here are small; bigger ones are refused with 413)
+app.use(express.json({ limit: "200kb" }));
 
 app.use(cookieParser());
 

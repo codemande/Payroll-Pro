@@ -176,7 +176,7 @@ const ADMIN_ROUTES = [
   ["POST", "/api/tax-rules/from-preset"], ["PUT", "/api/tax-rules/x"], ["DELETE", "/api/tax-rules/x"],
   ["GET", `/api/employees/${E2}/history`],
   ["GET", "/api/audit-log"], ["GET", "/api/audit-log/export"], ["GET", "/api/audit-log/meta"],
-  ["GET", "/api/users"], ["POST", "/api/users"], ["PUT", "/api/users/x"], ["POST", "/api/users/x/reset-password"],
+  ["GET", "/api/users"], ["POST", "/api/users"], ["PUT", "/api/users/x"], ["POST", "/api/users/x/reset-password"], ["POST", "/api/users/x/disable-2fa"],
   ["POST", "/api/auth/register"],
 ];
 

@@ -43,9 +43,9 @@ export const userStatus = (u) =>
 
 // What an administrator may do to a row on the Users page (the server enforces the same rules).
 export const userRowActions = (u) => {
-  if (u.isDemo) return { reason: "The public demo account cannot be changed.", role: false, status: false, reset: false };
-  if (u.isSelf) return { reason: "You cannot change your own role or deactivate yourself. Ask another administrator.", role: false, status: false, reset: false };
-  return { reason: null, role: true, status: true, reset: true };
+  if (u.isDemo) return { reason: "The public demo account cannot be changed.", role: false, status: false, reset: false, twoFactor: false };
+  if (u.isSelf) return { reason: "You cannot change your own role or deactivate yourself. Ask another administrator.", role: false, status: false, reset: false, twoFactor: false };
+  return { reason: null, role: true, status: true, reset: true, twoFactor: Boolean(u.twoFactorEnabled) };
 };
 
 // Client-side checks that mirror the server's invite validation. "" means fine.

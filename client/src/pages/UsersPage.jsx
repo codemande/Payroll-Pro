@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertCircle, KeyRound, Power, ShieldCheck, UserCog, UserPlus, Users } from "lucide-react";
+import { AlertCircle, KeyRound, Power, ShieldCheck, ShieldOff, UserCog, UserPlus, Users } from "lucide-react";
 import api from "../services/api";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -28,6 +28,7 @@ export default function UsersPage() {
   const [roleFor, setRoleFor] = useState(null);
   const [toggleFor, setToggleFor] = useState(null);
   const [resetFor, setResetFor] = useState(null);
+  const [mfaFor, setMfaFor] = useState(null);
   const [secret, setSecret] = useState(null); // { email, name, password, invited } shown once
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["users"] });
@@ -53,6 +54,17 @@ export default function UsersPage() {
       setSecret({ email: res.user.email, name: nameOf(res.user), password: res.temporaryPassword, invited: false });
     },
     onError: (err) => { setResetFor(null); toast.error(getErrorMessage(err, "Could not reset the password")); },
+  });
+
+  const disableMfa = useMutation({
+    mutationFn: async (u) => (await api.post(`/users/${u.id}/disable-2fa`, {})).data,
+    onSuccess: (res) => {
+      refresh();
+      setMfaFor(null);
+      toast.success(`Two-factor sign-in is off for ${nameOf(res.user)}. They can sign in with their password and set it up again.`);
+      queryClient.invalidateQueries({ queryKey: ["audit-log"] });
+    },
+    onError: (err) => { setMfaFor(null); toast.error(getErrorMessage(err, "Could not turn off two-factor sign-in")); },
   });
 
   const users = data?.users ?? [];
@@ -112,7 +124,7 @@ export default function UsersPage() {
                       </div>
                     </td>
                     <td data-label="Role"><span className="badge badge-accent">{roleLabel(u.role)}</span></td>
-                    <td data-label="Status" className="text-center"><span className={`badge ${status.tone}`}>{status.label}</span></td>
+                    <td data-label="Status" className="text-center"><span className={`badge ${status.tone}`}>{status.label}</span>{u.twoFactorEnabled && <span className="badge user-tag" title="Signs in with an authenticator app code"><ShieldCheck size={12} aria-hidden="true" /> 2FA</span>}</td>
                     <td data-label="Last sign-in">{when(u.lastLoginAt) ?? <span className="text-muted">Never</span>}</td>
                     <td className="text-center cell-actions">
                       {allowed.reason ? (
@@ -121,6 +133,9 @@ export default function UsersPage() {
                         <div className="row-actions">
                           <Button variant="ghost" size="sm" onClick={() => setRoleFor(u)} aria-label={`Change role of ${nameOf(u)}`}><UserCog size={14} /> Role</Button>
                           <Button variant="ghost" size="sm" onClick={() => setResetFor(u)} aria-label={`Reset password of ${nameOf(u)}`}><KeyRound size={14} /> Reset</Button>
+                          {allowed.twoFactor && (
+                            <Button variant="ghost" size="sm" onClick={() => setMfaFor(u)} aria-label={`Turn off two-factor sign-in for ${nameOf(u)}`}><ShieldOff size={14} /> 2FA off</Button>
+                          )}
                           <Button
                             variant="ghost"
                             size="sm"
@@ -143,7 +158,7 @@ export default function UsersPage() {
       )}
 
       <p className="form-hint users-footnote">
-        Every invite, role change, deactivation and password reset is recorded in the audit log (never the passwords). There is always at least one active administrator.
+        Every invite, role change, deactivation, password reset and two-factor reset is recorded in the audit log (never the passwords). There is always at least one active administrator.
       </p>
 
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
@@ -188,6 +203,15 @@ export default function UsersPage() {
         confirmLabel="Deactivate"
         pending={toggle.isPending}
         onConfirm={() => toggle.mutate(toggleFor)}
+      />
+      <ConfirmDialog
+        open={Boolean(mfaFor)}
+        onOpenChange={(o) => !o && !disableMfa.isPending && setMfaFor(null)}
+        title={`Turn off two-factor sign-in for ${mfaFor ? nameOf(mfaFor) : ""}?`}
+        description="Use this when they lost their phone and their backup codes. They can then sign in with their password alone, and should set up two-factor again from the Security page. Their other sessions are not affected."
+        confirmLabel="Turn off 2FA"
+        pending={disableMfa.isPending}
+        onConfirm={() => disableMfa.mutate(mfaFor)}
       />
       <ConfirmDialog
         open={Boolean(resetFor)}

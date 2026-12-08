@@ -13,6 +13,11 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !url.includes("/auth/")) {
       window.dispatchEvent(new Event("auth:expired"));
     }
+    // Too many requests: tell the app so it can show one friendly notice. Only for reads (pages loading data):
+    // forms and buttons already show the server's message themselves.
+    if (error.response?.status === 429 && (error.config?.method || "get").toLowerCase() === "get") {
+      window.dispatchEvent(new CustomEvent("api:rate-limited", { detail: { message: error.response.data?.message } }));
+    }
     return Promise.reject(error);
   }
 );

@@ -1,0 +1,103 @@
+/* Security page: two-factor card, QR dialog and backup codes */
+.security-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+.security-status .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.security-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.security-qr {
+  display: flex;
+  justify-content: center;
+  margin: 0.75rem 0;
+}
+
+.security-qr img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: #fff; /* QR codes need a light background in dark mode too */
+  padding: 0.5rem;
+}
+
+.security-manual {
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+.security-manual summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+
+.security-manual code {
+  display: block;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+  font-size: 0.9375rem;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+}
+
+.security-code-input {
+  letter-spacing: 0.15em;
+  font-variant-numeric: tabular-nums;
+}
+
+.backup-codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backup-codes li {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+  text-align: center;
+}
+
+.backup-codes code {
+  font-size: 0.9375rem;
+  letter-spacing: 0.06em;
+}
+
+.security-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  font-size: 0.875rem;
+}
+
+.security-password-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.security-password-note svg {
+  flex: none;
+  margin-top: 0.1875rem;
+}

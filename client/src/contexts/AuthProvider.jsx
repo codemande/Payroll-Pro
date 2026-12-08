@@ -48,9 +48,11 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener("auth:expired", onExpired);
   }, [queryClient]);
 
+  // Result: { error } | { mfaRequired: true, mfaToken } (a 2FA code is needed: call signInWithCode) | { error: null }
   const signIn = async (email, password) => {
     try {
-      await authService.login(email, password);
+      const data = await authService.login(email, password);
+      if (data?.mfaRequired) return { error: null, mfaRequired: true, mfaToken: data.mfaToken };
       const me = await fetchUser();
       if (!me) {
         return {
@@ -61,6 +63,19 @@ export function AuthProvider({ children }) {
       return { error: null };
     } catch (err) {
       if (err.response) return { error: err.response.data?.message || "Login failed" };
+      return { error: "Cannot reach the server. Is it running, and does VITE_API_URL in client/.env point to it?" };
+    }
+  };
+
+  // Second step of a two-factor sign-in. `expired: true` means the first step timed out and must be repeated.
+  const signInWithCode = async (mfaToken, code) => {
+    try {
+      await authService.verifyTwoFactor(mfaToken, code);
+      const me = await fetchUser();
+      if (!me) return { error: "Signed in, but the browser did not keep the session cookie." };
+      return { error: null };
+    } catch (err) {
+      if (err.response) return { error: err.response.data?.message || "Verification failed", expired: err.response.data?.code === "MFA_EXPIRED", locked: err.response.data?.code === "MFA_LOCKED" };
       return { error: "Cannot reach the server. Is it running, and does VITE_API_URL in client/.env point to it?" };
     }
   };
@@ -127,6 +142,7 @@ export function AuthProvider({ children }) {
         refreshUser: fetchUser,
         loading,
         signIn,
+        signInWithCode,
         signInDemo,
         signInDemoEmployee,
         signUp,

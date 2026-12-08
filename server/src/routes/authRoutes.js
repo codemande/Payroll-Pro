@@ -1,5 +1,7 @@
 import express from "express";
-import { register, login, demoLogin, demoEmployeeLogin, getMe, logout, changeOwnPassword } from "../controllers/authController.js";
+import { register, login, verifyTwoFactorLogin, demoLogin, demoEmployeeLogin, getMe, logout, changeOwnPassword } from "../controllers/authController.js";
+import { staffSecurityAccess, status as twoFactorStatus, setup as twoFactorSetup, enable as twoFactorEnable, disable as twoFactorDisable, regenerateBackupCodes } from "../controllers/twoFactorController.js";
+import { loginLimiter, loginAccountLimiter, demoLimiter, registerLimiter, passwordLimiter, mfaVerifyLimiter, mfaManageLimiter } from "../utils/rateLimit.js";
 import authMiddleware from "../middleware/authMiddleware.js";
 import { adminOnly } from "../middleware/access.js";
 import User from "../models/User.model.js";
@@ -17,13 +19,21 @@ const bootstrapOrAdmin = async (req, res, next) => {
   authMiddleware(req, res, (err) => (err ? next(err) : adminOnly(req, res, next)));
 };
 
-router.post("/register", bootstrapOrAdmin, register);
-router.post("/login", login);
-router.post("/demo", demoLogin);
-router.post("/demo-employee", demoEmployeeLogin);
+router.post("/register", registerLimiter, bootstrapOrAdmin, register);
+router.post("/login", loginLimiter, loginAccountLimiter, login);
+router.post("/2fa/verify", mfaVerifyLimiter, verifyTwoFactorLogin); // second step of a two-factor sign-in
+router.post("/demo", demoLimiter, demoLogin);
+router.post("/demo-employee", demoLimiter, demoEmployeeLogin);
 router.get("/me", authMiddleware, getMe);
 router.post("/logout", logout);
 // Staff (admin / hr) change their own password here, which is also the way out of a temporary password.
-router.post("/password", authMiddleware, changeOwnPassword);
+router.post("/password", authMiddleware, passwordLimiter, changeOwnPassword);
+
+// Two-factor sign-in (authenticator app), managed by the signed-in user
+router.get("/2fa", authMiddleware, staffSecurityAccess, twoFactorStatus);
+router.post("/2fa/setup", authMiddleware, mfaManageLimiter, staffSecurityAccess, twoFactorSetup);
+router.post("/2fa/enable", authMiddleware, mfaManageLimiter, staffSecurityAccess, twoFactorEnable);
+router.post("/2fa/disable", authMiddleware, mfaManageLimiter, staffSecurityAccess, twoFactorDisable);
+router.post("/2fa/backup-codes", authMiddleware, mfaManageLimiter, staffSecurityAccess, regenerateBackupCodes);
 
 export default router;

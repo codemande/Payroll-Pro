@@ -88,6 +88,7 @@ The API runs on a free Render instance that sleeps when idle, so the first reque
 - Admin bulk actions (deactivate, approve, delete) that report what was skipped and why.
 - Dark mode, and tables that become stacked cards on small screens.
 - First-run `/register` page that creates the first admin and then closes.
+- **Security hardening:** security headers, rate limiting, optional two-factor sign-in with an authenticator app, and password change and admin reset without email. See [Security notes](#security-notes).
 - **Roles and users:** `admin`, `hr`, `viewer` (read-only) and `employee` (portal). Administrators invite staff from a Users page, change roles, deactivate and reactivate logins and reset passwords. See [Roles and permissions](#roles-and-permissions).
 
 ## Screenshots
@@ -229,6 +230,7 @@ cd client && npm install && cd ..
 | 7 | `007_tax_rules.sql` | `tax_rule_sets`, plus the columns that let a payroll run keep its own copy of the rules (`tax_rules`, employer totals) |
 | 8 | `008_audit_log.sql` | `audit_log`, append-only (triggers refuse update, delete and truncate; the service role may only select and insert) |
 | 9 | `009_staff_roles.sql` | the `hr` role, the `staff_accounts` table (deactivated flag, temporary-password flag, who invited), and database triggers so the last active administrator can never be demoted, deactivated or removed |
+| 10 | `010_security.sql` | the `user_mfa` table for two-factor sign-in: the authenticator secret (encrypted by the server), unused backup code hashes, the last code step used and the lockout counters. Row Level Security on, no policies |
 
 3. In **Project Settings, API**, copy the **Project URL**.
 4. In **Project Settings, API Keys**, reveal the **secret / service_role** key. It is for the server only.
@@ -247,9 +249,12 @@ cp client/.env.example client/.env
 | `SUPABASE_URL` | yes | Project URL from Supabase |
 | `SUPABASE_SERVICE_ROLE_KEY` | yes | Secret / service_role key. The server refuses to start with a public (anon) key |
 | `JWT_SECRET` | yes | Long random string that signs login cookies. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
-| `CLIENT_URL` | yes | Origin of the React app, used for CORS. `http://localhost:5173` locally |
+| `CLIENT_URL` | yes | Origin of the React app, used for CORS and the cross-site request check. `http://localhost:5173` locally. Several origins can be separated by commas |
 | `PORT` | no | Default `8000` |
 | `NODE_ENV` | no | `development` locally, `production` when deployed (switches cookies to `SameSite=None; Secure`) |
+| `MFA_ENCRYPTION_KEY` | recommended | 32 random bytes as 64 hex characters (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). Encrypts two-factor secrets before they are stored. If empty, a key is derived from `JWT_SECRET`, which works but ties the two together. Set it once and keep it: changing it makes existing two-factor setups unreadable |
+| `RATE_LIMIT_ENABLED` | no | Default on (off only under `NODE_ENV=test`). `false` turns every rate limit off |
+| `TRUST_PROXY` | no | Proxy hops in front of the server, used to find the real visitor address for rate limits. Defaults to `1` in production (Render) and none otherwise |
 | `PAYROLL_MONTHS_PER_YEAR` | no | Salary payments per year. Default `13` |
 | `PAYROLL_ATTENDANCE_DEDUCTIONS` | no | `false` turns off pay deductions for unpaid leave and absences. Default on |
 | `PAYROLL_WORKING_DAYS_DIVISOR` | no | `actual` (default) uses the month's working days. A number from 1 to 31, such as `22`, divides by that instead |
@@ -311,6 +316,7 @@ If the live site and your local setup share one Supabase project, they also shar
 | `server/` | `npm run seed` | Add demo data. Flags: `--reset`, `--clean`, `--yes`, `--allow-production` |
 | `server/` | `npm run create-demo-user` | Create the read-only demo viewer |
 | `server/` | `npm run create-demo-employee` | Create the read-only demo employee |
+| `server/` | `npm run disable-2fa -- email` | Emergency: turn two-factor sign-in off for one login |
 | `client/` | `npm run dev` | Vite dev server |
 | `client/` | `npm run build` | Production build into `client/dist` |
 | `client/` | `npm run preview` | Serve the production build locally |
@@ -335,10 +341,16 @@ Every staff route also answers `403 ACCOUNT_DISABLED` for a deactivated login, a
 | Method | Path | Access |
 |---|---|---|
 | POST | `/auth/register` | Public while no user exists, admin afterwards (the Users page uses `POST /users` instead) |
-| POST | `/auth/login`, `/auth/logout` | Public |
+| POST | `/auth/login` | Public. Returns the session, or `{ mfaRequired: true, mfaToken }` when the login has two-factor sign-in on |
+| POST | `/auth/2fa/verify` | Public, second step of a two-factor sign-in `{ mfaToken, code }` (6-digit code or a backup code) |
+| POST | `/auth/logout` | Public |
 | POST | `/auth/demo`, `/auth/demo-employee` | Public, only for the matching demo accounts |
 | GET | `/auth/me` | Any signed-in user. Returns the role, `permissions` (what the browser may show), `fullName` and `mustChangePassword` |
 | POST | `/auth/password` | Admin and HR: change your own password `{ currentPassword, newPassword }`. The only route that works on a temporary password |
+| GET | `/auth/2fa` | Staff: two-factor status (on or off, since when, backup codes left). Never returns a secret |
+| POST | `/auth/2fa/setup` | Staff: `{ currentPassword }` returns the secret, an `otpauth://` link and a QR image (not active yet) |
+| POST | `/auth/2fa/enable` | Staff: `{ code }` confirms the first code, turns it on and returns 10 one-time backup codes |
+| POST | `/auth/2fa/disable`, `/auth/2fa/backup-codes` | Staff: `{ currentPassword, code }` turns it off, or makes a new set of backup codes |
 
 ### Employees, positions, deductions
 
@@ -407,8 +419,9 @@ Every staff route also answers `403 ACCOUNT_DISABLED` for a deactivated login, a
 | POST | `/users` `{ fullName, email, role }` creates the login and returns `{ user, temporaryPassword }`. The password is returned once, with `Cache-Control: no-store` |
 | PUT | `/users/:id` `{ role?, isActive? }` changes the role or deactivates / reactivates the login |
 | POST | `/users/:id/reset-password` returns a new one-time `temporaryPassword` and requires a change at next sign-in |
+| POST | `/users/:id/disable-2fa` turns two-factor sign-in off for someone who lost their phone |
 
-Refused with `409`: changing your own role or status (`SELF_CHANGE`), touching the public demo account (`DEMO_ACCOUNT`), and demoting or deactivating the last active administrator (`LAST_ADMIN`).
+Refused with `409`: changing your own role or turning off your own 2FA here or status (`SELF_CHANGE`), touching the public demo account (`DEMO_ACCOUNT`), and demoting or deactivating the last active administrator (`LAST_ADMIN`).
 
 ### Audit log (admin and demo viewer, read only)
 
@@ -441,7 +454,9 @@ Errors are JSON with a human-readable `message`, and sometimes a machine-readabl
 | 401 | Not signed in or session expired |
 | 403 | Wrong role, read-only demo, deactivated login, or a temporary password that must be changed first |
 | 404 | Not found |
+| 403 `BAD_ORIGIN` | A state-changing request came from a website that is not `CLIENT_URL` |
 | 409 | Conflict, such as a locked payroll run, a duplicate month or an item still in use |
+| 429 | Too many requests (`RATE_LIMITED`) or a locked two-factor step (`MFA_LOCKED`). The body has `message` and `retryAfterSeconds`, and there is a `Retry-After` header |
 | 500 | Unexpected server error |
 
 ## Payroll calculation rules
@@ -502,16 +517,37 @@ A run uses the salary in force at the **end** of the month, so run payroll once 
 - **Database.** Row Level Security is on for every table with no policies, so the public Supabase keys read nothing. The service-role key is only in `server/.env` and the server refuses to start if given a public key.
 - **No secrets in the client.** Only `VITE_API_URL` and the optional branding values are exposed to the browser.
 - **Demo accounts** can only be signed in through their buttons, only when the account has the matching demo role, and they can never reach an admin account.
-- **Not done yet:** login rate limiting and security headers (`express-rate-limit` and `helmet` are the planned additions).
+- **Security headers.** The API sends [helmet](https://helmetjs.github.io/)'s defaults plus a Content-Security-Policy that allows nothing (it only answers JSON), `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, HSTS, and `Cache-Control: no-store` on every `/api` response so payroll data is never cached. The cross-origin resource policy is `cross-origin` so the Vercel app can read answers. The client ships `client/vercel.json` with its own headers (CSP, `X-Frame-Options`, `Permissions-Policy` and more) and the single-page-app rewrite. Its CSP allows API calls to `https://*.onrender.com`: if your API is on another domain, edit `connect-src` there.
+- **Rate limiting** (`express-rate-limit`, counters in memory, per visitor address with `trust proxy` set for Render). Limits are strict where guessing is possible and gentle elsewhere. Every refusal is a JSON `429` with a plain message ("Too many failed sign-in attempts. Please wait 9 minutes and try again.") that the sign-in form and toasts show as written.
+
+  | What | Limit |
+  |---|---|
+  | Sign-in | 10 failed attempts per 15 minutes per address, and 20 failed per hour per account (successful sign-ins are not counted) |
+  | Demo sign-ins | 30 per hour per address |
+  | Sign-up (first admin) | 10 per hour per address |
+  | Password change (own, staff or employee) | 10 failed per 15 minutes per user |
+  | Two-factor code at sign-in | 10 failed per 15 minutes per address, and 5 wrong codes in a row lock that account's 2FA for 15 minutes (stored in the database) |
+  | Two-factor settings, admin invites and resets | 20 or 30 per 15 minutes per user |
+  | Everything else under `/api` | 300 per minute per address |
+
+  The numbers live in `server/src/utils/rateLimit.js`. Tests switch limits off unless a test turns them on, so the suite is not flaky.
+- **Cross-site request check.** Because the production cookie is `SameSite=None`, a browser would attach it to a form posted from any website. Any `POST`, `PUT` or `DELETE` that carries an `Origin` other than `CLIENT_URL` is refused with `403 BAD_ORIGIN`. Requests without an `Origin` (curl, server to server) cannot ride on a browser's cookie and pass. Request bodies are capped at 200 KB.
+- **Sign-in timing.** An unknown email takes as long as a wrong password, so response times do not reveal which emails have accounts.
+- **Passwords without email.** Staff and employees change their own password with the current one. An administrator can issue a one-time temporary password for a staff login (Users page) or an employee's portal login: it is shown once, only its hash is stored, and the person must choose their own at next sign-in. Changes and resets go in the audit log, never the passwords.
+- **Two-factor sign-in (optional, TOTP).** Admin and HR logins can turn it on from the **Security** page (sidebar): confirm the password, scan a QR code (or type the key) into any authenticator app, confirm a 6-digit code, and save 10 one-time backup codes. Afterwards sign-in asks for a code after the password. The password step hands out a five-minute "step one done" token that cannot be used as a session (different key and purpose); only the code step opens the session. A code can be used once (the last accepted time step is stored), backup codes work once each, and turning it off or making new backup codes needs the password and a current code. Demo logins skip it by design, and the employee portal does not offer it yet.
+  - **Secrets are protected.** The authenticator secret is encrypted with AES-256-GCM (key from `MFA_ENCRYPTION_KEY`) before it is stored and is shown only while setting up. Backup codes are stored as keyed hashes and shown only once. No API returns a secret or code, and nothing secret is written to the audit log or console.
+  - **Lost phone.** An administrator can turn 2FA off for a user from the Users page (audited); that person then signs in with the password and sets it up again. If the only administrator loses their device and codes, run `npm run disable-2fa -- their@email` in `server/` with `server/.env` set up.
+  - The code is plain RFC 6238 (SHA-1, 6 digits, 30 seconds, one step of clock drift allowed) written with `node:crypto`, and is tested against the RFC's published vectors.
+- **Limits of this setup.** Rate-limit counters reset when the server restarts and are not shared between several server instances (fine for one Render instance). Existing sessions are not cut when a password is reset or 2FA is turned off: they end when the cookie expires (one day).
 
 ## Testing
 
 ```bash
 cd server && npm test     # unit and API tests
-cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal)
+cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal, sign-in security)
 ```
 
-At the time of writing: 423 server tests and 67 client tests, all passing.
+At the time of writing: 459 server tests and 72 client tests, all passing.
 
 API tests use the real Express app against an in-memory fake of Supabase (`server/src/testSupport/fakeSupabase.js`), so no database or network is needed. The fake mimics the payroll lock triggers and the audit log's append-only rule. The SQL migrations themselves are not run by the test suite.
 
@@ -523,7 +559,7 @@ Everything below fits in the free tiers. Plans and limits change, so check each 
 
 ### 1. Supabase
 
-Use a Supabase project and run migrations 001 to 009 as in [Getting started](#2-create-the-supabase-project-and-run-the-migrations). Using a separate project for production avoids sharing data with local development.
+Use a Supabase project and run migrations 001 to 010 as in [Getting started](#2-create-the-supabase-project-and-run-the-migrations). Using a separate project for production avoids sharing data with local development.
 
 ### 2. API on Render
 
@@ -543,6 +579,8 @@ Environment variables:
 | `SUPABASE_URL` | Project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | secret / service_role key |
 | `JWT_SECRET` | a long random string |
+| `MFA_ENCRYPTION_KEY` | 64 hex characters, only needed if people will use two-factor sign-in (see the variable table above) |
+| `TRUST_PROXY` | optional, defaults to `1` in production, which is right for Render |
 | `CLIENT_URL` | the exact origin of the Vercel app, for example `https://payroll-pro-lilac.vercel.app`, with no trailing slash |
 | `PAYROLL_*`, `DEMO_*` | optional, as described above |
 
@@ -558,7 +596,7 @@ Import the repository, set the **root directory** to `client`, framework preset 
 | `VITE_COMPANY_NAME` | optional, shown on payslips |
 | `VITE_COMPANY_LOGO` | optional, see [Branded payslips](#branded-payslips) |
 
-`VITE_` variables are read at **build** time, so redeploy after changing them. The app is a single-page app with client-side routes (`/employees`, `/portal`, and so on), so the host must send unknown paths to `index.html`. If a refresh on a deep link gives a 404, add a `client/vercel.json` with a rewrite of `/(.*)` to `/index.html`.
+`VITE_` variables are read at **build** time, so redeploy after changing them. The app is a single-page app with client-side routes (`/employees`, `/portal`, and so on), so the host must send unknown paths to `index.html`. `client/vercel.json` already contains that rewrite and the security headers. Its Content-Security-Policy allows API calls to `https://*.onrender.com`; if your API is on a custom domain, add that origin to `connect-src` there.
 
 ### 4. Cross-site cookies and CORS
 
@@ -594,14 +632,14 @@ Payroll-Pro/
 │       └── styles/              CSS files and design tokens
 ├── docs/screenshots/            README images
 ├── server/                      Express API
-│   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js
-│   ├── supabase/migrations/     001 to 009 SQL files
+│   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js, disable-2fa.js
+│   ├── supabase/migrations/     001 to 010 SQL files
 │   └── src/
 │       ├── routes/              URL to controller wiring and role guards
 │       ├── controllers/         request handling
 │       ├── models/              data access (supabase-js)
-│       ├── middleware/          auth, access (role guards), portal
-│       ├── utils/               payroll maths, tax rules and presets, validators, list query, bulk (+ tests)
+│       ├── middleware/          auth, access (role guards), portal, security (origin check, no-store)
+│       ├── utils/               payroll maths, tax rules and presets, validators, list query, bulk, rate limits, TOTP and secret encryption (+ tests)
 │       ├── config/              database client, payroll settings
 │       ├── testSupport/         in-memory fake Supabase for tests
 │       └── *.api.test.js        API tests
@@ -620,7 +658,7 @@ Payroll-Pro/
 - Leave is whole days only, with one yearly allowance per type (no per-employee overrides or carry-over).
 - Lists filter, sort and page in memory on the server, which suits a small business but not very large datasets.
 - No email notifications (new logins, leave decisions, payslips). Invited users get a one-time temporary password that an administrator hands over; there is no invite link.
-- No login rate limiting or security headers yet.
+- Rate-limit counters are per server process (they reset on restart and are not shared between instances). Two-factor sign-in covers staff logins only, not the employee portal, and there are no hardware keys or passkeys.
 - Creating a salary record and syncing the employee's salary are two database calls, not one transaction.
 - The audit log starts when migration 008 is run: earlier changes are not in it. Attendance marked for several employees at once is one entry (with the dates and a count), not one per employee. Sign-in entries for failed attempts and demo visits are throttled. The log never shrinks, so on the free Supabase tier it is worth checking its size now and then. Someone with owner access to the database could still drop the triggers, which is outside what the app can prevent.
 - The migrations are run by hand in the SQL editor. There is no migration runner.

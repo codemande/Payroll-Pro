@@ -10,6 +10,8 @@ import { Button } from "./components/ui/button";
 import { ShieldOff } from "lucide-react";
 import { homePathFor } from "./lib/portal";
 import { mustChangeStaffPassword, STAFF_ROLES } from "./lib/permissions";
+import { toast } from "sonner";
+import { useEffect } from "react";
 
 import AppLayout from "./components/AppLayout";
 import LoginPage from "./pages/LoginPage";
@@ -27,6 +29,7 @@ import PayrollRunDetailPage from "./pages/PayrollRunDetailPage";
 import AuditLogPage from "./pages/AuditLogPage";
 import UsersPage from "./pages/UsersPage";
 import AccountPage from "./pages/AccountPage";
+import SecurityPage from "./pages/SecurityPage";
 import EmptyState from "./components/EmptyState";
 import PortalLayout from "./components/portal/PortalLayout";
 import PortalOverviewPage from "./pages/portal/PortalOverviewPage";
@@ -38,7 +41,20 @@ import PortalPasswordPage from "./pages/portal/PortalPasswordPage";
 import NotFound from "./pages/NotFound";
 import "./styles/app.css";
 
-const queryClient = new QueryClient();
+// Do not retry requests the server refused on purpose (retrying a 429 only makes the wait longer)
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: (count, error) => count < 2 && ![400, 401, 403, 404, 409, 429].includes(error?.response?.status) } },
+});
+
+// One friendly notice (not one per failed request) when the server says "too many requests" to a page that was loading data
+function RateLimitNotice() {
+  useEffect(() => {
+    const onLimited = (e) => toast.warning(e.detail?.message || "You are sending requests too quickly. Please wait a moment and try again.", { id: "rate-limited", duration: 8000 });
+    window.addEventListener("api:rate-limited", onLimited);
+    return () => window.removeEventListener("api:rate-limited", onLimited);
+  }, []);
+  return null;
+}
 
 // permission: optional, the permission a page needs (see lib/permissions.js). Without it, anyone with a staff role may open the page.
 function ProtectedRoute({ children, permission, allowTempPassword = false }) {
@@ -226,6 +242,15 @@ function AppRoutes() {
         }
       />
 
+      <Route
+        path="/security"
+        element={
+          <ProtectedRoute>
+            <SecurityPage />
+          </ProtectedRoute>
+        }
+      />
+
       <Route path="/portal" element={<PortalRoute><PortalOverviewPage /></PortalRoute>} />
       <Route path="/portal/payslips" element={<PortalRoute><PortalPayslipsPage /></PortalRoute>} />
       <Route path="/portal/leave" element={<PortalRoute><PortalLeavePage /></PortalRoute>} />
@@ -244,6 +269,7 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <Sonner />
+          <RateLimitNotice />
 
           <BrowserRouter>
             <AuthProvider>

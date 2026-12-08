@@ -11,6 +11,8 @@ import { registerSchema, loginSchema, changePasswordSchema } from "../utils/sche
 import { STAFF_ROLES, permissionsFor } from "../utils/permissions.js";
 import { DEMO_READ_ONLY_MESSAGE } from "../middleware/access.js";
 import { recordAudit } from "../utils/audit.js";
+import TwoFactor from "../models/TwoFactor.model.js";
+import { checkSecondFactor, lockedReply } from "../utils/mfa.js";
 
 // Production: client and API are on different sites, so the cookie must be SameSite=None + Secure (HTTPS).
 // Development (http://localhost): browsers reject SameSite=None without Secure, so use Lax.
@@ -19,6 +21,29 @@ const cookieOptions = {
   httpOnly: true,
   secure: isProd,
   sameSite: isProd ? "none" : "lax",
+};
+
+// Compared against when the email is unknown, so "no such account" takes as long as "wrong password"
+// (otherwise response times would reveal which emails have an account).
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
+
+const MFA_TOKEN_MINUTES = 5;
+const mfaSecret = () => `${process.env.JWT_SECRET}:mfa-step`;
+
+// Opens the session: the signed login cookie plus the audit entry. Used by the password step (no 2FA) and the 2FA step.
+const openSession = async (res, { user, role, actor, via }) => {
+  if (role === "employee") {
+    const account = await PortalAccount.findByUser(user.id);
+    if (account) await PortalAccount.update(account.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
+  }
+  if (STAFF_ROLES.includes(role)) await StaffAccount.upsert(user.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
+
+  await recordAudit(null, { action: "auth.login", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `${user.email} signed in${via ? ` (two-factor: ${via})` : ""}`, ...(via ? { metadata: { twoFactor: via } } : {}) }, { actor });
+
+  const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "1d" });
+  res
+    .cookie("token", token, { ...cookieOptions, maxAge: 24 * 60 * 60 * 1000 }) // 1 day
+    .json({ message: "Login successful", user: { id: user.id, _id: user.id, email: user.email } });
 };
 
 // SignUp controller
@@ -78,6 +103,7 @@ const login = async (req, res) => {
     const user = await User.findByEmail(email);
 
     if (!user) {
+      await bcrypt.compare(password, DUMMY_HASH);
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
@@ -99,7 +125,6 @@ const login = async (req, res) => {
         await recordAudit(null, { action: "auth.login_failed", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `Blocked sign-in: the portal login ${user.email} is disabled` }, { actor, throttleKey: `fail:${user.id}`, throttleMs: 5 * 60 * 1000 });
         return res.status(403).json({ message: "This portal account is disabled. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
       }
-      await PortalAccount.update(account.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
     }
 
     // Staff logins can be deactivated by an administrator
@@ -109,22 +134,69 @@ const login = async (req, res) => {
         await recordAudit(null, { action: "auth.login_failed", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `Blocked sign-in: the login ${user.email} is deactivated` }, { actor, throttleKey: `fail:${user.id}`, throttleMs: 5 * 60 * 1000 });
         return res.status(403).json({ message: "This login has been deactivated. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
       }
-      if (staff) await StaffAccount.upsert(user.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
+
+      // Two-factor sign-in: the password was right, so hand out a short-lived "step one done" token instead of the
+      // session. It cannot be used as a login cookie (different signing key and purpose); only /auth/2fa/verify accepts it.
+      const mfa = await TwoFactor.findByUser(user.id);
+      if (mfa?.enabled) {
+        const mfaToken = jwt.sign({ id: user.id, purpose: "mfa" }, mfaSecret(), { expiresIn: `${MFA_TOKEN_MINUTES}m` });
+        return res.json({ mfaRequired: true, mfaToken, message: "Enter the 6-digit code from your authenticator app." });
+      }
     }
 
-    await recordAudit(null, { action: "auth.login", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `${user.email} signed in` }, { actor });
-
-    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "1d" });
-
-    res
-      .cookie("token", token, { ...cookieOptions, maxAge: 24 * 60 * 60 * 1000 }) // 1 day
-      .json({
-        message: "Login successful",
-        user: { id: user.id, _id: user.id, email: user.email },
-      });
+    await openSession(res, { user, role, actor });
   } catch (error) {
     console.error("Login error:", error);
     res.status(500).json({ message: "Login failed" });
+  }
+};
+
+// POST /api/auth/2fa/verify { mfaToken, code }: the second step of a two-factor sign-in.
+// `code` is the 6-digit authenticator code or one of the backup codes (each works once).
+const verifyTwoFactorLogin = async (req, res) => {
+  try {
+    const { mfaToken, code } = req.body ?? {};
+    if (typeof mfaToken !== "string" || typeof code !== "string" || !code.trim() || code.length > 32) {
+      return res.status(400).json({ message: "Enter your verification code." });
+    }
+    let payload;
+    try {
+      payload = jwt.verify(mfaToken, mfaSecret());
+    } catch {
+      return res.status(401).json({ message: "Your sign-in timed out. Please enter your email and password again.", code: "MFA_EXPIRED" });
+    }
+    if (payload.purpose !== "mfa") return res.status(401).json({ message: "Your sign-in timed out. Please enter your email and password again.", code: "MFA_EXPIRED" });
+
+    const user = await User.findById(payload.id);
+    const role = user ? await Role.roleOf(user.id) : null;
+    const mfa = user ? await TwoFactor.findByUser(user.id) : null;
+    if (!user || !STAFF_ROLES.includes(role) || !mfa?.enabled) {
+      return res.status(401).json({ message: "Your sign-in timed out. Please enter your email and password again.", code: "MFA_EXPIRED" });
+    }
+    const staff = await StaffAccount.findByUser(user.id);
+    if (staff && !staff.isActive) return res.status(403).json({ message: "This login has been deactivated. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
+
+    const actor = { actorId: user.id, actorEmail: user.email, actorRole: role };
+    const result = await checkSecondFactor(mfa, code);
+    if (!result.ok) {
+      await recordAudit(null, {
+        action: "auth.2fa_failed", entityType: "user", entityId: user.id, entityLabel: user.email,
+        summary: result.justLocked ? `Two-factor sign-in locked for ${user.email} after repeated wrong codes` : `Wrong two-factor code for ${user.email}`,
+      }, { actor, throttleKey: `2fa-fail:${user.id}`, throttleMs: result.justLocked ? 0 : 5 * 60 * 1000 });
+      if (result.locked) return lockedReply(res, result.locked);
+      return res.status(400).json({ message: "That code is not correct. Check the code in your authenticator app and try again.", code: "MFA_INVALID" });
+    }
+
+    if (result.method === "backup code") {
+      await recordAudit(null, {
+        action: "auth.2fa_backup_used", entityType: "user", entityId: user.id, entityLabel: user.email,
+        summary: `${user.email} signed in with a backup code (${result.backupCodesLeft} left)`, metadata: { backupCodesLeft: result.backupCodesLeft },
+      }, { actor });
+    }
+    await openSession(res, { user, role, actor, via: result.method });
+  } catch (error) {
+    console.error("Two-factor verify error:", error?.message || error);
+    res.status(500).json({ message: "Verification failed" });
   }
 };
 
@@ -210,7 +282,7 @@ const getMe = async (req, res) => {
         role: role || "user",
         // what this login may do (see utils/permissions.js): the browser uses it to hide or disable controls
         permissions: permissionsFor(role),
-        ...(STAFF_ROLES.includes(role) ? { mustChangePassword, fullName: (await Profile.findByUser(user.id).catch(() => null))?.fullName ?? null } : {}),
+        ...(STAFF_ROLES.includes(role) ? { twoFactorEnabled: Boolean((await TwoFactor.findByUser(user.id).catch(() => null))?.enabled), mustChangePassword, fullName: (await Profile.findByUser(user.id).catch(() => null))?.fullName ?? null } : {}),
         ...portal,
       },
     });
@@ -248,4 +320,4 @@ const changeOwnPassword = async (req, res) => {
   }
 };
 
-export { register, login, demoLogin, demoEmployeeLogin, getMe, logout, changeOwnPassword };
+export { register, login, verifyTwoFactorLogin, demoLogin, demoEmployeeLogin, getMe, logout, changeOwnPassword };
