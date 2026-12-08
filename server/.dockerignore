@@ -1,0 +1,16 @@
+# Secrets and local files must never be copied into an image.
+.env
+.env.*
+*.local
+node_modules
+coverage
+.git
+.gitignore
+.DS_Store
+npm-debug.log*
+
+# Not needed at run time
+Dockerfile
+.dockerignore
+**/*.test.js
+supabase

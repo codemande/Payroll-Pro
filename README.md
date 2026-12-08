@@ -28,18 +28,19 @@
 4. [Tech stack](#tech-stack)
 5. [Architecture](#architecture)
 6. [Roles and permissions](#roles-and-permissions)
-7. [Getting started](#getting-started)
-8. [Scripts](#scripts)
-9. [API overview](#api-overview)
-10. [Payroll calculation rules](#payroll-calculation-rules)
-11. [Security notes](#security-notes)
-12. [Testing](#testing)
-13. [Deployment](#deployment)
-14. [Branded payslips](#branded-payslips)
-15. [Project structure](#project-structure)
-16. [Roadmap and known limitations](#roadmap-and-known-limitations)
-17. [What I learned](#what-i-learned)
-18. [License](#license)
+7. [Run with Docker](#run-with-docker)
+8. [Getting started](#getting-started)
+9. [Scripts](#scripts)
+10. [API overview](#api-overview)
+11. [Payroll calculation rules](#payroll-calculation-rules)
+12. [Security notes](#security-notes)
+13. [Testing](#testing)
+14. [Deployment](#deployment)
+15. [Branded payslips](#branded-payslips)
+16. [Project structure](#project-structure)
+17. [Roadmap and known limitations](#roadmap-and-known-limitations)
+18. [What I learned](#what-i-learned)
+19. [License](#license)
 
 ## Live demo
 
@@ -199,7 +200,75 @@ Decisions worth knowing:
 
 Accounts created before migration 009 (for example the first admin you registered) keep working unchanged: a login without a row in `staff_accounts` counts as active and is never forced to change its password.
 
+## Run with Docker
+
+The quickest way to try Payroll Pro on your own machine. You only need [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on Mac and Windows). No Node.js, no Supabase account, no keys, no `.env` file.
+
+```bash
+git clone https://github.com/codemande/Payroll-Pro.git
+cd Payroll-Pro
+docker compose up --build
+```
+
+Wait until the log says `Demo API (fake in-memory database) listening` (the first build takes a few minutes), then open **<http://localhost:8080>**.
+
+### Demo logins
+
+| Role | How to sign in | What it can do |
+| --- | --- | --- |
+| Admin | `admin@payrollpro.example` / `Demo-Pass-123` | Everything: employees, payroll runs, tax rules, leave, users, audit log |
+| HR | `hr@payrollpro.example` / `Demo-Pass-123` | Employees, payroll preparation, leave and attendance. Can read tax rules; cannot lock payroll, manage users or see the audit log |
+| Viewer | the **Try the demo** button on the login page | Read-only view of every admin screen |
+| Employee | the **Try the employee portal** button on the login page | The employee self-service portal (own payslips, leave, attendance), read-only |
+
+These are fake local accounts that exist only inside your containers. Do not reuse the password anywhere.
+
+### What demo mode is (and is not)
+
+- The API runs the real Express code on the **same in-memory fake database the tests use**, filled with the same demo data as `npm run seed`: 34 employees, positions, deductions, tax rules, leave requests, attendance, three locked payroll runs and an audit trail.
+- **Everything resets when you stop the containers.** Anything you add or change in demo mode is lost on the next `docker compose up`. That is intentional.
+- Nothing leaves your computer. The containers read no `.env` file and know no Supabase keys.
+- The page is bound to `127.0.0.1`, so only your own computer can open it. To let others on your network in, change the `ports` line in `docker-compose.yml` to `"${WEB_PORT:-8080}:8080"`.
+
+### Everyday commands
+
+```bash
+docker compose up --build       # build (if the code changed) and start; Ctrl+C stops it
+docker compose up -d            # start in the background
+docker compose logs -f api      # follow the API log
+docker compose down             # stop and remove the containers
+WEB_PORT=3000 docker compose up # use another port: open http://localhost:3000
+bash docker/smoke-test.sh       # build, start and check the whole stack (what CI runs)
+```
+
+### Real mode (your own Supabase, data is kept)
+
+Use this to run the real server in a container against your own Supabase project. Follow steps 2 and 3 of [Getting started](#getting-started) first (create the project, run the migrations, create `server/.env`), then:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.live.yml up --build
+```
+
+Open <http://localhost:8080/register> to create the first admin. `server/.env` is read by Docker when the container starts; it is never copied into an image. `docker-compose.live.yml` overrides `CLIENT_URL` and `NODE_ENV` for local http, so you do not need to change them in `server/.env`.
+
+### How it fits together
+
+```text
+browser ──► web (nginx, port 8080) ──┬──► the built React app (static files)
+                                      └──► /api/*  ──►  api (Express, port 8000, not published)
+```
+
+- **One address.** nginx serves the app and forwards `/api` to the API, so the browser sees a single origin and the login cookie needs no cross-site settings. The client is built with `VITE_API_URL=/api`.
+- **Two images, both small and non-root.** `server/Dockerfile` installs production dependencies only and runs as the `node` user; `client/Dockerfile` builds with Vite, then serves the files from `nginx-unprivileged`. Both containers run with a read-only file system, no Linux capabilities and a health check (`/api/health` and `/healthz`).
+- **Secrets stay out of images.** Both `.dockerignore` files exclude every `.env` file, so nothing local can be baked into an image or the JavaScript bundle.
+- **Demo mode cannot happen by accident.** The fake-database server is its own file (`server/src/demoServer.js`). The production entry point (`server/src/server.js`, what Render runs) never imports it, and the API image starts the real server by default. The demo server refuses to start unless `DEMO_FAKE_DATABASE=true` is set, and also refuses when `NODE_ENV=production` or when a hosting platform variable such as `RENDER` is present. Tests check all of this.
+- **Not for production as is.** The compose files are for trying and developing locally over plain http. For a real deployment use the steps under [Deployment](#deployment), or put the images behind HTTPS and set `NODE_ENV=production`.
+
+If something goes wrong: `docker compose logs api` shows the API log. "port is already allocated" means 8080 is taken, so use `WEB_PORT`. After pulling new code run `docker compose up --build` so the images are rebuilt.
+
 ## Getting started
+
+> Prefer not to install Node.js? [Run with Docker](#run-with-docker) needs nothing but Docker.
 
 ### Prerequisites
 
@@ -593,7 +662,7 @@ There are three layers. Each one runs without Supabase, secrets or the internet.
 
 | Layer | Where | Command | Tests |
 |---|---|---|---|
-| Server unit and API tests | `server/` | `npm test` | 571 |
+| Server unit and API tests | `server/` | `npm test` | 577 |
 | Client helper tests | `client/` | `npm test` | 95 |
 | End-to-end browser tests (Playwright) | `e2e/` | `npm test` | 41 |
 
@@ -651,15 +720,16 @@ What this does not prove: the tests never touch a real Supabase project, so the 
 
 ### Continuous integration
 
-Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) on Node 22 with three jobs: the server job runs `npm ci` and `npm test`; the client job runs `npm ci`, `npm run lint`, `npm test` and `npm run build`; the end-to-end job installs all three folders, restores the cached Playwright browser, and runs `npm test` in `e2e/`. When an end-to-end test fails, the HTML report, screenshots and traces are uploaded as the `playwright-report` artifact on the run's page. No secrets are needed, because the tests use the fake Supabase and the build needs no `.env`. Older runs of the same branch are cancelled when you push again. To run the same checks locally:
+Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) on Node 22 with four jobs: the server job runs `npm ci` and `npm test`; the client job runs `npm ci`, `npm run lint`, `npm test` and `npm run build`; the end-to-end job installs all three folders, restores the cached Playwright browser, and runs `npm test` in `e2e/`. When an end-to-end test fails, the HTML report, screenshots and traces are uploaded as the `playwright-report` artifact on the run's page. No secrets are needed, because the tests use the fake Supabase and the build needs no `.env`. The fourth job builds both Docker images, starts the demo with `docker compose up --wait` and runs `docker/smoke-test.sh`, which checks health, the page, sign-in, demo data, the origin check and the read-only demo through nginx. Older runs of the same branch are cancelled when you push again. To run the same checks locally:
 
 ```bash
 (cd server && npm ci && npm test)
 (cd client && npm ci && npm run lint && npm test && npm run build)
 (cd e2e && npm ci && npx playwright install chromium && npm test)
+bash docker/smoke-test.sh
 ```
 
-Dependabot opens one grouped npm update pull request per folder (server, client, e2e) each week (`.github/dependabot.yml`).
+Dependabot opens one grouped npm update pull request per folder (server, client, e2e) each week, and a monthly pull request when the Docker base images (`node`, `nginx-unprivileged`) have updates (`.github/dependabot.yml`).
 
 ## Deployment
 
@@ -731,6 +801,7 @@ To use your own logo and name:
 ```text
 Payroll-Pro/
 ├── client/                      React + Vite app
+│   ├── Dockerfile, docker/      image build and nginx config (serves the app, forwards /api)
 │   ├── public/                  logos and static files
 │   └── src/
 │       ├── pages/               admin pages (+ pages/portal for employees)
@@ -740,8 +811,11 @@ Payroll-Pro/
 │       ├── services/            axios instance and auth calls
 │       └── styles/              CSS files and design tokens
 ├── docs/screenshots/            README images
+├── docker/                      smoke-test.sh (builds and checks the Docker demo)
+├── docker-compose.yml           demo mode: web (nginx) + api (fake in-memory database)
+├── docker-compose.live.yml      real mode override: uses server/.env and your Supabase
 ├── e2e/                         Playwright tests: tests/, harness/ (fake-database API and seed data), support/
-├── server/                      Express API
+├── server/                      Express API (Dockerfile builds its image)
 │   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js, disable-2fa.js
 │   ├── supabase/migrations/     001 to 010 SQL files
 │   └── src/
@@ -753,6 +827,8 @@ Payroll-Pro/
 │       ├── utils/               payroll maths, tax rules and presets, validators, list query, bulk, rate limits, TOTP and secret encryption (+ tests)
 │       ├── config/              database client, payroll settings
 │       ├── testSupport/         in-memory fake Supabase for tests
+│       ├── demoServer.js        fake-database demo server for Docker (never imported by server.js)
+│       ├── health.js            GET /api/health for Docker and uptime checks
 │       └── *.api.test.js        API tests
 ├── LICENSE
 └── README.md

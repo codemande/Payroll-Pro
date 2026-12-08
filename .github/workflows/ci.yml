@@ -106,3 +106,21 @@ jobs:
             e2e/test-results/
           retention-days: 14
           if-no-files-found: ignore
+
+  docker:
+    name: Docker build and demo smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # Builds both images (server/Dockerfile, client/Dockerfile), starts the demo with `docker compose up --wait`
+      # (fake in-memory database, no secrets) and checks health, the page, sign-in, data and the read-only demo through
+      # nginx. The same script runs on your machine: bash docker/smoke-test.sh
+      - name: Build the images and smoke-test the demo
+        run: bash docker/smoke-test.sh
+      # The real-mode override must stay valid. A dummy .env is enough for `config`, which only reads and prints.
+      - name: Validate the real-mode compose files
+        run: |
+          printf 'SUPABASE_URL=https://example.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=sb_secret_dummy\nJWT_SECRET=dummy\n' > server/.env
+          docker compose -f docker-compose.yml -f docker-compose.live.yml config --quiet
+          rm server/.env

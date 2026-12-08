@@ -1,0 +1,21 @@
+# Nothing from here is needed to build the image, and secrets must never be copied into it.
+node_modules
+dist
+coverage
+.git
+.gitignore
+.DS_Store
+npm-debug.log*
+
+# Environment files: never copied into an image. (A local .env would also change what Vite bakes into the build.)
+.env
+.env.*
+*.local
+
+# Not needed to build
+Dockerfile
+.dockerignore
+docker/*.md
+eslint.config.js
+vercel.json
+**/*.test.js

@@ -1,0 +1,67 @@
+# One command to try Payroll Pro:   docker compose up --build        then open http://localhost:8080
+#
+# DEMO MODE (this file on its own): the API runs on a fake in-memory database filled with demo data. No Supabase
+# account, keys or .env file needed. Everything resets when the containers stop. See "Run with Docker" in the README.
+#
+# REAL MODE (your own Supabase project, data is kept):
+#   docker compose -f docker-compose.yml -f docker-compose.live.yml up --build
+#
+# Port 8080 busy?  WEB_PORT=3000 docker compose up --build   (then open http://localhost:3000)
+name: payroll-pro
+
+services:
+  api:
+    build:
+      context: ./server
+    image: payroll-pro-api
+    init: true # a proper PID 1: the container stops quickly on Ctrl+C
+    command: ["node", "src/demoServer.js"] # the fake-database demo server; docker-compose.live.yml replaces it
+    environment:
+      DEMO_FAKE_DATABASE: "true" # explicit opt-in the demo server insists on (it also refuses NODE_ENV=production)
+      PORT: "8000"
+      NODE_ENV: development # plain http on localhost: login cookies cannot be "Secure" here
+      # Origins allowed to call the API (CORS and the CSRF origin check): the address you open in the browser
+      CLIENT_URL: "http://localhost:${WEB_PORT:-8080},http://127.0.0.1:${WEB_PORT:-8080}"
+      TRUST_PROXY: "1" # nginx is one proxy hop in front: rate limits then count real visitors
+    expose:
+      - "8000" # reachable by the web container only, not published on your machine
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./client
+      args:
+        VITE_API_URL: /api
+    image: payroll-pro-web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # Only this computer can reach it (the demo has well-known passwords). To share on your network use "${WEB_PORT:-8080}:8080".
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

@@ -1,0 +1,14 @@
+# REAL MODE: the same containers, but the API talks to YOUR Supabase project using server/.env. Data is kept in Supabase.
+#
+#   cp server/.env.example server/.env      (fill in SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, JWT_SECRET)
+#   docker compose -f docker-compose.yml -f docker-compose.live.yml up --build
+#
+# The migrations in server/supabase/migrations must already have been run in Supabase (see "Getting started" in the README).
+# server/.env is read by Docker when the container starts. It is never copied into an image.
+services:
+  api:
+    command: ["node", "src/server.js"] # the real server (no fake database)
+    env_file:
+      - ./server/.env
+    environment:
+      DEMO_FAKE_DATABASE: "false"
