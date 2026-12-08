@@ -7,7 +7,9 @@ import { useAuth } from "../hooks/useAuth";
 
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { LoadingState } from "../components/ui/spinner";
+import EmptyState from "../components/EmptyState";
+import PageHeader from "../components/PageHeader";
 import {
   Dialog,
   DialogContent,
@@ -23,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { Plus, Search, Eye, Pencil, Trash2, UserX, UserCheck, Download } from "lucide-react";
+import { Plus, Search, SearchX, Users, AlertCircle, Eye, Pencil, Trash2, UserX, UserCheck, Download } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
@@ -31,7 +33,6 @@ import { toCsv, downloadCsv } from "../lib/csv";
 import { validateEmployee } from "../lib/validation";
 
 import "../styles/employees.css";
-import "../styles/actions.css";
 
 export default function EmployeesPage() {
   const { isReadOnly } = useAuth();
@@ -54,7 +55,7 @@ export default function EmployeesPage() {
     hireDate: new Date().toISOString().split("T")[0],
   });
 
-  const { data: employees = [], isLoading } = useQuery({
+  const { data: employees = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["employees"],
     queryFn: async () => {
       const res = await api.get("/employees");
@@ -218,20 +219,19 @@ export default function EmployeesPage() {
   );
 
   return (
-    <div className="employees-container">
-      <div className="employees-header">
-        <div>
-          <h1 className="employees-title font-display">Employees</h1>
-          <p className="employees-subtitle">{employees.length} total employees</p>
-        </div>
+    <div>
+      <PageHeader
+        title="Employees"
+        subtitle={isLoading ? "Loading..." : `${employees.length} total ${employees.length === 1 ? "employee" : "employees"}`}
+      >
         {!isReadOnly && (
 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="employees-add-btn">
+            <Button variant="accent">
               <Plus size={16} /> Add Employee
             </Button>
           </DialogTrigger>
-          <DialogContent className="employees-dialog">
+          <DialogContent>
             <DialogHeader>
               <DialogTitle>Add New Employee</DialogTitle>
             </DialogHeader>
@@ -242,33 +242,33 @@ export default function EmployeesPage() {
                 if (err) return toast.error(err);
                 addEmployee.mutate();
               }}
-              className="employees-form-grid"
+              className="form-grid"
             >
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f1-employee">Employee #</Label>
                 <Input id="f1-employee" value={form.employeeNumber} onChange={(e) => setForm({ ...form, employeeNumber: e.target.value })} required />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f2-hire-date">Hire Date</Label>
                 <Input id="f2-hire-date" type="date" value={form.hireDate} onChange={(e) => setForm({ ...form, hireDate: e.target.value })} required />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f3-first-name">First Name</Label>
                 <Input id="f3-first-name" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f4-last-name">Last Name</Label>
                 <Input id="f4-last-name" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f5-email">Email</Label>
                 <Input id="f5-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f6-phone">Phone</Label>
                 <Input id="f6-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f16-position">Position</Label>
                 <Select value={form.position} onValueChange={(v) => setForm({ ...form, position: v })}>
                   <SelectTrigger id="f16-position"><SelectValue placeholder="Select position" /></SelectTrigger>
@@ -279,16 +279,16 @@ export default function EmployeesPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f7-base-salary-monthly">Base Salary (Monthly)</Label>
                 <Input id="f7-base-salary-monthly" type="number" step="0.01" min="0" value={form.baseSalary} onChange={(e) => setForm({ ...form, baseSalary: e.target.value })} required />
               </div>
-              <div className="employees-form-item col-span-2">
+              <div className="form-field col-span-2">
                 <Label htmlFor="f8-tax-rate">Tax Rate (%)</Label>
                 <Input id="f8-tax-rate" type="number" step="0.01" min="0" max="100" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: e.target.value })} required />
               </div>
               <div className="col-span-2">
-                <Button type="submit" className="employees-submit-btn" disabled={addEmployee.isPending}>
+                <Button type="submit" variant="accent" className="btn-block" loading={addEmployee.isPending}>
                   {addEmployee.isPending ? "Adding..." : "Add Employee"}
                 </Button>
               </div>
@@ -296,10 +296,10 @@ export default function EmployeesPage() {
           </DialogContent>
         </Dialog>
 )}
-      </div>
+      </PageHeader>
 
       {/* Export */}
-      <div className="row-actions" style={{ marginBottom: "1rem", flexWrap: "wrap" }}>
+      <div className="toolbar">
         <Button variant="outline" size="sm" onClick={exportEmployees} disabled={filtered.length === 0}>
           <Download size={14} /> Export employees (CSV)
         </Button>
@@ -308,10 +308,9 @@ export default function EmployeesPage() {
           aria-label="Payroll month"
           value={exportMonth}
           onChange={(e) => setExportMonth(e.target.value)}
-          style={{ width: "10.5rem" }}
         />
-        <Button variant="outline" size="sm" onClick={exportPayroll} disabled={exporting || !exportMonth}>
-          <Download size={14} /> {exporting ? "Exporting..." : "Export payroll (CSV)"}
+        <Button variant="outline" size="sm" onClick={exportPayroll} disabled={!exportMonth} loading={exporting}>
+          {!exporting && <Download size={14} />} {exporting ? "Exporting..." : "Export payroll (CSV)"}
         </Button>
       </div>
 
@@ -327,54 +326,81 @@ export default function EmployeesPage() {
       </div>
 
       {isLoading ? (
-        <p className="employees-loading">Loading...</p>
+        <LoadingState label="Loading employees..." />
+      ) : isError ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Could not load employees"
+          description="Something went wrong while fetching your data."
+          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
+        />
       ) : filtered.length === 0 ? (
-        <Card className="employees-empty-card">
-          <CardContent className="employees-empty-content">
-            {search ? "No employees match your search." : "No employees yet. Add your first employee to get started."}
-          </CardContent>
-        </Card>
+        search ? (
+          <EmptyState
+            icon={SearchX}
+            title="No employees match your search"
+            description={`Nothing found for "${search}". Check the spelling or try a different name, number or position.`}
+            action={<Button variant="outline" onClick={() => setSearch("")}>Clear search</Button>}
+          />
+        ) : (
+          <EmptyState
+            icon={Users}
+            title="No employees yet"
+            description={
+              isReadOnly
+                ? "Employees will be listed here once they are added."
+                : "Add your first employee to start calculating payroll."
+            }
+            action={
+              !isReadOnly && (
+                <Button variant="accent" onClick={() => setDialogOpen(true)}>
+                  <Plus size={16} /> Add Employee
+                </Button>
+              )
+            }
+          />
+        )
       ) : (
-        <div className="employees-table-container">
-          <table className="employees-table">
+        <div className="table-wrap">
+          <table className="data-table">
             <thead>
-              <tr className="employees-table-header-row">
-                <th className="employees-th text-left">Employee</th>
-                <th className="employees-th text-left">Position</th>
-                <th className="employees-th text-right">Monthly Salary</th>
-                <th className="employees-th text-right">Tax Rate</th>
-                <th className="employees-th text-center">Status</th>
-                <th className="employees-th text-center">Actions</th>
+              <tr>
+                <th className="text-left">Employee</th>
+                <th className="text-left">Position</th>
+                <th className="text-right">Monthly Salary</th>
+                <th className="text-right">Tax Rate</th>
+                <th className="text-center">Status</th>
+                <th className="text-center">Actions</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((emp) => (
-                <tr key={emp._id} className="employees-table-row">
-                  <td className="employees-td">
+                <tr key={emp._id}>
+                  <td className="cell-title">
                     <div>
-                      <p className="employees-name-text">{emp.firstName} {emp.lastName}</p>
-                      <p className="employees-number-text">#{emp.employeeNumber}</p>
+                      <p className="cell-main">{emp.firstName} {emp.lastName}</p>
+                      <p className="cell-sub">#{emp.employeeNumber}</p>
                     </div>
                   </td>
-                  <td className="employees-td text-foreground">
-                    {emp.position?.title || <span className="employees-muted-text">—</span>}
+                  <td data-label="Position">
+                    {emp.position?.title || <span className="text-muted">—</span>}
                   </td>
-                  <td className="employees-td text-right font-medium text-foreground">
+                  <td data-label="Monthly salary" className="text-right font-medium tabular">
                     ${Number(emp.baseSalary).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </td>
-                  <td className="employees-td text-right text-foreground">{emp.taxRate}%</td>
-                  <td className="employees-td text-center">
-                    <span className={`employees-status-badge ${emp.isActive ? "active" : "inactive"}`}>
+                  <td data-label="Tax rate" className="text-right tabular">{emp.taxRate}%</td>
+                  <td data-label="Status" className="text-center">
+                    <span className={`badge ${emp.isActive ? "badge-success" : "badge-danger"}`}>
                       {emp.isActive ? "Active" : "Inactive"}
                     </span>
                   </td>
-                  <td className="employees-td text-center">
+                  <td className="text-center cell-actions">
                     <div className="row-actions">
-                      <Link to={`/employees/${emp._id}`}>
-                        <Button variant="ghost" size="sm" className="employees-view-btn">
+                      <Button asChild variant="ghost" size="sm" className="icon-action">
+                        <Link to={`/employees/${emp._id}`}>
                           <Eye size={16} /> View
-                        </Button>
-                      </Link>
+                        </Link>
+                      </Button>
                       {!isReadOnly && (
 <>
 <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit employee" title="Edit" onClick={() => openEdit(emp)}>
@@ -407,7 +433,7 @@ export default function EmployeesPage() {
 
       {/* Edit employee */}
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="employees-dialog">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit Employee</DialogTitle>
           </DialogHeader>
@@ -419,33 +445,33 @@ export default function EmployeesPage() {
                 if (err) return toast.error(err);
                 updateEmployee.mutate();
               }}
-              className="employees-form-grid"
+              className="form-grid"
             >
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f9-employee">Employee #</Label>
                 <Input id="f9-employee" value={editing.employeeNumber} onChange={(e) => setEditing({ ...editing, employeeNumber: e.target.value })} required />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f10-hire-date">Hire Date</Label>
                 <Input id="f10-hire-date" type="date" value={editing.hireDate} onChange={(e) => setEditing({ ...editing, hireDate: e.target.value })} required />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f11-first-name">First Name</Label>
                 <Input id="f11-first-name" value={editing.firstName} onChange={(e) => setEditing({ ...editing, firstName: e.target.value })} required />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f12-last-name">Last Name</Label>
                 <Input id="f12-last-name" value={editing.lastName} onChange={(e) => setEditing({ ...editing, lastName: e.target.value })} required />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f13-email">Email</Label>
                 <Input id="f13-email" type="email" value={editing.email} onChange={(e) => setEditing({ ...editing, email: e.target.value })} />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f14-phone">Phone</Label>
                 <Input id="f14-phone" value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} />
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f17-position">Position</Label>
                 <Select value={editing.position} onValueChange={(v) => setEditing({ ...editing, position: v })}>
                   <SelectTrigger id="f17-position"><SelectValue placeholder="Select position" /></SelectTrigger>
@@ -456,15 +482,15 @@ export default function EmployeesPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="employees-form-item">
+              <div className="form-field">
                 <Label htmlFor="f15-tax-rate">Tax Rate (%)</Label>
                 <Input id="f15-tax-rate" type="number" step="0.01" min="0" max="100" value={editing.taxRate} onChange={(e) => setEditing({ ...editing, taxRate: e.target.value })} required />
               </div>
-              <p className="employees-muted-text col-span-2">
+              <p className="form-hint col-span-2">
                 To change the salary, use "Change Salary" on the employee's detail page so it is recorded in the salary history.
               </p>
               <div className="col-span-2">
-                <Button type="submit" className="employees-submit-btn" disabled={updateEmployee.isPending}>
+                <Button type="submit" variant="accent" className="btn-block" loading={updateEmployee.isPending}>
                   {updateEmployee.isPending ? "Saving..." : "Save Changes"}
                 </Button>
               </div>

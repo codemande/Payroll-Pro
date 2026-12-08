@@ -14,6 +14,8 @@ const Toaster = ({ ...props }) => {
   return (
     <Sonner
       theme={theme}
+      position="top-right"
+      closeButton
       className={cn("toaster", "group")}
       toastOptions={{
         classNames: {

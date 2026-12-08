@@ -7,7 +7,10 @@ import { useAuth } from "../hooks/useAuth";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Card, CardContent } from "../components/ui/card";
+import { LoadingState } from "../components/ui/spinner";
+import EmptyState from "../components/EmptyState";
+import PageHeader from "../components/PageHeader";
 import {
   Dialog,
   DialogContent,
@@ -15,14 +18,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../components/ui/dialog";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Briefcase, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
 import { validatePosition } from "../lib/validation";
 
-import "../styles/positions.css";
-import "../styles/actions.css";
 
 export default function PositionsPage() {
   const { isReadOnly } = useAuth();
@@ -32,7 +33,7 @@ export default function PositionsPage() {
   const [editing, setEditing] = useState(null); // { _id, title, department }
   const [deleting, setDeleting] = useState(null);
 
-  const { data: positions = [] } = useQuery({
+  const { data: positions = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["positions"],
     queryFn: async () => {
       const res = await api.get("/positions");
@@ -110,19 +111,12 @@ export default function PositionsPage() {
     }).length;
 
   return (
-    <div className="positions-page">
-      <div className="positions-header">
-        <div>
-          <h1 className="positions-title font-display">Positions</h1>
-          <p className="positions-subtitle">
-            Manage employee roles and departments
-          </p>
-        </div>
-
+    <div>
+      <PageHeader title="Positions" subtitle="Manage employee roles and departments">
         {!isReadOnly && (
 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="positions-add-btn">
+            <Button variant="accent">
               <Plus size={16} /> Add Position
             </Button>
           </DialogTrigger>
@@ -139,9 +133,9 @@ export default function PositionsPage() {
                 if (err) return toast.error(err);
                 addPosition.mutate();
               }}
-              className="positions-form"
+              className="form-stack"
             >
-              <div className="positions-form-group">
+              <div className="form-field">
                 <Label htmlFor="f18-title">Title</Label>
                 <Input id="f18-title"
                   value={form.title}
@@ -152,7 +146,7 @@ export default function PositionsPage() {
                 />
               </div>
 
-              <div className="positions-form-group">
+              <div className="form-field">
                 <Label htmlFor="f19-department">Department</Label>
                 <Input id="f19-department"
                   value={form.department}
@@ -163,34 +157,54 @@ export default function PositionsPage() {
                 />
               </div>
 
-              <Button type="submit" className="positions-submit-btn" disabled={addPosition.isPending}>
-                Add Position
+              <Button type="submit" variant="accent" className="btn-block" loading={addPosition.isPending}>
+                {addPosition.isPending ? "Adding..." : "Add Position"}
               </Button>
             </form>
           </DialogContent>
         </Dialog>
 )}
-      </div>
+      </PageHeader>
 
-      {positions.length === 0 ? (
-        <Card className="positions-empty-card">
-          <CardContent className="positions-empty-content">
-            No positions yet. Add positions before assigning employees.
-          </CardContent>
-        </Card>
+      {isLoading ? (
+        <LoadingState label="Loading positions..." />
+      ) : isError ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Could not load positions"
+          description="Something went wrong while fetching your data."
+          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
+        />
+      ) : positions.length === 0 ? (
+        <EmptyState
+          icon={Briefcase}
+          title="No positions yet"
+          description={
+            isReadOnly
+              ? "Positions group employees by role and department."
+              : "Add positions such as Accountant or Engineer, then assign employees to them."
+          }
+          action={
+            !isReadOnly && (
+              <Button variant="accent" onClick={() => setDialogOpen(true)}>
+                <Plus size={16} /> Add Position
+              </Button>
+            )
+          }
+        />
       ) : (
-        <div className="positions-grid">
+        <div className="card-grid">
           {positions.map((pos) => (
-            <Card key={pos._id} className="positions-card">
-              <CardContent className="positions-card-content">
-                <h3 className="positions-card-title">{pos.title}</h3>
-                <p className="positions-card-department">
+            <Card key={pos._id} className="surface-hover">
+              <CardContent className="item-card">
+                <h3 className="item-card-title">{pos.title}</h3>
+                <p className="item-card-text">
                   {pos.department}
                 </p>
 
-                <div className="positions-card-footer" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span className="positions-badge">
-                    {countForPosition(pos._id)} employees
+                <div className="item-card-footer">
+                  <span className="badge badge-accent badge-lg">
+                    {countForPosition(pos._id)} {countForPosition(pos._id) === 1 ? "employee" : "employees"}
                   </span>
                   {!isReadOnly && (
 <span className="row-actions">
@@ -225,17 +239,17 @@ export default function PositionsPage() {
                 if (err) return toast.error(err);
                 updatePosition.mutate();
               }}
-              className="positions-form"
+              className="form-stack"
             >
-              <div className="positions-form-group">
+              <div className="form-field">
                 <Label htmlFor="f20-title">Title</Label>
                 <Input id="f20-title" value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} required />
               </div>
-              <div className="positions-form-group">
+              <div className="form-field">
                 <Label htmlFor="f21-department">Department</Label>
                 <Input id="f21-department" value={editing.department} onChange={(e) => setEditing({ ...editing, department: e.target.value })} required />
               </div>
-              <Button type="submit" className="positions-submit-btn" disabled={updatePosition.isPending}>
+              <Button type="submit" variant="accent" className="btn-block" loading={updatePosition.isPending}>
                 {updatePosition.isPending ? "Saving..." : "Save Changes"}
               </Button>
             </form>

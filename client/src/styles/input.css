@@ -1,14 +1,15 @@
 .input-field {
   display: flex;
-  height: 2.5rem; 
+  height: 2.5rem;
   width: 100%;
-  border-radius: var(--radius); 
+  min-width: 0;
+  border-radius: var(--radius);
   border: 1px solid var(--input);
-  background-color: var(--background);
-  padding: 0.5rem 0.75rem; 
-  font-size: 1rem; 
+  background-color: var(--field);
+  padding: 0.5rem 0.75rem;
+  font-size: 1rem; /* 16px on phones stops iOS from zooming into the field */
   color: var(--foreground);
-  transition: all 0.2s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 @media (min-width: 768px) {
@@ -20,19 +21,21 @@
 .input-field::file-selector-button {
   border: 0;
   background-color: transparent;
-  font-size: 0.875rem; 
-  font-weight: 500; 
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--foreground);
   cursor: pointer;
 }
 
 .input-field::placeholder {
   color: var(--muted-foreground);
+  opacity: 0.8;
 }
 
 .input-field:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px hsla(var(--ring-hsl), 0.25);
 }
 
 .input-field:disabled {

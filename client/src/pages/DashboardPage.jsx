@@ -1,13 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import api from "../services/api";
+import { useAuth } from "../hooks/useAuth";
 
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import { Users, Briefcase, DollarSign, TrendingUp } from "lucide-react";
+import { Button } from "../components/ui/button";
+import { LoadingState } from "../components/ui/spinner";
+import EmptyState from "../components/EmptyState";
+import PageHeader from "../components/PageHeader";
+import { Users, Briefcase, DollarSign, TrendingUp, AlertCircle, UserPlus } from "lucide-react";
 
 import "../styles/dashboard.css";
 
+const money = (n, digits = 0) =>
+  `$${Number(n).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: Math.max(digits, 2) })}`;
+
 export default function DashboardPage() {
-  const { data: employees = [] } = useQuery({
+  const { isReadOnly } = useAuth();
+
+  const employeesQuery = useQuery({
     queryKey: ["employees", "active"], // filtered below, so it must not share the unfiltered ["employees"] cache entry
     queryFn: async () => {
       const res = await api.get("/employees");
@@ -15,7 +26,7 @@ export default function DashboardPage() {
     },
   });
 
-  const { data: positions = [] } = useQuery({
+  const positionsQuery = useQuery({
     queryKey: ["positions"],
     queryFn: async () => {
       const res = await api.get("/positions");
@@ -24,13 +35,20 @@ export default function DashboardPage() {
   });
 
   // Totals come from the server so the 13-month rule and rounding live in one place
-  const { data: summary } = useQuery({
+  const summaryQuery = useQuery({
     queryKey: ["payroll-summary"],
     queryFn: async () => {
       const res = await api.get("/payroll");
       return res.data;
     },
   });
+
+  const employees = employeesQuery.data ?? [];
+  const positions = positionsQuery.data ?? [];
+  const summary = summaryQuery.data;
+
+  const isLoading = employeesQuery.isLoading || positionsQuery.isLoading || summaryQuery.isLoading;
+  const isError = employeesQuery.isError || positionsQuery.isError || summaryQuery.isError;
 
   const months = summary?.monthsPerYear ?? 13;
   const totalMonthly = summary?.totals.gross ?? 0;
@@ -56,29 +74,64 @@ export default function DashboardPage() {
   });
 
   const stats = [
-    { label: "Total Employees", value: employees.length, icon: Users, color: "accent" },
-    { label: "Positions", value: positions.length, icon: Briefcase, color: "success" },
-    { label: "Monthly Payroll", value: `$${totalMonthly.toLocaleString()}`, icon: DollarSign, color: "accent" },
-    { label: `Yearly Payroll (${months}mo)`, value: `$${totalYearly.toLocaleString()}`, icon: TrendingUp, color: "success" },
+    { label: "Total Employees", value: employees.length, icon: Users, tone: "accent" },
+    { label: "Positions", value: positions.length, icon: Briefcase, tone: "success" },
+    { label: "Monthly Payroll", value: money(totalMonthly), icon: DollarSign, tone: "accent" },
+    { label: `Yearly Payroll (${months}mo)`, value: money(totalYearly), icon: TrendingUp, tone: "success" },
   ];
 
-  return (
-    <div className="dashboard-container">
-      <div className="dashboard-header">
-        <h1 className="dashboard-title font-display">Dashboard</h1>
-        <p className="dashboard-subtitle">Payroll overview and workforce summary</p>
-      </div>
+  const header = <PageHeader title="Dashboard" subtitle="Payroll overview and workforce summary" />;
 
-      <div className="dashboard-stats-grid">
+  if (isLoading) {
+    return (
+      <div>
+        {header}
+        <LoadingState label="Loading dashboard..." />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div>
+        {header}
+        <EmptyState
+          icon={AlertCircle}
+          title="Could not load the dashboard"
+          description="Something went wrong while fetching your data. Check your connection and try again."
+          action={
+            <Button
+              variant="outline"
+              onClick={() => {
+                employeesQuery.refetch();
+                positionsQuery.refetch();
+                summaryQuery.refetch();
+              }}
+            >
+              Try again
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  const roles = Object.values(positionCounts);
+
+  return (
+    <div>
+      {header}
+
+      <div className="stat-grid">
         {stats.map((stat) => (
-          <Card key={stat.label} className="dashboard-stat-card">
-            <CardContent className="dashboard-stat-content">
-              <div className="dashboard-stat-icon-box">
-                <stat.icon className={`dashboard-stat-icon icon-${stat.color}`} />
+          <Card key={stat.label} className="stat-card">
+            <CardContent className="stat-content">
+              <div className={`stat-icon-box tone-${stat.tone}`}>
+                <stat.icon size={22} />
               </div>
-              <div>
-                <p className="dashboard-stat-label">{stat.label}</p>
-                <p className="dashboard-stat-value">{stat.value}</p>
+              <div className="stat-text">
+                <p className="stat-label">{stat.label}</p>
+                <p className="stat-value">{stat.value}</p>
               </div>
             </CardContent>
           </Card>
@@ -86,24 +139,40 @@ export default function DashboardPage() {
       </div>
 
       {/* Role breakdown */}
-      <Card className="dashboard-role-card">
+      <Card className="section-gap">
         <CardHeader>
-          <CardTitle className="dashboard-card-title">Employee Roles & Headcount</CardTitle>
+          <CardTitle>Employee Roles & Headcount</CardTitle>
         </CardHeader>
         <CardContent>
-          {Object.values(positionCounts).length === 0 ? (
-            <p className="dashboard-empty-msg">
-              No employees yet. Add employees to see the breakdown.
-            </p>
+          {roles.length === 0 ? (
+            <EmptyState
+              compact
+              icon={Users}
+              title="No employees yet"
+              description={
+                isReadOnly
+                  ? "Once employees are added, the headcount per role shows up here."
+                  : "Add your first employee to see the headcount per role."
+              }
+              action={
+                !isReadOnly && (
+                  <Button asChild variant="accent" size="sm">
+                    <Link to="/employees">
+                      <UserPlus size={16} /> Add employees
+                    </Link>
+                  </Button>
+                )
+              }
+            />
           ) : (
-            <div className="dashboard-role-list">
-              {Object.values(positionCounts).map((pos) => (
-                <div key={pos.title} className="dashboard-role-item">
+            <div className="list-stack">
+              {roles.map((pos) => (
+                <div key={pos.title} className="list-row">
                   <div>
-                    <p className="dashboard-role-title">{pos.title}</p>
-                    <p className="dashboard-role-dept">{pos.department}</p>
+                    <p className="cell-main">{pos.title}</p>
+                    <p className="cell-sub">{pos.department}</p>
                   </div>
-                  <span className="dashboard-role-badge">
+                  <span className="badge badge-accent badge-lg">
                     {pos.count} {pos.count === 1 ? "employee" : "employees"}
                   </span>
                 </div>
@@ -114,23 +183,19 @@ export default function DashboardPage() {
       </Card>
 
       {/* Monthly tax summary */}
-      <Card className="dashboard-tax-card">
+      <Card className="section-gap">
         <CardHeader>
-          <CardTitle className="dashboard-card-title">Tax Summary</CardTitle>
+          <CardTitle>Tax Summary</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="dashboard-tax-grid">
-            <div className="dashboard-tax-box">
-              <p className="dashboard-tax-label">Monthly Tax Obligations</p>
-              <p className="dashboard-tax-value">
-                ${totalTax.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-              </p>
+          <div className="tax-grid">
+            <div className="tax-box">
+              <p className="tax-label">Monthly Tax Obligations</p>
+              <p className="tax-value">{money(totalTax, 2)}</p>
             </div>
-            <div className="dashboard-tax-box">
-              <p className="dashboard-tax-label">Yearly Tax Obligations ({months}mo)</p>
-              <p className="dashboard-tax-value">
-                ${totalYearlyTax.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-              </p>
+            <div className="tax-box">
+              <p className="tax-label">Yearly Tax Obligations ({months}mo)</p>
+              <p className="tax-value">{money(totalYearlyTax, 2)}</p>
             </div>
           </div>
         </CardContent>

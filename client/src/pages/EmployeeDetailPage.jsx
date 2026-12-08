@@ -12,6 +12,8 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { LoadingState } from "../components/ui/spinner";
+import EmptyState from "../components/EmptyState";
 import {
   Dialog,
   DialogContent,
@@ -26,10 +28,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { ArrowLeft, Plus, Pencil, Download } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Download, History, Receipt, UserX } from "lucide-react";
 
 import { toast } from "sonner";
-import "../styles/actions.css"; 
 import "../styles/employee-detail.css";
 
 export default function EmployeeDetailPage() {
@@ -176,103 +177,119 @@ export default function EmployeeDetailPage() {
 
   if (employeeError) {
     return (
-      <div className="employee-detail-page">
+      <div>
         <Button variant="ghost" className="employee-detail-back-btn" onClick={() => navigate("/employees")}>
           <ArrowLeft size={16} /> Back to Employees
         </Button>
-        <p className="employee-detail-loading">Employee not found or could not be loaded.</p>
+        <EmptyState
+          icon={UserX}
+          title="Employee not found"
+          description="This employee does not exist or could not be loaded."
+          action={<Button variant="outline" onClick={() => navigate("/employees")}>Go to employees</Button>}
+        />
       </div>
     );
   }
 
   if (isLoading || !employee) {
-    return <p className="employee-detail-loading">Loading...</p>;
+    return <LoadingState label="Loading employee..." />;
   }
 
   if (payrollError) {
-    return <p className="employee-detail-loading">Could not calculate payroll for this employee.</p>;
+    return (
+      <div>
+        <Button variant="ghost" className="employee-detail-back-btn" onClick={() => navigate("/employees")}>
+          <ArrowLeft size={16} /> Back to Employees
+        </Button>
+        <EmptyState
+          icon={UserX}
+          title="Could not calculate payroll"
+          description="Something went wrong while calculating payroll for this employee."
+        />
+      </div>
+    );
   }
 
   if (!payroll) {
-    return <p className="employee-detail-loading">Loading...</p>;
+    return <LoadingState label="Calculating payroll..." />;
   }
 
   const monthlySalary = payroll.monthly.gross;
   const months = payroll.monthsPerYear;
 
   return (
-    <div className="employee-detail-page">
+    <div>
       <Button variant="ghost" className="employee-detail-back-btn" onClick={() => navigate("/employees")}>
         <ArrowLeft size={16} /> Back to Employees
       </Button>
 
-      <div className="employee-detail-header">
+      <div className="page-header">
         <div>
-          <h1 className="employee-detail-name font-display">
+          <h1 className="page-title font-display">
             {employee.firstName} {employee.lastName}
           </h1>
-          <p className="employee-detail-info">
+          <p className="page-subtitle">
             #{employee.employeeNumber} · {employee.position?.title || "No position"} · {employee.position?.department || ""}
           </p>
         </div>
-        <div className="row-actions">
+        <div className="page-actions">
           <Input
             type="month"
             aria-label="Payslip month"
             value={payslipMonth}
             onChange={(e) => setPayslipMonth(e.target.value)}
-            style={{ width: "10.5rem" }}
+            className="month-input"
           />
-          <Button variant="outline" size="sm" onClick={handlePayslip} disabled={payslipBusy || !payslipMonth}>
-            <Download size={14} /> {payslipBusy ? "Creating..." : "Download payslip"}
+          <Button variant="outline" size="sm" onClick={handlePayslip} disabled={!payslipMonth} loading={payslipBusy}>
+            {!payslipBusy && <Download size={14} />} {payslipBusy ? "Creating..." : "Download payslip"}
           </Button>
-          <span className={`employee-detail-status ${employee.isActive ? "active" : "inactive"}`}>
+          <span className={`badge badge-lg ${employee.isActive ? "badge-success" : "badge-danger"}`}>
             {employee.isActive ? "Active" : "Inactive"}
           </span>
         </div>
       </div>
 
-      <div className="employee-detail-grid">
-        <Card className="employee-detail-card-border">
-          <CardHeader className="employee-detail-card-header-flex">
-            <CardTitle className="employee-detail-card-title">Monthly Breakdown</CardTitle>
+      <div className="detail-grid">
+        <Card>
+          <CardHeader className="card-header-row">
+            <CardTitle>Monthly Breakdown</CardTitle>
           </CardHeader>
-          <CardContent className="employee-detail-card-content">
+          <CardContent className="detail-list">
             <Row label="Gross Salary" value={monthlySalary} />
             <Row label={`Tax (${employee.taxRate}%)`} value={-payroll.monthly.tax} negative />
             {payroll.monthly.deductions.map((d) => (
               <Row key={d.id} label={`${d.name} (${d.percentage}%)`} value={-d.amount} negative />
             ))}
-            <div className="employee-detail-net-wrapper">
+            <div>
               <Row label="Net Salary" value={payroll.monthly.net} bold />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="employee-detail-card-border">
+        <Card>
           <CardHeader>
-            <CardTitle className="employee-detail-card-title">Yearly Breakdown ({months} Months)</CardTitle>
+            <CardTitle>Yearly Breakdown ({months} Months)</CardTitle>
           </CardHeader>
-          <CardContent className="employee-detail-card-content">
+          <CardContent className="detail-list">
             <Row label="Gross Salary" value={payroll.yearly.gross} />
             <Row label="Total Tax" value={-payroll.yearly.tax} negative />
             <Row label="Total Deductions" value={-payroll.yearly.totalDeductions} negative />
-            <div className="employee-detail-net-wrapper">
+            <div>
               <Row label="Net Salary" value={payroll.yearly.net} bold />
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <div className="employee-detail-grid management">
+      <div className="detail-grid section-gap">
         {/* Change salary */}
-        <Card className="employee-detail-card-border">
-          <CardHeader className="employee-detail-card-header-flex">
-            <CardTitle className="employee-detail-card-title">Salary History</CardTitle>
+        <Card>
+          <CardHeader className="card-header-row">
+            <CardTitle>Salary History</CardTitle>
             {!isReadOnly && (
 <Dialog open={salaryDialogOpen} onOpenChange={setSalaryDialogOpen}>
               <DialogTrigger asChild>
-                <Button size="sm" variant="outline" className="employee-detail-action-btn">
+                <Button size="sm" variant="outline">
                   <Pencil size={14} /> Change Salary
                 </Button>
               </DialogTrigger>
@@ -283,25 +300,25 @@ export default function EmployeeDetailPage() {
                   const err = validateSalaryChange({ newSalary, effectiveDate: salaryDate, reason: salaryReason });
                   if (err) return toast.error(err);
                   changeSalary.mutate();
-                }} className="employee-detail-form">
+                }} className="form-stack">
                   <div>
                     <Label>Current Salary</Label>
-                    <p className="employee-detail-current-salary">${monthlySalary.toLocaleString()}</p>
+                    <p className="current-salary">${monthlySalary.toLocaleString()}</p>
                   </div>
-                  <div className="employee-detail-form-spacing">
+                  <div className="form-field">
                     <Label htmlFor="f28-new-monthly-salary">New Monthly Salary</Label>
                     <Input id="f28-new-monthly-salary" type="number" step="0.01" min="0" value={newSalary} onChange={(e) => setNewSalary(e.target.value)} required />
                   </div>
-                  <div className="employee-detail-form-spacing">
+                  <div className="form-field">
                     <Label htmlFor="f29-effective-date-optional-defaults-to-today">Effective Date (optional, defaults to today)</Label>
                     <Input id="f29-effective-date-optional-defaults-to-today" type="date" value={salaryDate} onChange={(e) => setSalaryDate(e.target.value)} />
                   </div>
-                  <div className="employee-detail-form-spacing">
+                  <div className="form-field">
                     <Label htmlFor="f30-reason-optional">Reason (optional)</Label>
                     <Input id="f30-reason-optional" value={salaryReason} onChange={(e) => setSalaryReason(e.target.value)} />
                   </div>
-                  <Button type="submit" className="employee-detail-submit-btn" disabled={changeSalary.isPending}>
-                    Update Salary
+                  <Button type="submit" variant="accent" className="btn-block" loading={changeSalary.isPending}>
+                    {changeSalary.isPending ? "Saving..." : "Update Salary"}
                   </Button>
                 </form>
               </DialogContent>
@@ -310,17 +327,29 @@ export default function EmployeeDetailPage() {
           </CardHeader>
           <CardContent>
             {salaryHistory.length === 0 ? (
-              <p className="employee-detail-empty">No salary changes recorded.</p>
+              <EmptyState
+                compact
+                icon={History}
+                title="No salary changes yet"
+                description={isReadOnly ? "Raises and adjustments will be recorded here." : "Record a raise or adjustment and it will show up here."}
+                action={
+                  !isReadOnly && (
+                    <Button size="sm" variant="outline" onClick={() => setSalaryDialogOpen(true)}>
+                      <Pencil size={14} /> Change Salary
+                    </Button>
+                  )
+                }
+              />
             ) : (
-              <div className="employee-detail-list">
+              <div className="list-stack">
                 {salaryHistory.map((h) => (
-                  <div key={h._id} className="employee-detail-list-item">
+                  <div key={h._id} className="list-row">
                     <div>
-                      <p className="employee-detail-list-main">${Number(h.previousSalary).toLocaleString()} → ${Number(h.newSalary).toLocaleString()}</p>
-                      <p className="employee-detail-subtext">{h.reason || "No reason"}</p>
+                      <p className="cell-main">${Number(h.previousSalary).toLocaleString()} → ${Number(h.newSalary).toLocaleString()}</p>
+                      <p className="cell-sub">{h.reason || "No reason"}</p>
                     </div>
-                    <div className="employee-detail-item-right">
-                      <span className="employee-detail-subtext">{new Date(h.effectiveDate).toLocaleDateString()}</span>
+                    <div className="list-row-end">
+                      <span className="cell-sub">{new Date(h.effectiveDate).toLocaleDateString()}</span>
                       {!isReadOnly && (
 <Button
                         size="sm"
@@ -356,21 +385,21 @@ export default function EmployeeDetailPage() {
                 const err = validateSalaryChange(editingHistory);
                 if (err) return toast.error(err);
                 editSalary.mutate();
-              }} className="employee-detail-form">
-                <div className="employee-detail-form-spacing">
+              }} className="form-stack">
+                <div className="form-field">
                   <Label htmlFor="f31-new-monthly-salary">New Monthly Salary</Label>
                   <Input id="f31-new-monthly-salary" type="number" step="0.01" min="0" value={editingHistory.newSalary} onChange={(e) => setEditingHistory({ ...editingHistory, newSalary: e.target.value })} required />
                 </div>
-                <div className="employee-detail-form-spacing">
+                <div className="form-field">
                   <Label htmlFor="f32-effective-date">Effective Date</Label>
                   <Input id="f32-effective-date" type="date" value={editingHistory.effectiveDate} onChange={(e) => setEditingHistory({ ...editingHistory, effectiveDate: e.target.value })} required />
                 </div>
-                <div className="employee-detail-form-spacing">
+                <div className="form-field">
                   <Label htmlFor="f33-reason-optional">Reason (optional)</Label>
                   <Input id="f33-reason-optional" value={editingHistory.reason} onChange={(e) => setEditingHistory({ ...editingHistory, reason: e.target.value })} />
                 </div>
-                <Button type="submit" className="employee-detail-submit-btn" disabled={editSalary.isPending}>
-                  Save Changes
+                <Button type="submit" variant="accent" className="btn-block" loading={editSalary.isPending}>
+                  {editSalary.isPending ? "Saving..." : "Save Changes"}
                 </Button>
               </form>
             )}
@@ -378,13 +407,13 @@ export default function EmployeeDetailPage() {
         </Dialog>
 
         {/* Deductions */}
-        <Card className="employee-detail-card-border">
-          <CardHeader className="employee-detail-card-header-flex">
-            <CardTitle className="employee-detail-card-title">Deductions</CardTitle>
+        <Card>
+          <CardHeader className="card-header-row">
+            <CardTitle>Deductions</CardTitle>
             {!isReadOnly && (
 <Dialog open={deductionDialogOpen} onOpenChange={setDeductionDialogOpen}>
               <DialogTrigger asChild>
-                <Button size="sm" variant="outline" className="employee-detail-action-btn">
+                <Button size="sm" variant="outline">
                   <Plus size={14} /> Add Deduction
                 </Button>
               </DialogTrigger>
@@ -400,8 +429,8 @@ export default function EmployeeDetailPage() {
                   });
                   if (err) return toast.error(err);
                   addDeduction.mutate();
-                }} className="employee-detail-form">
-                  <div className="employee-detail-form-spacing">
+                }} className="form-stack">
+                  <div className="form-field">
                     <Label htmlFor="f37-deduction-type">Deduction Type</Label>
                     <Select value={deductionForm.deduction_type_id} onValueChange={(v) => setDeductionForm({ ...deductionForm, deduction_type_id: v })}>
                       <SelectTrigger id="f37-deduction-type"><SelectValue placeholder="Select type" /></SelectTrigger>
@@ -412,20 +441,20 @@ export default function EmployeeDetailPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="employee-detail-form-spacing">
+                  <div className="form-field">
                     <Label htmlFor="f34-percentage">Percentage (%)</Label>
                     <Input id="f34-percentage" type="number" step="0.01" value={deductionForm.percentage} onChange={(e) => setDeductionForm({ ...deductionForm, percentage: e.target.value })} required />
                   </div>
-                  <div className="employee-detail-form-spacing">
+                  <div className="form-field">
                     <Label htmlFor="f35-start-date">Start Date</Label>
                     <Input id="f35-start-date" type="date" value={deductionForm.start_date} onChange={(e) => setDeductionForm({ ...deductionForm, start_date: e.target.value })} required />
                   </div>
-                  <div className="employee-detail-form-spacing">
+                  <div className="form-field">
                     <Label htmlFor="f36-end-date-optional">End Date (optional)</Label>
                     <Input id="f36-end-date-optional" type="date" value={deductionForm.end_date} onChange={(e) => setDeductionForm({ ...deductionForm, end_date: e.target.value })} />
                   </div>
-                  <Button type="submit" className="employee-detail-submit-btn" disabled={addDeduction.isPending}>
-                    Add Deduction
+                  <Button type="submit" variant="accent" className="btn-block" loading={addDeduction.isPending}>
+                    {addDeduction.isPending ? "Adding..." : "Add Deduction"}
                   </Button>
                 </form>
               </DialogContent>
@@ -434,20 +463,32 @@ export default function EmployeeDetailPage() {
           </CardHeader>
           <CardContent>
             {deductions.length === 0 ? (
-              <p className="employee-detail-empty">No deductions active.</p>
+              <EmptyState
+                compact
+                icon={Receipt}
+                title="No deductions"
+                description={isReadOnly ? "Pension, housing and other deductions will be listed here." : "Add pension, housing or other deductions for this employee."}
+                action={
+                  !isReadOnly && (
+                    <Button size="sm" variant="outline" onClick={() => setDeductionDialogOpen(true)}>
+                      <Plus size={14} /> Add Deduction
+                    </Button>
+                  )
+                }
+              />
             ) : (
-              <div className="employee-detail-list">
+              <div className="list-stack">
                 {deductions.map((d) => (
-                  <div key={d._id} className="employee-detail-list-item">
+                  <div key={d._id} className="list-row">
                     <div>
-                      <p className="employee-detail-item-name">{d.deductionType?.name}</p>
-                      <p className="employee-detail-subtext">
+                      <p className="cell-main">{d.deductionType?.name}</p>
+                      <p className="cell-sub">
                         {new Date(d.startDate).toLocaleDateString()} {d.endDate ? `→ ${ new Date(d.endDate).toLocaleDateString()}` : "(ongoing)"}
                       </p>
                     </div>
-                    <div className="employee-detail-item-right">
-                      <p className="employee-detail-item-name">{d.percentage}%</p>
-                      <span className={`employee-detail-status-small ${d.isActive && !(d.endDate && new Date(d.endDate) < new Date()) ? "active" : "ended"}`}>
+                    <div className="list-row-end">
+                      <p className="cell-main">{d.percentage}%</p>
+                      <span className={`badge ${d.isActive && !(d.endDate && new Date(d.endDate) < new Date()) ? "badge-success" : ""}`}>
                         {d.isActive && !(d.endDate && new Date(d.endDate) < new Date()) ? "Active" : "Ended"}
                       </span>
                     </div>
@@ -464,11 +505,9 @@ export default function EmployeeDetailPage() {
 
 function Row({ label, value, negative, bold }) {
   return (
-    <div className="employee-detail-row">
-      <span className={`employee-detail-row-label ${bold ? "bold" : "muted"}`}>
-        {label}
-      </span>
-      <span className={`employee-detail-row-value ${bold ? "bold" : "medium"} ${negative ? "negative" : "primary"}`}>
+    <div className={`detail-row${bold ? " detail-row-total" : ""}`}>
+      <span className="detail-row-label">{label}</span>
+      <span className={`detail-row-value${negative ? " negative" : ""}`}>
         {negative ? "−" : ""}${Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: 2 })}
       </span>
     </div>

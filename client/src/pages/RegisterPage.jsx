@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader } from "../components/ui/card";
 
 import { Lock, Mail, User, AlertCircle } from "lucide-react";
 
+import ThemeToggle from "../components/ThemeToggle";
 import "../styles/login.css";
 
 export default function RegisterPage() {
@@ -54,6 +55,7 @@ export default function RegisterPage() {
 
   return (
     <div className="login-page">
+      <ThemeToggle className="login-theme-toggle" />
       <div className="login-container animate-fade-in">
         <div className="login-header">
           <div className="login-logo">
@@ -71,8 +73,8 @@ export default function RegisterPage() {
           <CardContent>
             <form onSubmit={handleSubmit} className="login-form">
               {error && (
-                <div className="login-error">
-                  <AlertCircle className="login-error-icon" size={16} />
+                <div className="form-error" role="alert">
+                  <AlertCircle size={16} />
                   {error}
                 </div>
               )}
@@ -116,6 +118,7 @@ export default function RegisterPage() {
                   <Input
                     id="password"
                     type="password"
+                    autoComplete="new-password"
                     placeholder="At least 8 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -126,7 +129,7 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <Button type="submit" className="login-submit" disabled={loading}>
+              <Button type="submit" variant="accent" className="btn-block" loading={loading}>
                 {loading ? "Creating account..." : "Sign Up"}
               </Button>
             </form>

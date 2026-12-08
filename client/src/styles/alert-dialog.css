@@ -1,11 +1,9 @@
-/* Overlay */
 .alert-dialog-overlay {
   position: fixed;
   inset: 0;
-  z-index: 50;
-  background-color: rgba(0, 0, 0, 0.8);
-  backdrop-filter: blur(4px); 
-  transition: opacity 0.2s ease-out;
+  z-index: 60;
+  background-color: rgba(2, 6, 23, 0.65);
+  backdrop-filter: blur(3px);
 }
 
 .alert-dialog-overlay[data-state="open"] {
@@ -13,58 +11,49 @@
 }
 
 .alert-dialog-overlay[data-state="closed"] {
-  opacity: 0;
-  pointer-events: none;
+  animation: fade-out 0.15s ease-in;
 }
 
-/* Content */
 .alert-dialog-content {
   position: fixed;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%) scale(1);
-  z-index: 50;
+  translate: -50% -50%;
+  z-index: 60;
   display: grid;
-  width: 100%;
-  max-width: 32rem; 
-  gap: 1rem; 
+  width: calc(100% - 1.5rem);
+  max-width: 28rem;
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  gap: 1rem;
   border: 1px solid var(--border);
-  background-color: var(--background);
-  padding: 1.5rem;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); 
-  transition: transform 0.2s ease-out, opacity 0.2s ease-out;
+  border-radius: var(--radius-lg);
+  background-color: var(--card);
+  color: var(--card-foreground);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-lg);
 }
 
 @media (min-width: 640px) {
   .alert-dialog-content {
-    border-radius: var(--radius); 
+    padding: 1.5rem;
   }
 }
 
 .alert-dialog-content[data-state="open"] {
-  animation: fade-in 0.2s ease-out;
+  animation: fade-in 0.2s ease-out, zoom-in 0.2s ease-out;
 }
 
 .alert-dialog-content[data-state="closed"] {
-  opacity: 0;
-  transform: translate(-50%, -48%) scale(0.95);
+  animation: fade-out 0.15s ease-in, zoom-out 0.15s ease-in;
 }
 
-/* Header */
 .alert-dialog-header {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  text-align: center;
 }
 
-@media (min-width: 640px) {
-  .alert-dialog-header {
-    text-align: left;
-  }
-}
-
-/* Footer */
 .alert-dialog-footer {
   display: flex;
   flex-direction: column-reverse;
@@ -75,30 +64,16 @@
   .alert-dialog-footer {
     flex-direction: row;
     justify-content: flex-end;
-    gap: 0.5rem;
   }
 }
 
-/* Title */
 .alert-dialog-title {
-  font-size: 1.125rem; 
+  font-size: 1.125rem;
   font-weight: 600;
   color: var(--foreground);
 }
 
-/* Description */
 .alert-dialog-description {
-  font-size: 0.875rem; 
+  font-size: 0.875rem;
   color: var(--muted-foreground);
-}
-
-/* Cancel */
-.alert-dialog-cancel {
-  margin-top: 0.5rem;
-}
-
-@media (min-width: 640px) {
-  .alert-dialog-cancel {
-    margin-top: 0;
-  }
 }

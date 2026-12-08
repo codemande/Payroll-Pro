@@ -4,20 +4,30 @@
   width: 100%;
   border-radius: var(--radius);
   border: 1px solid var(--input);
-  background-color: var(--background);
+  background-color: var(--field);
   padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
+  font-size: 1rem;
   line-height: 1.25rem;
   color: var(--foreground);
+  resize: vertical;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+@media (min-width: 768px) {
+  .textarea {
+    font-size: 0.875rem;
+  }
 }
 
 .textarea::placeholder {
   color: var(--muted-foreground);
+  opacity: 0.8;
 }
 
 .textarea:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px hsla(var(--ring-hsl), 0.25);
 }
 
 .textarea:disabled {

@@ -1,222 +1,39 @@
-.employee-detail-page {
-  padding: 0; 
-}
-
-.employee-detail-loading {
+.employee-detail-back-btn {
+  margin-bottom: 1rem;
+  margin-left: -0.5rem;
   color: var(--muted-foreground);
 }
 
-.employee-detail-back-btn {
-  margin-bottom: 1rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--muted-foreground) !important;
-}
-
-.employee-detail-header {
-  margin-bottom: 1.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.employee-detail-name {
-  font-size: 1.875rem;
-  font-weight: 700;
+.employee-detail-back-btn:hover {
   color: var(--foreground);
 }
 
-.employee-detail-info {
-  margin-top: 0.25rem;
-  color: var(--muted-foreground);
-}
-
-.employee-detail-status {
-  border-radius: 9999px;
-  padding: 0.25rem 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-}
-
-.employee-detail-status.active {
-  background-color: hsla(var(--success-hsl), 0.15);
-  color: hsl(var(--success-hsl));
-}
-
-.employee-detail-status.inactive {
-  background-color: hsla(var(--destructive-hsl), 0.15);
-  color: var(--destructive);
-}
-
-.employee-detail-grid {
+.detail-grid {
   display: grid;
   gap: 1.25rem;
-  margin-bottom: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-@media (min-width: 1024px) {
-  .employee-detail-grid {
+@media (min-width: 1100px) {
+  .detail-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.employee-detail-grid.management {
-  margin-top: 1.5rem;
+.month-input.input-field {
+  width: 10.5rem;
 }
 
-.employee-detail-card-border {
-  border: 1px solid hsla(var(--border-hsl), 0.5) !important;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+@media (max-width: 639px) {
+  .month-input.input-field {
+    flex: 1 1 8rem;
+    width: auto;
+  }
 }
 
-.employee-detail-card-header-flex {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.employee-detail-card-title {
-  font-size: 1rem; 
-}
-
-.employee-detail-card-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.employee-detail-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.employee-detail-row-label {
-  font-size: 0.875rem; 
-}
-
-.employee-detail-row-label.muted {
-  color: var(--muted-foreground);
-}
-
-.employee-detail-row-label.bold {
-  font-weight: 600;
-  color: var(--foreground);
-}
-
-.employee-detail-row-value {
-  font-size: 0.875rem; 
-}
-
-.employee-detail-row-value.medium {
-  font-weight: 500;
-}
-
-.employee-detail-row-value.primary {
-  color: var(--foreground);
-}
-
-.employee-detail-row-value.negative {
-  color: var(--destructive);
-}
-
-.employee-detail-row-value.bold {
-  color: var(--foreground);
-  font-size: 1.125rem; 
-  font-weight: 700;
-}
-
-.employee-detail-net-wrapper {
-  border-top: 1px solid var(--border);
-  padding-top: 0.75rem;
-  margin-top: 0.25rem;
-}
-
-.employee-detail-action-btn {
-  gap: 0.375rem;
-}
-
-.employee-detail-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.employee-detail-form-spacing {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-
-.employee-detail-submit-btn {
-  width: 100%;
-  background-color: var(--accent) !important;
-  color: var(--accent-foreground) !important;
-}
-
-.employee-detail-submit-btn:hover {
-  background-color: hsla(var(--accent-hsl), 0.9) !important;
-}
-
-.employee-detail-current-salary {
+.current-salary {
+  margin-top: 0.375rem;
   font-size: 1.125rem;
   font-weight: 600;
   color: var(--foreground);
-}
-
-.employee-detail-empty {
-  font-size: 0.875rem;
-  color: var(--muted-foreground);
-}
-
-.employee-detail-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.employee-detail-list-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-radius: 0.5rem;
-  background-color: hsla(var(--muted-hsl), 0.5);
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-}
-
-.employee-detail-list-main {
-  color: var(--foreground);
-}
-
-.employee-detail-subtext {
-  font-size: 0.75rem;
-  color: var(--muted-foreground);
-}
-
-.employee-detail-item-name {
-  font-weight: 500;
-  color: var(--foreground);
-}
-
-.employee-detail-item-right {
-  text-align: right;
-}
-
-.employee-detail-status-small {
-  font-size: 0.75rem;
-}
-
-.employee-detail-status-small.active {
-  color: hsl(var(--success-hsl));
-}
-
-.employee-detail-status-small.ended {
-  color: var(--muted-foreground);
 }

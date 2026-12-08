@@ -1,28 +1,22 @@
-.center-screen {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 100vh;
-  color: hsl(var(--muted-foreground));
-}
-
 .access-denied {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100vh;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 1rem;
   text-align: center;
-  gap: 10px;
-  color: hsl(var(--foreground));
+  gap: 0.75rem;
+  color: var(--foreground);
 }
 
 .access-denied h2 {
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 600;
-  color: hsl(var(--foreground));
+  color: var(--foreground);
 }
 
 .access-denied p {
-  color: hsl(var(--muted-foreground));
+  color: var(--muted-foreground);
 }

@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader } from "../components/ui/card";
 
 import { Lock, Mail, AlertCircle, Eye } from "lucide-react";
 
+import ThemeToggle from "../components/ThemeToggle";
 import "../styles/login.css";
 
 export default function LoginPage() {
@@ -18,6 +19,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -38,14 +40,17 @@ export default function LoginPage() {
   const handleDemo = async () => {
     setError("");
     setLoading(true);
+    setDemoLoading(true);
     const result = await signInDemo();
     if (result.error) setError(result.error);
     else navigate("/");
     setLoading(false);
+    setDemoLoading(false);
   };
 
   return (
     <div className="login-page">
+      <ThemeToggle className="login-theme-toggle" />
       <div className="login-container animate-fade-in">
         {/* Header */}
         <div className="login-header">
@@ -69,8 +74,8 @@ export default function LoginPage() {
           <CardContent>
             <form onSubmit={handleSubmit} className="login-form">
               {error && (
-                <div className="login-error">
-                  <AlertCircle className="login-error-icon" size={16} />
+                <div className="form-error" role="alert">
+                  <AlertCircle size={16} />
                   {error}
                 </div>
               )}
@@ -83,6 +88,7 @@ export default function LoginPage() {
                   <Input
                     id="email"
                     type="email"
+                    autoComplete="username"
                     placeholder="admin@company.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -100,6 +106,7 @@ export default function LoginPage() {
                   <Input
                     id="password"
                     type="password"
+                    autoComplete="current-password"
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -109,18 +116,14 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <Button
-                type="submit"
-                className="login-submit"
-                disabled={loading}
-              >
-                {loading ? "Signing in..." : "Sign In"}
+              <Button type="submit" variant="accent" className="btn-block" loading={loading && !demoLoading} disabled={loading}>
+                {loading && !demoLoading ? "Signing in..." : "Sign In"}
               </Button>
             </form>
 
             <div className="login-divider"><span>or</span></div>
-            <Button type="button" variant="outline" className="login-demo" onClick={handleDemo} disabled={loading}>
-              <Eye size={16} /> Try the demo
+            <Button type="button" variant="outline" className="btn-block" onClick={handleDemo} disabled={loading} loading={demoLoading}>
+              {!demoLoading && <Eye size={16} />} {demoLoading ? "Starting demo..." : "Try the demo"}
             </Button>
             <p className="login-demo-hint">Read-only tour with sample data. No sign-up needed.</p>
           </CardContent>

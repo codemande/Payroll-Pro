@@ -1,139 +1,214 @@
-/* Google Fonts */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap');
+/* =====================================================================
+   Payroll Pro design system: tokens, base styles, animations.
 
-/* =========================
-   ROOT DESIGN TOKENS
-========================= */
+   Colours are stored as comma separated HSL triplets (--x-hsl) so they
+   can be used with an alpha channel: hsla(var(--x-hsl), 0.5).
+   The plain --x variables are the same colours as ready-to-use values.
+   Dark mode is the .dark class on <html> (set by next-themes).
+===================================================================== */
+
 :root {
-  --background: hsl(220 20% 97%);
-  --foreground: hsl(220 30% 10%);
+  color-scheme: light;
 
-  --card: hsl(0 0% 100%);
-  --card-foreground: hsl(220 30% 10%);
+  --background-hsl: 220, 20%, 97%;
+  --foreground-hsl: 220, 30%, 10%;
 
-  --popover: hsl(0 0% 100%);
-  --popover-foreground: hsl(220 30% 10%);
+  --card-hsl: 0, 0%, 100%;
+  --card-foreground-hsl: 220, 30%, 10%;
+  --popover-hsl: 0, 0%, 100%;
+  --popover-foreground-hsl: 220, 30%, 10%;
+  --field-hsl: 0, 0%, 100%; /* input / select background */
 
-  --primary: hsl(220 60% 20%);
-  --primary-foreground: hsl(45 100% 96%);
+  --primary-hsl: 220, 60%, 20%;
+  --primary-foreground-hsl: 45, 100%, 96%;
 
-  --secondary: hsl(220 15% 92%);
-  --secondary-foreground: hsl(220 30% 20%);
+  --secondary-hsl: 220, 15%, 92%;
+  --secondary-foreground-hsl: 220, 30%, 20%;
 
-  --muted: hsl(220 15% 94%);
   --muted-hsl: 220, 15%, 94%;
-  --muted-foreground: hsl(220 10% 50%);
+  --muted-foreground-hsl: 220, 10%, 40%;
 
-  --accent: hsl(38 90% 55%);
   --accent-hsl: 38, 90%, 55%;
-  --accent-foreground: hsl(220 60% 12%);
+  --accent-foreground-hsl: 220, 60%, 12%;
+  --accent-text-hsl: 30, 90%, 28%; /* amber text that stays readable on a light surface */
 
-  --destructive: hsl(0 72% 51%);  
-  --destructive-foreground: hsl(0 0% 100%);
-  --border: hsl(220 15% 90%);
-  --border-hsl: 220, 15%, 90%;
-  --input: hsl(220 15% 90%);
-  --ring: hsl(220 60% 20%);
+  --destructive-hsl: 0, 72%, 51%;
+  --destructive-foreground-hsl: 0, 0%, 100%;
+  --destructive-text-hsl: 0, 70%, 40%;
+
+  --success-hsl: 152, 60%, 40%;
+  --success-text-hsl: 152, 70%, 25%;
+
+  --border-hsl: 220, 15%, 88%;
+  --input-hsl: 220, 15%, 80%;
+  --ring-hsl: 220, 60%, 35%;
+
+  /* Sidebar (dark in both themes) */
+  --sidebar-background-hsl: 220, 60%, 12%;
+  --sidebar-foreground-hsl: 220, 15%, 85%;
+  --sidebar-primary-hsl: 38, 90%, 55%;
+  --sidebar-accent-hsl: 220, 50%, 18%;
+  --sidebar-accent-foreground-hsl: 220, 15%, 92%;
+  --sidebar-border-hsl: 220, 40%, 20%;
+  --sidebar-muted-hsl: 220, 15%, 60%;
+
+  --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 10px -2px rgba(15, 23, 42, 0.1), 0 2px 4px -2px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 20px 40px -12px rgba(15, 23, 42, 0.25);
 
   --radius: 0.5rem;
-
-  --success: hsl(152 60% 40%);
-  --success-hsl: 152, 60%, 40%;
-  --success-foreground: hsl(0 0% 100%);
-  --warning: hsl(38 92% 50%);
-  --warning-foreground: hsl(38 90% 10%);
-
-  /* Sidebar */
-  --sidebar-background: hsl(220 60% 12%);
-  --sidebar-foreground: hsl(220 15% 85%);
-  --sidebar-primary: hsl(38 90% 55%);
-  --sidebar-primary-foreground: hsl(220 60% 12%);
-  --sidebar-accent: hsl(220 50% 18%);
-  --sidebar-accent-foreground: hsl(220 15% 90%);
-  --sidebar-border: hsl(220 40% 20%);
-  --sidebar-ring: hsl(38 90% 55%);
-  --sidebar-muted: hsl(220 20% 40%);
+  --radius-lg: 0.75rem;
 }
 
-/* =========================
-   DARK MODE TOKENS
-========================= */
 .dark {
-  --background: hsl(220 30% 6%);
-  --foreground: hsl(220 15% 90%);
+  color-scheme: dark;
 
-  --card: hsl(220 30% 10%);
-  --card-foreground: hsl(220 15% 90%);
+  --background-hsl: 220, 30%, 6%;
+  --foreground-hsl: 220, 15%, 92%;
 
-  --popover: hsl(220 30% 10%);
-  --popover-foreground: hsl(220 15% 90%);
+  --card-hsl: 220, 28%, 10%;
+  --card-foreground-hsl: 220, 15%, 92%;
+  --popover-hsl: 220, 28%, 11%;
+  --popover-foreground-hsl: 220, 15%, 92%;
+  --field-hsl: 220, 30%, 7%;
 
-  --primary: hsl(38 90% 55%);
-  --primary-foreground: hsl(220 60% 8%);
+  --primary-hsl: 38, 90%, 55%;
+  --primary-foreground-hsl: 220, 60%, 8%;
 
-  --secondary: hsl(220 25% 16%);
-  --secondary-foreground: hsl(220 15% 85%);
+  --secondary-hsl: 220, 25%, 16%;
+  --secondary-foreground-hsl: 220, 15%, 88%;
 
-  --muted: hsl(220 25% 14%);
   --muted-hsl: 220, 25%, 14%;
-  --muted-foreground: hsl(220 10% 55%);
+  --muted-foreground-hsl: 220, 10%, 62%;
 
-  --accent: hsl(38 90% 55%);
   --accent-hsl: 38, 90%, 55%;
-  --accent-foreground: hsl(220 60% 8%);
+  --accent-foreground-hsl: 220, 60%, 8%;
+  --accent-text-hsl: 38, 92%, 62%;
 
-  --destructive: hsl(0 62.8% 30.6%);
-  --destructive-foreground: hsl(210 40% 98%);
+  --destructive-hsl: 0, 65%, 48%;
+  --destructive-foreground-hsl: 0, 0%, 100%;
+  --destructive-text-hsl: 0, 85%, 70%;
 
-  --border: hsl(220 25% 18%);
-  --border-hsl: 220, 25%, 18%;
-  --input: hsl(220 25% 18%);
-  --ring: hsl(38 90% 55%);
+  --success-hsl: 152, 55%, 42%;
+  --success-text-hsl: 152, 55%, 58%;
 
-  --sidebar-background: hsl(220 40% 8%);
-  --sidebar-foreground: hsl(220 15% 85%);
-  --sidebar-primary: hsl(38 90% 55%);
-  --sidebar-primary-foreground: hsl(220 60% 8%);
-  --sidebar-accent: hsl(220 35% 14%);
-  --sidebar-accent-foreground: hsl(220 15% 90%);
-  --sidebar-border: hsl(220 30% 14%);
-  --sidebar-ring: hsl(38 90% 55%);
-  --sidebar-muted: hsl(220 15% 45%);
+  --border-hsl: 220, 25%, 19%;
+  --input-hsl: 220, 22%, 26%;
+  --ring-hsl: 38, 90%, 55%;
 
-  --success-hsl: 152, 60%, 40%;
+  --sidebar-background-hsl: 220, 40%, 8%;
+  --sidebar-accent-hsl: 220, 35%, 14%;
+  --sidebar-border-hsl: 220, 30%, 15%;
+
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 10px -2px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 20px 40px -12px rgba(0, 0, 0, 0.7);
+}
+
+/* Ready-to-use colour values built from the triplets above */
+:root,
+.dark {
+  --background: hsl(var(--background-hsl));
+  --foreground: hsl(var(--foreground-hsl));
+  --card: hsl(var(--card-hsl));
+  --card-foreground: hsl(var(--card-foreground-hsl));
+  --popover: hsl(var(--popover-hsl));
+  --popover-foreground: hsl(var(--popover-foreground-hsl));
+  --field: hsl(var(--field-hsl));
+  --primary: hsl(var(--primary-hsl));
+  --primary-foreground: hsl(var(--primary-foreground-hsl));
+  --secondary: hsl(var(--secondary-hsl));
+  --secondary-foreground: hsl(var(--secondary-foreground-hsl));
+  --muted: hsl(var(--muted-hsl));
+  --muted-foreground: hsl(var(--muted-foreground-hsl));
+  --accent: hsl(var(--accent-hsl));
+  --accent-foreground: hsl(var(--accent-foreground-hsl));
+  --accent-text: hsl(var(--accent-text-hsl));
+  --destructive: hsl(var(--destructive-hsl));
+  --destructive-foreground: hsl(var(--destructive-foreground-hsl));
+  --destructive-text: hsl(var(--destructive-text-hsl));
+  --success: hsl(var(--success-hsl));
+  --success-text: hsl(var(--success-text-hsl));
+  --border: hsl(var(--border-hsl));
+  --input: hsl(var(--input-hsl));
+  --ring: hsl(var(--ring-hsl));
+
+  --sidebar-background: hsl(var(--sidebar-background-hsl));
+  --sidebar-foreground: hsl(var(--sidebar-foreground-hsl));
+  --sidebar-primary: hsl(var(--sidebar-primary-hsl));
+  --sidebar-accent: hsl(var(--sidebar-accent-hsl));
+  --sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground-hsl));
+  --sidebar-border: hsl(var(--sidebar-border-hsl));
+  --sidebar-muted: hsl(var(--sidebar-muted-hsl));
 }
 
 /* =========================
-   GLOBAL RESET
+   RESET + BASE
 ========================= */
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  border-color: hsl(var(--border));
+  border-color: var(--border);
 }
 
-/* =========================
-   BODY STYLES
-========================= */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  font-family: 'Inter', system-ui, sans-serif;
-  background: hsl(var(--background));
-  color: hsl(var(--foreground));
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--background);
+  color: var(--foreground);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* =========================
-   TYPOGRAPHY UTILITIES
-========================= */
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: hsla(var(--accent-hsl), 0.35);
+}
+
 .font-display {
-  font-family: 'Playfair Display', serif;
+  font-family: "Playfair Display", Georgia, serif;
 }
 
-/* =========================
-   CONTAINER UTILITY
-========================= */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
 .container {
   max-width: 1400px;
   margin: 0 auto;
@@ -141,52 +216,51 @@ body {
 }
 
 /* =========================
-   ANIMATIONS
+   ANIMATIONS (single source)
 ========================= */
 @keyframes fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-@keyframes slide-in {
-  from {
-    opacity: 0;
-    transform: translateX(-12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+@keyframes fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
-@keyframes accordion-down {
-  from {
-    height: 0;
-  }
-  to {
-    height: var(--radix-accordion-content-height);
-  }
+@keyframes zoom-in {
+  from { transform: scale(0.96); }
+  to { transform: scale(1); }
 }
 
-@keyframes accordion-up {
-  from {
-    height: var(--radix-accordion-content-height);
-  }
-  to {
-    height: 0;
-  }
+@keyframes zoom-out {
+  from { transform: scale(1); }
+  to { transform: scale(0.96); }
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 .animate-fade-in {
-  animation: fade-in 0.4s ease-out;
+  animation: rise-in 0.35s ease-out;
 }
 
-.animate-slide-in {
-  animation: slide-in 0.3s ease-out;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .spinner {
+    animation-duration: 1.2s !important;
+    animation-iteration-count: infinite !important;
+  }
 }

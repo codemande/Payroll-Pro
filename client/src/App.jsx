@@ -1,4 +1,6 @@
+import { ThemeProvider } from "next-themes";
 import { Toaster as Sonner } from "./components/ui/sonner";
+import { LoadingState } from "./components/ui/spinner";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
@@ -22,7 +24,7 @@ const queryClient = new QueryClient();
 function ProtectedRoute({ children }) {
   const { user, isAdmin, isReadOnly, loading, signOut } = useAuth();
 
-  if (loading) return <div className="center-screen">Loading...</div>;
+  if (loading) return <LoadingState page label="Loading PayrollPro..." />;
 
   if (!user) return <Navigate to="/login" replace />;
 
@@ -41,7 +43,7 @@ function ProtectedRoute({ children }) {
 function AppRoutes() {
   const { user, loading } = useAuth();
 
-  if (loading) return <div className="center-screen">Loading...</div>;
+  if (loading) return <LoadingState page label="Loading PayrollPro..." />;
 
   return (
     <Routes>
@@ -107,17 +109,19 @@ function AppRoutes() {
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Sonner />
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="payrollpro-theme" disableTransitionOnChange>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <Sonner />
 
-        <BrowserRouter>
-          <AuthProvider>
-            <AppRoutes />
-          </AuthProvider>
-        </BrowserRouter>
-      </TooltipProvider>
-    </QueryClientProvider>
+          <BrowserRouter>
+            <AuthProvider>
+              <AppRoutes />
+            </AuthProvider>
+          </BrowserRouter>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }
 

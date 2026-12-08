@@ -1,0 +1,588 @@
+/* =====================================================================
+   Shared building blocks used by every page.
+   Page header, surfaces, badges, spinner, empty state, forms, tables.
+===================================================================== */
+
+/* ---------- Page shell ---------- */
+.page-header {
+  margin-bottom: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.page-title {
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--foreground);
+}
+
+.page-subtitle {
+  margin-top: 0.25rem;
+  color: var(--muted-foreground);
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.toolbar .input-field[type="month"] {
+  width: 10.5rem;
+}
+
+.section-gap {
+  margin-top: 1.5rem;
+}
+
+/* ---------- Surfaces ---------- */
+.surface {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-sm);
+}
+
+.surface-hover {
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.surface-hover:hover {
+  box-shadow: var(--shadow-md);
+  border-color: hsla(var(--accent-hsl), 0.5);
+}
+
+.card-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 640px) {
+  .card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.item-card {
+  padding: 1.25rem;
+}
+
+.item-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.item-card-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.item-card-text {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.item-card-footer {
+  margin-top: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.inset-box {
+  margin-top: 0.75rem;
+  border-radius: var(--radius);
+  background-color: hsla(var(--muted-hsl), 0.7);
+  padding: 0.5rem 0.75rem;
+}
+
+.inset-label {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.inset-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+/* ---------- Badges ---------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 9999px;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.badge-success {
+  background-color: hsla(var(--success-hsl), 0.16);
+  color: var(--success-text);
+}
+
+.badge-danger {
+  background-color: hsla(var(--destructive-hsl), 0.14);
+  color: var(--destructive-text);
+}
+
+.badge-accent {
+  background-color: hsla(var(--accent-hsl), 0.18);
+  color: var(--accent-text);
+}
+
+.badge-lg {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+/* ---------- Loading indicator (spinner, no skeletons) ---------- */
+.spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  border: 2px solid hsla(var(--muted-foreground-hsl), 0.3);
+  border-top-color: var(--accent);
+  animation: spin 0.7s linear infinite;
+}
+
+.spinner-sm {
+  width: 1rem;
+  height: 1rem;
+}
+
+.spinner-lg {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-width: 3px;
+}
+
+/* Spinner inside a coloured button inherits the text colour */
+.btn .spinner {
+  width: 1rem;
+  height: 1rem;
+  border-color: currentColor;
+  border-top-color: transparent;
+  opacity: 0.85;
+}
+
+.loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 4rem 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.loading-state-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 1rem;
+}
+
+.loading-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+/* ---------- Empty state ---------- */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 3rem 1.5rem;
+  text-align: center;
+  border: 1px dashed var(--input);
+  border-radius: var(--radius-lg);
+  background-color: hsla(var(--card-hsl), 0.6);
+}
+
+.empty-state-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-bottom: 0.5rem;
+  border-radius: 50%;
+  background-color: hsla(var(--accent-hsl), 0.16);
+  color: var(--accent-text);
+}
+
+.empty-state-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.empty-state-text {
+  max-width: 28rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.empty-state-action {
+  margin-top: 0.75rem;
+}
+
+/* Compact variant for use inside cards */
+.empty-state-compact {
+  padding: 1.5rem 1rem;
+  border-style: dashed;
+  background: transparent;
+}
+
+.empty-state-compact .empty-state-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.empty-state-compact .empty-state-title {
+  font-size: 0.9375rem;
+}
+
+/* ---------- Forms and dialogs ---------- */
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 560px) {
+  .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .form-grid .col-span-2 {
+    grid-column: span 2 / span 2;
+  }
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.form-hint {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.checkbox-row input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--accent);
+}
+
+.form-error {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius);
+  background-color: hsla(var(--destructive-hsl), 0.12);
+  color: var(--destructive-text);
+  padding: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.form-error svg {
+  flex-shrink: 0;
+}
+
+/* ---------- Data table (turns into stacked cards on phones) ---------- */
+.table-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.data-table th {
+  padding: 0.75rem 1rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  background-color: hsla(var(--muted-hsl), 0.7);
+  border-bottom: 1px solid var(--border);
+}
+
+.data-table td {
+  padding: 0.75rem 1rem;
+  vertical-align: middle;
+}
+
+.data-table tbody tr {
+  border-bottom: 1px solid hsla(var(--border-hsl), 0.7);
+  transition: background-color 0.15s;
+}
+
+.data-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.data-table tbody tr:hover {
+  background-color: hsla(var(--muted-hsl), 0.5);
+}
+
+.cell-main {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.cell-sub {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.text-left { text-align: left; }
+.text-right { text-align: right; }
+.text-center { text-align: center; }
+.font-medium { font-weight: 500; }
+.text-muted { color: var(--muted-foreground); }
+.tabular { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 767px) {
+  .table-wrap {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .data-table,
+  .data-table tbody {
+    display: block;
+  }
+
+  .data-table thead {
+    display: none;
+  }
+
+  .data-table tbody tr {
+    display: block;
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background-color: var(--card);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .data-table tbody tr:last-child {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .data-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.4rem 0.75rem;
+    text-align: right;
+  }
+
+  .data-table td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+
+  .data-table td.cell-title {
+    justify-content: flex-start;
+    text-align: left;
+    padding-top: 0.5rem;
+  }
+
+  .data-table td.cell-title::before {
+    display: none;
+  }
+
+  .data-table td.cell-actions {
+    justify-content: flex-end;
+    border-top: 1px solid hsla(var(--border-hsl), 0.7);
+    margin-top: 0.25rem;
+    padding-top: 0.5rem;
+  }
+
+  .data-table td.cell-actions::before {
+    display: none;
+  }
+}
+
+/* ---------- Icon actions on rows and cards ---------- */
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.icon-action {
+  color: var(--muted-foreground);
+}
+
+.icon-action:hover {
+  color: var(--foreground);
+}
+
+.icon-action-danger:hover {
+  background-color: hsla(var(--destructive-hsl), 0.14);
+  color: var(--destructive-text);
+}
+
+/* ---------- Detail rows (label left, value right) ---------- */
+.detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.875rem;
+}
+
+.detail-row-label {
+  color: var(--muted-foreground);
+}
+
+.detail-row-value {
+  font-weight: 500;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.detail-row-value.negative {
+  color: var(--destructive-text);
+}
+
+.detail-row-total {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.detail-row-total .detail-row-label {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.detail-row-total .detail-row-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+/* ---------- Lists inside cards ---------- */
+.list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: var(--radius);
+  background-color: hsla(var(--muted-hsl), 0.7);
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.list-row-end {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: right;
+}
+
+/* ---------- Mobile tweaks ---------- */
+@media (max-width: 639px) {
+  .page-title {
+    font-size: 1.5rem;
+  }
+
+  .page-header .page-actions .btn,
+  .page-header > .btn {
+    flex: 1 1 auto;
+  }
+
+  .toolbar .btn,
+  .toolbar .input-field[type="month"] {
+    flex: 1 1 100%;
+    width: auto;
+  }
+}
+
+.item-card-actions {
+  margin-top: 0.5rem;
+  margin-left: -0.5rem;
+}

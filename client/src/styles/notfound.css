@@ -1,39 +1,26 @@
-/* Container */
 .notfound-container {
+  position: relative;
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
   align-items: center;
   justify-content: center;
-  background-color: var(--muted);
+  padding: 1rem;
+  background-color: var(--background);
 }
 
-/* Content */
+.notfound-theme-toggle {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
+
 .notfound-content {
-  text-align: center;
+  width: 100%;
+  max-width: 28rem;
 }
 
-/* Title */
-.notfound-title {
-  margin-bottom: 1rem;
-  font-size: 2.25rem; 
-  font-weight: 700;
-  color: var(--foreground);
-}
-
-/* Text */
-.notfound-text {
-  margin-bottom: 1rem;
-  font-size: 1.25rem; 
-  color: var(--muted-foreground);
-}
-
-/* Link */
-.notfound-link {
-  color: var(--primary);
-  text-decoration: underline;
-  transition: opacity 0.2s;
-}
-
-.notfound-link:hover {
-  opacity: 0.9;
+.notfound-content .empty-state {
+  background-color: var(--card);
+  box-shadow: var(--shadow-sm);
 }

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 
@@ -8,9 +9,13 @@ import {
   Receipt,
   LogOut,
   ChevronRight,
+  Menu,
+  X,
+  Eye,
 } from "lucide-react";
 
 import { Button } from "../components/ui/button";
+import ThemeToggle from "./ThemeToggle";
 import "../styles/layout.css";
 
 const navItems = [
@@ -23,23 +28,65 @@ const navItems = [
 export default function AppLayout({ children }) {
   const { signOut, user, isReadOnly } = useAuth();
   const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Close the phone menu after navigating
+  useEffect(() => {
+    setMenuOpen(false); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [location.pathname]);
+
+  // Escape closes the menu, and the page behind it must not scroll while it is open
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [menuOpen]);
 
   return (
     <div className="layout-container">
-      {/* Sidebar */}
-      <aside className="sidebar">
-        {/* Logo Section */}
+      {/* Top bar (phones and tablets) */}
+      <header className="mobile-topbar">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="mobile-topbar-btn"
+          onClick={() => setMenuOpen(true)}
+          aria-label="Open menu"
+          aria-expanded={menuOpen}
+          aria-controls="app-sidebar"
+        >
+          <Menu size={20} />
+        </Button>
+        <Link to="/" className="mobile-topbar-brand">
+          <img src="/payroll-logo-transparent.svg" alt="" className="mobile-topbar-logo" />
+          <span className="font-display">PayrollPro</span>
+        </Link>
+        <ThemeToggle className="mobile-topbar-btn" />
+      </header>
+
+      {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
+
+      {/* Sidebar (fixed on desktop, slide-in drawer on phones) */}
+      <aside id="app-sidebar" className={`sidebar${menuOpen ? " open" : ""}`} aria-label="Main navigation">
         <div className="sidebar-header">
-          {/* <div className="sidebar-logo-box">
-            <Receipt className="sidebar-logo-icon" size={16} />
-          </div> */}
-          <img src="/payroll-logo-transparent.svg" alt="payroll logo" className="sidebar-logo"/>
-          <span className="sidebar-logo-text font-display">
-            PayrollPro
-          </span>
+          <img src="/payroll-logo-transparent.svg" alt="" className="sidebar-logo" />
+          <span className="sidebar-logo-text font-display">PayrollPro</span>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="sidebar-close"
+            onClick={() => setMenuOpen(false)}
+            aria-label="Close menu"
+          >
+            <X size={18} />
+          </Button>
         </div>
 
-        {/* Navigation Section */}
         <nav className="sidebar-nav">
           {navItems.map((item) => {
             const isActive = item.path === "/" ? location.pathname === "/" : location.pathname.startsWith(item.path);
@@ -48,42 +95,40 @@ export default function AppLayout({ children }) {
                 key={item.path}
                 to={item.path}
                 className={`sidebar-nav-link ${isActive ? "active" : "inactive"}`}
+                aria-current={isActive ? "page" : undefined}
               >
-                <item.icon className="sidebar-nav-icon" size={16} />
+                <item.icon className="sidebar-nav-icon" size={18} />
                 {item.label}
-                {isActive && (
-                  <ChevronRight className="sidebar-nav-chevron" size={16} />
-                )}
+                {isActive && <ChevronRight className="sidebar-nav-chevron" size={16} />}
               </Link>
             );
           })}
         </nav>
 
-        {/* Footer Section */}
         <div className="sidebar-footer">
-          <div className="sidebar-user-email">
-            {user?.email}
+          <div className="sidebar-user">
+            <div className="sidebar-user-email" title={user?.email}>
+              {user?.email}
+            </div>
+            <ThemeToggle className="sidebar-theme-toggle" />
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={signOut}
-            className="sidebar-logout-btn"
-          >
-            <LogOut className="sidebar-logout-icon" size={16} />
+          <Button variant="ghost" size="sm" onClick={signOut} className="sidebar-logout-btn">
+            <LogOut size={16} />
             Sign Out
           </Button>
         </div>
       </aside>
 
-      {/* Main Content Area */}
       <main className="main-content">
         {isReadOnly && (
           <div className="demo-banner" role="status">
-            <strong>Demo mode: read-only.</strong> Browse everything, download payslips and export CSV. Changes are disabled.
+            <Eye size={16} aria-hidden="true" />
+            <span>
+              <strong>Demo mode: read-only.</strong> Browse everything, download payslips and export CSV. Changes are disabled.
+            </span>
           </div>
         )}
-        <div className="main-content-inner animate-fade-in">
+        <div className="main-content-inner animate-fade-in" key={location.pathname}>
           {children}
         </div>
       </main>

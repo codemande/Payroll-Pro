@@ -1,8 +1,9 @@
 .toaster.group .sonner-toast {
-  background-color: var(--background);
-  color: var(--foreground);
+  background-color: var(--popover);
+  color: var(--popover-foreground);
   border: 1px solid var(--border);
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
 }
 
 .sonner-toast .sonner-description {

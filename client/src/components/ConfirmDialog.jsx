@@ -8,8 +8,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "./ui/alert-dialog";
+import { Spinner } from "./ui/spinner";
 
-import "../styles/actions.css";
 
 // Generic "are you sure?" dialog. Stays open until the caller closes it (e.g. after the request finishes).
 export default function ConfirmDialog({
@@ -31,13 +31,14 @@ export default function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            className="confirm-delete-btn"
+            variant="destructive"
             disabled={pending}
             onClick={(e) => {
               e.preventDefault();
               onConfirm();
             }}
           >
+            {pending && <Spinner size="sm" />}
             {pending ? "Working..." : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

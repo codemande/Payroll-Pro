@@ -7,7 +7,10 @@ import { useAuth } from "../hooks/useAuth";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Card, CardContent } from "../components/ui/card";
+import { LoadingState } from "../components/ui/spinner";
+import EmptyState from "../components/EmptyState";
+import PageHeader from "../components/PageHeader";
 import {
   Dialog,
   DialogContent,
@@ -16,14 +19,12 @@ import {
   DialogTrigger,
 } from "../components/ui/dialog";
 import { Textarea } from "../components/ui/textarea";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Receipt, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
 import { validateDeductionType } from "../lib/validation";
 
-import "../styles/deductions.css";
-import "../styles/actions.css";
 
 export default function DeductionsPage() {
   const { isReadOnly } = useAuth();
@@ -37,7 +38,7 @@ export default function DeductionsPage() {
     defaultPercentage: "",
   });
 
-  const { data: deductionTypes = [] } = useQuery({
+  const { data: deductionTypes = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["deduction-types"],
     queryFn: async () => {
       const res = await api.get("/deduction-types");
@@ -102,19 +103,12 @@ export default function DeductionsPage() {
   });
 
   return (
-    <div className="deductions-container">
-      <div className="deductions-header">
-        <div>
-          <h1 className="deductions-title font-display">Deduction Types</h1>
-          <p className="deductions-subtitle">
-            Manage housing, pension, insurance and other deductions
-          </p>
-        </div>
-
+    <div>
+      <PageHeader title="Deduction Types" subtitle="Manage housing, pension, insurance and other deductions">
         {!isReadOnly && (
 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="deductions-add-btn">
+            <Button variant="accent">
               <Plus size={16} /> Add Deduction Type
             </Button>
           </DialogTrigger>
@@ -131,9 +125,9 @@ export default function DeductionsPage() {
                 if (err) return toast.error(err);
                 addType.mutate();
               }}
-              className="deductions-form"
+              className="form-stack"
             >
-              <div className="deductions-form-item">
+              <div className="form-field">
                 <Label htmlFor="f22-name">Name</Label>
                 <Input id="f22-name"
                   value={form.name}
@@ -145,7 +139,7 @@ export default function DeductionsPage() {
                 />
               </div>
 
-              <div className="deductions-form-item">
+              <div className="form-field">
                 <Label htmlFor="f23-description">Description</Label>
                 <Textarea id="f23-description"
                   value={form.description}
@@ -156,7 +150,7 @@ export default function DeductionsPage() {
                 />
               </div>
 
-              <div className="deductions-form-item">
+              <div className="form-field">
                 <Label htmlFor="f24-default-percentage">Default Percentage (%)</Label>
                 <Input id="f24-default-percentage"
                   type="number"
@@ -172,50 +166,66 @@ export default function DeductionsPage() {
                 />
               </div>
 
-              <Button type="submit" className="deductions-submit-btn" disabled={addType.isPending}>
-                Add Deduction Type
+              <Button type="submit" variant="accent" className="btn-block" loading={addType.isPending}>
+                {addType.isPending ? "Adding..." : "Add Deduction Type"}
               </Button>
             </form>
           </DialogContent>
         </Dialog>
 )}
-      </div>
+      </PageHeader>
 
-      {deductionTypes.length === 0 ? (
-        <Card className="deductions-empty-card">
-          <CardContent className="deductions-empty-content">
-            No deduction types yet. Add types like Housing, Pension, or Insurance.
-          </CardContent>
-        </Card>
+      {isLoading ? (
+        <LoadingState label="Loading deduction types..." />
+      ) : isError ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Could not load deduction types"
+          description="Something went wrong while fetching your data."
+          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
+        />
+      ) : deductionTypes.length === 0 ? (
+        <EmptyState
+          icon={Receipt}
+          title="No deduction types yet"
+          description={
+            isReadOnly
+              ? "Deduction types such as Housing, Pension or Insurance are listed here."
+              : "Add types like Housing, Pension or Insurance, then apply them to employees."
+          }
+          action={
+            !isReadOnly && (
+              <Button variant="accent" onClick={() => setDialogOpen(true)}>
+                <Plus size={16} /> Add Deduction Type
+              </Button>
+            )
+          }
+        />
       ) : (
-        <div className="deductions-grid">
+        <div className="card-grid">
           {deductionTypes.map((dt) => (
-            <Card key={dt._id} className="deduction-card">
-              <CardContent className="deduction-card-content">
-                <div className="deduction-card-top">
+            <Card key={dt._id} className="surface-hover">
+              <CardContent className="item-card">
+                <div className="item-card-top">
                   <div>
-                    <h3 className="deduction-name">{dt.name}</h3>
+                    <h3 className="item-card-title">{dt.name}</h3>
                     {dt.description && (
-                      <p className="deduction-desc">{dt.description}</p>
+                      <p className="item-card-text">{dt.description}</p>
                     )}
                   </div>
 
-                  <span
-                    className={`deduction-status-badge ${
-                      dt.isActive !== false ? "active" : "inactive"
-                    }`}
-                  >
+                  <span className={`badge ${dt.isActive !== false ? "badge-success" : ""}`}>
                     {dt.isActive !== false ? "Active" : "Inactive"}
                   </span>
                 </div>
 
-                <div className="deduction-rate-box">
-                  <p className="deduction-rate-label">Default Rate</p>
-                  <p className="deduction-rate-value">{dt.defaultPercentage}%</p>
+                <div className="inset-box">
+                  <p className="inset-label">Default Rate</p>
+                  <p className="inset-value">{dt.defaultPercentage}%</p>
                 </div>
 
                 {!isReadOnly && (
-<div className="row-actions">
+<div className="row-actions item-card-actions">
                   <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit deduction type" title="Edit"
                     onClick={() =>
                       setEditing({
@@ -254,21 +264,21 @@ export default function DeductionsPage() {
                 if (err) return toast.error(err);
                 updateType.mutate();
               }}
-              className="deductions-form"
+              className="form-stack"
             >
-              <div className="deductions-form-item">
+              <div className="form-field">
                 <Label htmlFor="f25-name">Name</Label>
                 <Input id="f25-name" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
               </div>
-              <div className="deductions-form-item">
+              <div className="form-field">
                 <Label htmlFor="f26-description">Description</Label>
                 <Textarea id="f26-description" value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
               </div>
-              <div className="deductions-form-item">
+              <div className="form-field">
                 <Label htmlFor="f27-default-percentage">Default Percentage (%)</Label>
                 <Input id="f27-default-percentage" type="number" step="0.01" min="0" max="100" value={editing.defaultPercentage} onChange={(e) => setEditing({ ...editing, defaultPercentage: e.target.value })} required />
               </div>
-              <div className="deductions-form-item checkbox-row">
+              <div className="checkbox-row">
                 <input
                   id="dt-active"
                   type="checkbox"
@@ -277,7 +287,7 @@ export default function DeductionsPage() {
                 />
                 <Label htmlFor="dt-active">Active (inactive types can't be added to employees)</Label>
               </div>
-              <Button type="submit" className="deductions-submit-btn" disabled={updateType.isPending}>
+              <Button type="submit" variant="accent" className="btn-block" loading={updateType.isPending}>
                 {updateType.isPending ? "Saving..." : "Save Changes"}
               </Button>
             </form>
