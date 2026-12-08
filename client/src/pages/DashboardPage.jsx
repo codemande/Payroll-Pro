@@ -8,12 +8,12 @@ import { Button } from "../components/ui/button";
 import { LoadingState } from "../components/ui/spinner";
 import EmptyState from "../components/EmptyState";
 import PageHeader from "../components/PageHeader";
+import DashboardChartsSection from "../components/charts/DashboardChartsSection";
+import { money } from "../lib/chartFormat";
 import { Users, Briefcase, DollarSign, TrendingUp, AlertCircle, UserPlus } from "lucide-react";
 
 import "../styles/dashboard.css";
 
-const money = (n, digits = 0) =>
-  `$${Number(n).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: Math.max(digits, 2) })}`;
 
 export default function DashboardPage() {
   const { isReadOnly } = useAuth();
@@ -137,6 +137,8 @@ export default function DashboardPage() {
           </Card>
         ))}
       </div>
+
+      <DashboardChartsSection />
 
       {/* Role breakdown */}
       <Card className="section-gap">

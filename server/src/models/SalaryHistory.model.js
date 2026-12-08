@@ -1,4 +1,4 @@
-import { supabase, unwrap, isUuid } from "../config/db.js";
+import { supabase, unwrap, isUuid, fetchAll } from "../config/db.js";
 
 const toSalaryHistory = (r) =>
   r && {
@@ -27,6 +27,12 @@ const SalaryHistory = {
     return toSalaryHistory(
       unwrap(await supabase.from("salary_history").insert({ employee_id: employeeId, ...toRow(body) }).select().single())
     );
+  },
+
+  // Every record for every employee (used by the dashboard overview)
+  async findAll() {
+    const rows = await fetchAll(() => supabase.from("salary_history").select("*").order("created_at").order("id"));
+    return rows.map(toSalaryHistory);
   },
 
   async findByEmployee(employeeId) {

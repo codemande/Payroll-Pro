@@ -1,5 +1,7 @@
 import Employee from "../models/Employee.model.js";
 import EmployeeDeduction from "../models/EmployeeDeduction.model.js";
+import SalaryHistory from "../models/SalaryHistory.model.js";
+import { buildPayrollOverview } from "../utils/payrollOverview.js";
 import { syncEmployeeSalary } from "../utils/salarySync.js";
 import { calculatePayroll } from "../utils/payrollCalculator.js";
 import { computePayroll } from "../utils/payrollMath.js";
@@ -98,4 +100,29 @@ const getPayrollSummary = async (req, res) => {
   }
 };
 
-export { getEmployeePayroll, getPayrollSummary };
+// GET /api/payroll/overview[?months=12]
+// Numbers for the dashboard charts: payroll cost per month, headcount by position, deductions by type.
+const getPayrollOverview = async (req, res) => {
+  try {
+    let months = 12;
+    if (req.query.months !== undefined) {
+      months = Number(req.query.months);
+      if (!Number.isInteger(months) || months < 1 || months > 24) {
+        return res.status(400).json({ message: "months must be a whole number from 1 to 24" });
+      }
+    }
+
+    const [employees, deductions, salaryHistory] = await Promise.all([
+      Employee.find(),
+      EmployeeDeduction.findAllActive(),
+      SalaryHistory.findAll(),
+    ]);
+
+    res.json(buildPayrollOverview({ employees, deductions, salaryHistory, months, monthsPerYear: MONTHS_PER_YEAR }));
+  } catch (error) {
+    console.error("Payroll overview error:", error);
+    res.status(500).json({ message: "Failed to load the payroll overview" });
+  }
+};
+
+export { getEmployeePayroll, getPayrollSummary, getPayrollOverview };

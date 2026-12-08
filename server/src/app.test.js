@@ -78,6 +78,7 @@ const PROTECTED = [
   ["PUT", "/api/deduction-types/00000000-0000-0000-0000-000000000000"],
   ["DELETE", "/api/deduction-types/00000000-0000-0000-0000-000000000000"],
   ["GET", "/api/payroll"],
+  ["GET", "/api/payroll/overview"],
   ["GET", "/api/payroll/00000000-0000-0000-0000-000000000000"],
 ];
 
@@ -128,6 +129,7 @@ for (const path of [
   "/api/positions",
   "/api/deduction-types",
   "/api/payroll",
+  "/api/payroll/overview",
 ]) {
   test(`viewer: GET ${path} is allowed (not 401/403)`, async () => {
     const res = await call("GET", path, { cookie: cookieFor(VIEWER_ID) });
@@ -184,4 +186,20 @@ test("logout is public and clears the cookie", async () => {
 test("unknown API paths -> 404", async () => {
   const res = await call("GET", "/api/nope");
   assert.equal(res.status, 404);
+});
+
+test("payroll overview: an empty database still answers with a well-formed 200 (viewer)", async () => {
+  const res = await call("GET", "/api/payroll/overview", { cookie: cookieFor(VIEWER_ID) });
+  assert.equal(res.status, 200);
+  const out = await res.json();
+  assert.equal(out.months.length, 12);
+  assert.deepEqual(out.headcountByPosition, []);
+  assert.deepEqual(out.deductionsBreakdown.items, []);
+});
+
+test("payroll overview: bad months value -> 400", async () => {
+  for (const m of ["0", "25", "abc", "1.5"]) {
+    const res = await call("GET", `/api/payroll/overview?months=${m}`, { cookie: cookieFor(ADMIN_ID) });
+    assert.equal(res.status, 400, `months=${m}`);
+  }
 });
