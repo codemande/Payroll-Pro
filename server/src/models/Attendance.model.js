@@ -4,9 +4,10 @@ export const toRecord = (r) => r && { id: r.id, employeeId: r.employee_id, date:
 
 const Attendance = {
   // Marks between two dates (inclusive). `statuses` limits the kinds (payroll only needs "absent").
-  async findInRange(from, to, { statuses } = {}) {
+  async findInRange(from, to, { statuses, employeeId } = {}) {
     const rows = await fetchAll(() => {
       let q = supabase.from("attendance_records").select("*").gte("work_date", from).lte("work_date", to);
+      if (employeeId) q = q.eq("employee_id", employeeId);
       if (statuses?.length === 1) q = q.eq("status", statuses[0]);
       else if (statuses?.length) q = q.in("status", statuses);
       return q.order("work_date").order("id");

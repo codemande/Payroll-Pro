@@ -5,6 +5,7 @@ import auth from "../middleware/authMiddleware.js";
 import canView from "../middleware/viewerMiddleware.js";
 import deductionRoutes from "./deductionRoutes.js";
 import SalaryHistoryRoutes from "../routes/salaryHistoryRoutes.js";
+import portalAccountRoutes from "./portalAccountRoutes.js";
 
 const router = express.Router();
 
@@ -24,5 +25,6 @@ router.delete("/:id", auth, admin, deleteEmployee );
 // Nested Routes
 router.use("/:id/deductions", auth, canView, deductionRoutes);
 router.use("/:id/salary-history", auth, canView, SalaryHistoryRoutes);
+router.use("/:id/portal-account", auth, portalAccountRoutes); // each route inside picks canView or admin
 
 export default router;

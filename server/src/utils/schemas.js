@@ -71,3 +71,35 @@ export const leaveRequestSchema = {
 export const leaveDecisionSchema = {
   note: { type: "string", label: "Note", max: 500, nullable: true },
 };
+
+// ---- Employee portal ----
+const PASSWORD_RULE = { type: "string", min: 8, max: 72, noTrim: true }; // bcrypt only uses 72 bytes
+
+export const portalAccountSchema = {
+  email: { type: "string", label: "Login email", max: 254, email: true },
+  password: { ...PASSWORD_RULE, label: "Password" },
+};
+
+export const changePasswordSchema = {
+  currentPassword: { type: "string", label: "Current password", required: true, max: 72, noTrim: true },
+  newPassword: { ...PASSWORD_RULE, label: "New password", required: true },
+};
+
+export const portalAccountUpdateSchema = {
+  isActive: { type: "boolean", label: "Active status", required: true },
+};
+
+export const myProfileSchema = {
+  phone: { type: "string", label: "Phone", max: 30, nullable: true },
+};
+
+// What a phone number may contain (digits, spaces and + - ( ) .), at least 7 digits
+export const PHONE_RE = /^\+?[\d\s().-]{7,30}$/;
+
+// The employee's own leave request: the employee is never taken from the body.
+export const myLeaveRequestSchema = {
+  leaveTypeId: leaveRequestSchema.leaveTypeId,
+  startDate: leaveRequestSchema.startDate,
+  endDate: leaveRequestSchema.endDate,
+  reason: leaveRequestSchema.reason,
+};

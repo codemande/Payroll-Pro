@@ -125,6 +125,21 @@ const PayrollRun = {
     return rows[0] ? { run, line: toLine(rows[0]) } : null;
   },
 
+  // Every payslip line stored for one employee across LOCKED runs only, newest month first: [{ run, line }].
+  // Filtering by employee_id happens in the database query, so other employees' lines are never loaded.
+  async lockedLinesForEmployee(employeeId) {
+    if (!isUuid(employeeId)) return [];
+    const [locked, rows] = await Promise.all([
+      this.listLocked(),
+      fetchAll(() => supabase.from("payroll_run_lines").select("*").eq("employee_id", employeeId).order("id")),
+    ]);
+    const runs = new Map(locked.map((r) => [r.id, r]));
+    return rows
+      .filter((l) => runs.has(l.run_id))
+      .map((l) => ({ run: runs.get(l.run_id), line: toLine(l) }))
+      .sort((a, b) => b.run.period.localeCompare(a.run.period));
+  },
+
   async findLockedByPeriod(period) {
     return toRun(
       unwrap(await supabase.from("payroll_runs").select("*").eq("period", period).eq("status", "locked").maybeSingle())

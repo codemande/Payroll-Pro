@@ -29,7 +29,7 @@ export const installFakeSupabase = (tables, { unique = {} } = {}) => {
       }
       const lk = /^(i?like)\.(.*)$/.exec(val);
       if (lk) {
-        const re = new RegExp("^" + decodeURIComponent(lk[2]).replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*") + "$", lk[1] === "ilike" ? "i" : "");
+        const re = new RegExp("^" + lk[2].replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*") + "$", lk[1] === "ilike" ? "i" : "");
         if (!re.test(String(row[key] ?? ""))) return false;
       }
       const inn = /^in\.\((.*)\)$/.exec(val);
@@ -156,6 +156,17 @@ export const installFakeSupabase = (tables, { unique = {} } = {}) => {
 
     if (method === "DELETE") {
       for (const t of targets) rows.splice(rows.indexOf(t), 1);
+      if (table === "users") {
+        // on delete cascade: a login's profile, roles and portal account go with it (migrations 001 and 006)
+        const gone = new Set(targets.map((t) => t.id));
+        for (const child of ["roles", "profiles", "employee_accounts"]) {
+          if (tables[child]) tables[child] = tables[child].filter((r) => !gone.has(r.user_id));
+        }
+      }
+      if (table === "employees") {
+        const gone = new Set(targets.map((t) => t.id));
+        if (tables.employee_accounts) tables.employee_accounts = tables.employee_accounts.filter((r) => !gone.has(r.employee_id));
+      }
       if (table === "payroll_runs") {
         const gone = new Set(targets.map((t) => t.id));
         tables.payroll_run_lines = (tables.payroll_run_lines || []).filter((l) => !gone.has(l.run_id)); // on delete cascade

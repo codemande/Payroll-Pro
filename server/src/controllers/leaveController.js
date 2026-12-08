@@ -383,6 +383,7 @@ const getLeaveSummary = async (req, res) => {
 };
 
 export {
+  checkRequest, sendCheckError, // also used by the employee portal (controllers/meController.js)
   getLeaveTypes, createLeaveType, updateLeaveType, deleteLeaveType,
   getLeaveRequests, createLeaveRequest, updateLeaveRequest, approveLeaveRequest, rejectLeaveRequest, deleteLeaveRequest,
   getLeaveBalances, getLeaveSummary, bulkLeaveRequests,

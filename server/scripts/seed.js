@@ -9,10 +9,20 @@
 // What counts as "demo data": employees numbered EMP-1001 to EMP-10xx whose email ends in @example.com
 // (their deductions, salary history, leave requests and attendance marks go with them), the older SEED-xxxx employees from the first version
 // of this script, plus the demo positions and deduction types listed below, but only when nothing else uses them.
-// Users, profiles and roles (your admin account) are never read or changed.
+// Your admin account is never read or changed. Demo employee portal logins (see create-demo-employee) are removed
+// together with the demo employee they belong to.
+//
+// It also locks payroll runs for the last three full months (only months that have no run yet), so the employee
+// portal and the Payroll Runs page have payslips to show. A locked run can never be changed or deleted, so
+// --reset leaves those runs alone. Demo employees get the same id every time (made from their number), so after
+// a --reset the payslips in those runs still belong to them.
 import "dotenv/config";
+import crypto from "node:crypto";
 import readline from "node:readline/promises";
 import { supabase, unwrap } from "../src/config/db.js";
+import PayrollRun from "../src/models/PayrollRun.model.js";
+import { takeSnapshot } from "../src/controllers/payrollRunController.js";
+import { MONTHS_PER_YEAR } from "../src/config/payroll.js";
 import { validate } from "../src/utils/validators.js";
 import {
   employeeSchema,
@@ -38,6 +48,16 @@ for (const a of args) {
 const LEGACY_PREFIX = "SEED-"; // employee numbers made by the first version of this script
 const DEMO_EMAIL_DOMAIN = "@example.com"; // every demo employee has an email on this domain
 const employeeNumber = (i) => `EMP-${1000 + i}`; // EMP-1001, EMP-1002, ...
+
+// A stable id for each demo employee (a UUID made from their number), so re-creating them after --reset gives the same
+// ids and the locked payroll runs made earlier still point at the right people.
+const demoEmployeeId = (number) => {
+  const h = crypto.createHash("sha1").update(`payroll-pro-demo-employee:${number}`).digest();
+  h[6] = (h[6] & 0x0f) | 0x50; // version 5
+  h[8] = (h[8] & 0x3f) | 0x80; // RFC 4122 variant
+  const x = h.subarray(0, 16).toString("hex");
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
+};
 
 const POSITIONS = [
   { title: "Chief Executive Officer", department: "Executive", range: [1800000, 2600000] },
@@ -154,11 +174,24 @@ const confirmTarget = async () => {
 const removeLegacy = async () =>
   unwrap(await supabase.from("employees").delete().like("employee_number", `${LEGACY_PREFIX}%`).select("id")).length;
 
+// Portal logins of the demo employees (the demo employee account) are removed with them. Needs migration 006; skipped if it has not been run.
+const removeDemoPortalLogins = async (numbers) => {
+  const emps = unwrap(await supabase.from("employees").select("id").in("employee_number", numbers).ilike("email", `%${DEMO_EMAIL_DOMAIN}`));
+  if (!emps.length) return;
+  const { data, error } = await supabase.from("employee_accounts").select("user_id").in("employee_id", emps.map((e) => e.id));
+  if (error) {
+    if (["42P01", "PGRST205"].includes(error.code)) return; // portal table not created yet
+    throw error;
+  }
+  if (data.length) unwrap(await supabase.from("users").delete().in("id", data.map((r) => r.user_id)));
+};
+
 const clean = async () => {
   // Deleting an employee also deletes their deductions and salary history (ON DELETE CASCADE).
   // An employee is only removed if its number is on the demo list AND its email is a demo email,
   // so a real employee who happens to have the number EMP-1001 is left alone.
   const numbers = Array.from({ length: EMPLOYEE_COUNT }, (_, i) => employeeNumber(i + 1));
+  await removeDemoPortalLogins(numbers);
   const removedEmployees =
     unwrap(
       await supabase.from("employees").delete().in("employee_number", numbers).ilike("email", `%${DEMO_EMAIL_DOMAIN}`).select("id")
@@ -408,6 +441,24 @@ const seedLeaveAndAttendance = async (employees) => {
   };
 };
 
+// Locks a payroll run for each of the last three full months that has none yet, so payslips exist.
+// Uses the same calculation as "Create run" + "Lock" on the Payroll Runs page (attendance and leave included).
+const seedPayrollRuns = async () => {
+  const created = [];
+  for (let back = 3; back >= 1; back--) {
+    const asOf = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 15));
+    const period = asOf.toISOString().slice(0, 7);
+    if (await PayrollRun.findByPeriod(period)) continue; // already run (draft or locked): leave it alone
+    const snapshot = await takeSnapshot(asOf);
+    if (!snapshot.lines.length) continue;
+    const user = { id: null, email: "payroll.admin@example.com" };
+    const run = await PayrollRun.create({ period, snapshot, monthsPerYear: MONTHS_PER_YEAR, user });
+    await PayrollRun.lock(run.id, user);
+    created.push(period);
+  }
+  return created;
+};
+
 const seed = async () => {
   const legacy = await removeLegacy();
   if (legacy) console.log(`Removed ${legacy} older SEED-xxxx demo employees so they are not duplicated.`);
@@ -429,6 +480,7 @@ const seed = async () => {
   for (const e of employees) {
     const number = employeeNumber(e.index);
     const existing = unwrap(await supabase.from("employees").select("email").eq("employee_number", number).maybeSingle());
+    const isNew = !existing;
     if (existing && !String(existing.email || "").toLowerCase().endsWith(DEMO_EMAIL_DOMAIN)) {
       throw new Error(`Employee number ${number} already belongs to a real employee. Nothing more was changed; remove or renumber that employee first.`);
     }
@@ -455,6 +507,7 @@ const seed = async () => {
         .from("employees")
         .upsert(
           {
+            ...(isNew ? { id: demoEmployeeId(number) } : {}), // only on insert: an existing row keeps the id it has
             employee_number: body.employeeNumber,
             first_name: body.firstName,
             last_name: body.lastName,
@@ -529,6 +582,7 @@ const seed = async () => {
   }
 
   const leaveStats = await seedLeaveAndAttendance(employees);
+  const lockedRuns = await seedPayrollRuns();
 
   const inactive = employees.filter((e) => !e.active).length;
   console.log(
@@ -541,6 +595,11 @@ const seed = async () => {
     `Leave: ${LEAVE_TYPES.length} leave types, ${leaveStats.requests} requests ` +
       `(${leaveStats.approved} approved, ${leaveStats.pending} pending, ${leaveStats.rejected} rejected), ` +
       `${leaveStats.attendance} attendance marks over the last ${ATTENDANCE_MONTHS} months.`
+  );
+  console.log(
+    lockedRuns.length
+      ? `Payroll: locked runs created for ${lockedRuns.join(", ")}.`
+      : "Payroll: the last three months already have payroll runs, so none were added."
   );
 };
 

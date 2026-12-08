@@ -21,7 +21,7 @@ import { Button } from "../components/ui/button";
 import ThemeToggle from "./ThemeToggle";
 import "../styles/layout.css";
 
-const navItems = [
+const adminNavItems = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/" },
   { label: "Employees", icon: Users, path: "/employees" },
   { label: "Positions", icon: Briefcase, path: "/positions" },
@@ -31,7 +31,9 @@ const navItems = [
   { label: "Payroll Runs", icon: CalendarCheck, path: "/payroll-runs" },
 ];
 
-export default function AppLayout({ children }) {
+// The shell for signed-in pages. Admins and the demo viewer get the admin menu; the employee portal passes its own
+// short menu (see PortalLayout), so an employee never sees admin navigation.
+export default function AppLayout({ children, navItems = adminNavItems, home = "/", menuLabel = "Main navigation", tagline, banner }) {
   const { signOut, user, isReadOnly } = useAuth();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -68,7 +70,7 @@ export default function AppLayout({ children }) {
         >
           <Menu size={20} />
         </Button>
-        <Link to="/" className="mobile-topbar-brand">
+        <Link to={home} className="mobile-topbar-brand">
           <img src="/payroll-logo-trimmed.svg" alt="" className="mobile-topbar-logo" />
           <span className="font-display">PayrollPro</span>
         </Link>
@@ -78,7 +80,7 @@ export default function AppLayout({ children }) {
       {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
 
       {/* Sidebar (fixed on desktop, slide-in drawer on phones) */}
-      <aside id="app-sidebar" className={`sidebar${menuOpen ? " open" : ""}`} aria-label="Main navigation">
+      <aside id="app-sidebar" className={`sidebar${menuOpen ? " open" : ""}`} aria-label={menuLabel}>
         <div className="sidebar-header">
           <img src="/payroll-logo-trimmed.svg" alt="" className="sidebar-logo" />
           <span className="sidebar-logo-text font-display">PayrollPro</span>
@@ -93,9 +95,11 @@ export default function AppLayout({ children }) {
           </Button>
         </div>
 
+        {tagline && <p className="sidebar-tagline">{tagline}</p>}
+
         <nav className="sidebar-nav">
           {navItems.map((item) => {
-            const isActive = item.path === "/" ? location.pathname === "/" : location.pathname.startsWith(item.path);
+            const isActive = item.path === home ? location.pathname === home : location.pathname.startsWith(item.path);
             return (
               <Link
                 key={item.path}
@@ -126,7 +130,8 @@ export default function AppLayout({ children }) {
       </aside>
 
       <main className="main-content">
-        {isReadOnly && (
+        {banner}
+        {!banner && isReadOnly && (
           <div className="demo-banner" role="status">
             <Eye size={16} aria-hidden="true" />
             <span>

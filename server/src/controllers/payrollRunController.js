@@ -221,4 +221,4 @@ const bulkRuns = async (req, res) => {
   }
 };
 
-export { getMonthPayslips, listRuns, getRun, getRunLines, createRun, recalculateRun, lockRun, deleteRun, bulkRuns };
+export { takeSnapshot, getMonthPayslips, listRuns, getRun, getRunLines, createRun, recalculateRun, lockRun, deleteRun, bulkRuns };

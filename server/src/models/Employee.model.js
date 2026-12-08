@@ -1,5 +1,6 @@
 import { supabase, unwrap, isUuid, fetchAll } from "../config/db.js";
 import { toPosition } from "./Position.model.js";
+import PortalAccount from "./PortalAccount.model.js";
 
 const SELECT = "*, position:positions(*)";
 
@@ -75,6 +76,7 @@ const Employee = {
 
   async remove(id) {
     if (!isUuid(id)) return;
+    await PortalAccount.removeForEmployees([id]).catch(() => {}); // the portal login goes with the employee
     unwrap(await supabase.from("employees").delete().eq("id", id));
   },
 
@@ -84,6 +86,7 @@ const Employee = {
   },
 
   async removeMany(ids) {
+    await PortalAccount.removeForEmployees(ids).catch(() => {});
     unwrap(await supabase.from("employees").delete().in("id", ids));
   },
 };

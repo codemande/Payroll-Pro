@@ -37,6 +37,7 @@ import { useListQuery } from "../hooks/useListQuery";
 import ListToolbar from "../components/list/ListToolbar";
 import ListBody from "../components/list/ListBody";
 import Pagination from "../components/list/Pagination";
+import PortalAccountCard from "../components/portal/PortalAccountCard";
 
 export default function EmployeeDetailPage() {
   const { isReadOnly } = useAuth();
@@ -536,6 +537,8 @@ export default function EmployeeDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      <PortalAccountCard employeeId={employee._id} employeeEmail={employee.email} />
     </div>
   );
 }

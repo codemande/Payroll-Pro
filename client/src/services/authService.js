@@ -15,6 +15,12 @@ export const demoLogin = async () => {
   return res.data;
 };
 
+// READ-ONLY DEMO EMPLOYEE LOGIN (no password): the employee portal with a demo employee's payslips
+export const demoEmployeeLogin = async () => {
+  const res = await api.post("/auth/demo-employee");
+  return res.data;
+};
+
 // REGISTER
 export const register = async (email, password, fullName) => {
   const res = await api.post("/auth/register", {

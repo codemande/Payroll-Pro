@@ -49,6 +49,7 @@ client/  React app  ->  axios (cookie)  ->  server/  Express API  ->  Supabase (
    2. `server/supabase/migrations/002_grants.sql` (safe to run even though 001 already includes the grants)
    3. `server/supabase/migrations/003_viewer_role.sql` (read-only demo role)
    4. `server/supabase/migrations/004_payroll_runs.sql` (payroll runs; **required** for the Payroll Runs page)
+   5. `server/supabase/migrations/006_employee_portal.sql` (employee portal; needed to create employee logins)
 3. In **Project Settings -> API** copy the **Project URL**.
 4. In **Project Settings -> API Keys** reveal the **secret / service_role** key. It is for the server only; never put it in `client/` or commit it.
 
@@ -93,6 +94,7 @@ Open `http://localhost:5173/register` (also linked from the login page) and crea
 | `server/` | `npm start` | start |
 | `server/` | `npm run seed` | add demo data (see Demo data above) |
 | `server/` | `npm run create-demo-user` | create the read-only demo account (see Read-only demo login) |
+| `server/` | `npm run create-demo-employee` | create the read-only employee portal demo account (see Employee portal) |
 | `server/` | `npm test` | run the unit and API tests, including payroll runs against an in-memory fake Supabase (no database needed) |
 | `client/` | `npm run dev` | Vite dev server |
 | `client/` | `npm test` | run the form-validation, CSV, chart and payroll-run helper tests |
@@ -183,7 +185,7 @@ Good to know: the run uses the salary in force at the **end** of the month from 
 
 ## Leave and attendance
 
-The admin or HR person records everything on the employees' behalf (there is no employee self-service). Run `server/supabase/migrations/005_leave_attendance.sql` in the Supabase SQL editor first. It adds leave types, leave requests, the attendance register and a few columns on payroll runs. It is safe to re-run and does not change any stored payroll figure.
+The admin or HR person can record everything on the employees' behalf; employees can also send their own requests through the [Employee portal](#employee-portal). Run `server/supabase/migrations/005_leave_attendance.sql` in the Supabase SQL editor first. It adds leave types, leave requests, the attendance register and a few columns on payroll runs. It is safe to re-run and does not change any stored payroll figure.
 
 **Leave** (sidebar): *Requests* (filter by status, employee and type; add, edit while pending, approve, reject with a note, delete), *Balances* (per employee and type for a year: used, pending, left) and *Leave types* (name, paid or unpaid, yearly allowance in working days or no limit). The migration creates Annual (20), Sick (12), Unpaid, Maternity (60) and Paternity (10) when the table is empty.
 
@@ -238,6 +240,24 @@ Export selected, selected payslips and run-line export are done in the browser f
 **Client toolkit.** `useListQuery` keeps the state in the URL (defaults are not written, other params such as `tab` are preserved, and a prefix such as `ded.` keeps two lists on one page apart). Typing in search is debounced 300 ms; other changes add history entries so back and forward work. `useListSelection` keeps selected rows across pages and has an "all matching" mode that resets when search or filters change. The pieces are in `client/src/components/list/` (toolbar, sortable headers, pagination, checkboxes, bulk bar, result dialog) and the pure logic is in `client/src/lib/listState.js`. Tables become stacked cards under 768px and the toolbar collapses behind a Filters button.
 
 **Trade-off.** Filtering, sorting and paging run in memory on the server after the rows are loaded. This is fine for the thousands of rows a small business has, and keeps the Supabase queries simple, but it would need to move into SQL for a much larger dataset.
+
+## Employee portal
+
+Staff sign in with the same login form as admins and land in a separate, small portal: **Overview, My payslips, My leave, My attendance, My profile**. They never see admin pages.
+
+**Setup.** Run `server/supabase/migrations/006_employee_portal.sql` in the Supabase SQL editor (it adds the `employee` role and an `employee_accounts` table linking one login to one employee; safe to re-run, changes no data). Needs migrations 001 to 005 first.
+
+**Giving someone a login.** Open the employee in the admin app, then the *Employee portal login* card: *Create login*. Leave the password blank to generate a random temporary one. It is shown **once** in a dialog (only its bcrypt hash is stored; it is never logged). The employee must choose their own password at first sign-in. The same card lets an admin reset the password, disable or re-enable the login, or remove it. Deleting an employee removes their login too.
+
+**What employees can do.** See their own payslips and download the branded PDF (only months with a **locked** payroll run; drafts and previews are never exposed), see leave balances and requests, send a leave request (pending until an admin approves; cancel while pending; same date, overlap and allowance rules as the admin side), see their own attendance for any month, see their profile and change their phone number and password.
+
+**Security model.** All of it is enforced on the server. Every `/api/me/*` route runs `authMiddleware` then `portalAccess`, which checks in the database that the login has the `employee` role and an active account, and reads the employee id from that account. No route takes an employee id, and ids in the URL, query or body are ignored, so changing them cannot reach another person's data. Employees get `403` on every admin route (they have no admin or viewer role), logged-out requests get `401`, and disabling a login stops an already-issued session on the next request. The tests in `server/src/portal.api.test.js` cover this, including a check that the list of admin routes it tries stays complete.
+
+**Endpoints** (employee role only): `GET /api/me`, `PUT /api/me/profile` (phone only), `POST /api/me/password`, `GET /api/me/payslips`, `GET /api/me/payslips/:period`, `GET /api/me/leave/types|balances|requests`, `POST /api/me/leave/requests`, `DELETE /api/me/leave/requests/:id` (pending only), `GET /api/me/attendance?month=`. Admin: `GET|POST|PUT|DELETE /api/employees/:id/portal-account` and `POST .../reset-password`.
+
+**"Try the employee portal" demo button.** 1) Run `npm run seed` in `server/` (it also locks payroll runs for the last three full months, so there are payslips). 2) Run `npm run create-demo-employee`. It links a read-only demo login (`DEMO_EMPLOYEE_EMAIL`, default `demo.employee@payrollpro.example`) to a demo-data employee (email ending `@example.com`, so a real employee can never be exposed); optionally pick one with `DEMO_EMPLOYEE_NUMBER`. The password is random and never shown; the button signs in without one. The server refuses every change for this account (`403`, code `DEMO_READ_ONLY`).
+
+Locked payroll runs cannot be deleted, so `npm run seed -- --reset` leaves them. Demo employees get stable ids, so the payslips still belong to them after a reset.
 
 ## Branded payslips
 

@@ -270,3 +270,14 @@
     padding-bottom: 1rem;
   }
 }
+
+/* Employee portal: a short label under the logo so staff know which area they are in */
+.sidebar-tagline {
+  margin: 0;
+  padding: 0.75rem 1.25rem 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sidebar-muted);
+}

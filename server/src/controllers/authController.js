@@ -1,6 +1,8 @@
 import User, { publicUser } from "../models/User.model.js";
 import Profile from "../models/Profile.model.js";
 import Role from "../models/Role.model.js";
+import PortalAccount from "../models/PortalAccount.model.js";
+import Employee from "../models/Employee.model.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { validate } from "../utils/validators.js";
@@ -70,6 +72,15 @@ const login = async (req, res) => {
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
+    // Employee portal logins can be disabled by an admin
+    if ((await Role.roleOf(user.id)) === "employee") {
+      const account = await PortalAccount.findByUser(user.id);
+      if (!account || !account.isActive) {
+        return res.status(403).json({ message: "This portal account is disabled. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
+      }
+      await PortalAccount.update(account.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
+    }
+
     const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "1d" });
 
     res
@@ -104,6 +115,28 @@ const demoLogin = async (req, res) => {
   }
 };
 
+// Read-only demo EMPLOYEE sign-in (no password) for the "Try the employee portal" button.
+// Only ever signs in the account named by DEMO_EMPLOYEE_EMAIL and only if it is a demo-flagged, active employee
+// portal account, so it can never open a real employee's or an admin's account.
+export const DEMO_EMPLOYEE_EMAIL = (process.env.DEMO_EMPLOYEE_EMAIL || "demo.employee@payrollpro.example").trim().toLowerCase();
+
+const demoEmployeeLogin = async (req, res) => {
+  try {
+    const user = await User.findByEmail(DEMO_EMPLOYEE_EMAIL);
+    const account = user && (await Role.roleOf(user.id)) === "employee" ? await PortalAccount.findByUser(user.id) : null;
+    if (!account || !account.isDemo || !account.isActive) {
+      return res.status(404).json({ message: "The employee portal demo is not set up on this server." });
+    }
+    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "2h" });
+    res
+      .cookie("token", token, { ...cookieOptions, maxAge: 2 * 60 * 60 * 1000 })
+      .json({ message: "Demo login successful", user: { id: user.id, _id: user.id, email: user.email } });
+  } catch (error) {
+    console.error("Demo employee login error:", error);
+    res.status(500).json({ message: "Demo login failed" });
+  }
+};
+
 // Logout controller
 const logout = (req, res) => {
   res.clearCookie("token", cookieOptions);
@@ -118,10 +151,26 @@ const getMe = async (req, res) => {
 
     const role = await Role.roleOf(user.id);
 
+    // Employee portal accounts also tell the client who they are and whether a password change is pending.
+    let portal = {};
+    if (role === "employee") {
+      const account = await PortalAccount.findByUser(user.id);
+      if (!account || !account.isActive) {
+        return res.status(403).json({ message: "This portal account is disabled. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
+      }
+      const employee = await Employee.findById(account.employeeId);
+      portal = {
+        mustChangePassword: account.mustChangePassword,
+        isDemo: account.isDemo,
+        employee: employee && { id: employee.id, employeeNumber: employee.employeeNumber, firstName: employee.firstName, lastName: employee.lastName },
+      };
+    }
+
     res.json({
       user: {
         ...publicUser(user),
         role: role || "user",
+        ...portal,
       },
     });
   } catch (error) {
@@ -129,4 +178,4 @@ const getMe = async (req, res) => {
   }
 };
 
-export { register, login, demoLogin, getMe, logout };
+export { register, login, demoLogin, demoEmployeeLogin, getMe, logout };

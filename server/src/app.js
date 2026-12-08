@@ -8,6 +8,7 @@ import positionRoutes from "./routes/positionRoutes.js";
 import payrollRoutes from "./routes/payrollRoutes.js";
 import leaveRoutes from "./routes/leaveRoutes.js";
 import attendanceRoutes from "./routes/attendanceRoutes.js";
+import meRoutes from "./routes/meRoutes.js";
 import deductionTypeRoute from "./routes/deductionTypeRoutes.js";
 
 const app = express();
@@ -39,6 +40,7 @@ app.use("/api/payroll", payrollRoutes);
 app.use("/api/deduction-types", deductionTypeRoute);
 app.use("/api/leave", leaveRoutes);
 app.use("/api/attendance", attendanceRoutes);
+app.use("/api/me", meRoutes); // employee self-service portal
 
 // Always answer errors as JSON (bad JSON bodies, etc.) instead of Express's HTML page
 // eslint-disable-next-line no-unused-vars

@@ -38,6 +38,10 @@ const User = {
     );
   },
 
+  async setPassword(id, passwordHash) {
+    unwrap(await supabase.from("users").update({ password_hash: passwordHash }).eq("id", id));
+  },
+
   async remove(id) {
     unwrap(await supabase.from("users").delete().eq("id", id));
   },

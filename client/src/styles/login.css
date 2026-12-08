@@ -140,3 +140,7 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.login-demo-second {
+  margin-top: 0.5rem;
+}

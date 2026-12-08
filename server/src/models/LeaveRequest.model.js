@@ -38,10 +38,12 @@ const LeaveRequest = {
   },
 
   // Approved requests that touch [from, to] (inclusive dates). Used by payroll and the attendance grid.
-  async findApprovedOverlapping(from, to) {
-    const rows = await fetchAll(() =>
-      supabase.from("leave_requests").select("*").eq("status", "approved").lte("start_date", to).gte("end_date", from).order("start_date").order("id")
-    );
+  async findApprovedOverlapping(from, to, { employeeId } = {}) {
+    const rows = await fetchAll(() => {
+      let q = supabase.from("leave_requests").select("*").eq("status", "approved").lte("start_date", to).gte("end_date", from);
+      if (employeeId) q = q.eq("employee_id", employeeId);
+      return q.order("start_date").order("id");
+    });
     return rows.map(toLeaveRequest);
   },
 
@@ -78,6 +80,12 @@ const LeaveRequest = {
     return toLeaveRequest(
       unwrap(await supabase.from("leave_requests").update(row).eq("id", id).eq("status", "pending").select().maybeSingle())
     );
+  },
+
+  // Cancel by the employee: deletes the request only while it is still pending (and belongs to them).
+  async removePending(id, employeeId) {
+    if (!isUuid(id)) return false;
+    return unwrap(await supabase.from("leave_requests").delete().eq("id", id).eq("employee_id", employeeId).eq("status", "pending").select("id")).length > 0;
   },
 
   async remove(id) {

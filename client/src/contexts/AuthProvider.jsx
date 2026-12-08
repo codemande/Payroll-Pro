@@ -7,6 +7,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isReadOnly, setIsReadOnly] = useState(false); // demo "viewer" account
+  const [isEmployee, setIsEmployee] = useState(false); // employee self-service portal account
   const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
 
@@ -16,11 +17,13 @@ export function AuthProvider({ children }) {
       setUser(data.user);
       setIsAdmin(data.user?.role === "admin");
       setIsReadOnly(data.user?.role === "viewer");
+      setIsEmployee(data.user?.role === "employee");
       return data.user || null;
     } catch {
       setUser(null);
       setIsAdmin(false);
       setIsReadOnly(false);
+      setIsEmployee(false);
       return null;
     } finally {
       setLoading(false);
@@ -37,6 +40,7 @@ export function AuthProvider({ children }) {
       setUser(null);
       setIsAdmin(false);
       setIsReadOnly(false);
+      setIsEmployee(false);
       queryClient.clear();
     };
     window.addEventListener("auth:expired", onExpired);
@@ -72,6 +76,18 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const signInDemoEmployee = async () => {
+    try {
+      await authService.demoEmployeeLogin();
+      const me = await fetchUser();
+      if (!me) return { error: "Signed in, but the browser did not keep the session cookie." };
+      return { error: null };
+    } catch (err) {
+      if (err.response) return { error: err.response.data?.message || "Demo login failed" };
+      return { error: "Cannot reach the server. It may be waking up; try again in a few seconds." };
+    }
+  };
+
   const signUp = async (email, password, fullName) => {
     try {
       await authService.register(email, password, fullName);
@@ -87,6 +103,7 @@ export function AuthProvider({ children }) {
       setUser(null);
       setIsAdmin(false);
       setIsReadOnly(false);
+      setIsEmployee(false);
       queryClient.clear(); // don't show the previous user's data to the next login
     } catch (error) {
       console.error("Logout error:", error);
@@ -99,9 +116,14 @@ export function AuthProvider({ children }) {
         user,
         isAdmin,
         isReadOnly,
+        isEmployee,
+        isDemoEmployee: Boolean(user?.isDemo),
+        mustChangePassword: Boolean(user?.mustChangePassword),
+        refreshUser: fetchUser,
         loading,
         signIn,
         signInDemo,
+        signInDemoEmployee,
         signUp,
         signOut,
       }}
