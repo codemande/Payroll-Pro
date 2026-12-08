@@ -6,12 +6,13 @@
 
 **Small-business payroll for Nigeria-focused teams.** Payroll runs that lock, branded payslips, leave and attendance, an employee self-service portal, dashboard charts, dark mode, and a layout that works on a phone.
 
+[![CI](https://github.com/codemande/Payroll-Pro/actions/workflows/ci.yml/badge.svg)](https://github.com/codemande/Payroll-Pro/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-Express_5-339933?logo=nodedotjs&logoColor=white)
+![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres-3FCF8E?logo=supabase&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-node:test-informational)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Live demo](https://payroll-pro-lilac.vercel.app/) · [Features](#features) · [Getting started](#getting-started) · [API](#api-overview) · [Deployment](#deployment)
 
@@ -567,11 +568,22 @@ cd server && npm test     # unit and API tests
 cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal, sign-in security)
 ```
 
-At the time of writing: 484 server tests and 83 client tests, all passing.
+At the time of writing: 486 server tests and 83 client tests, all passing.
 
 API tests use the real Express app against an in-memory fake of Supabase (`server/src/testSupport/fakeSupabase.js`), so no database or network is needed. The fake mimics the payroll lock triggers and the audit log's append-only rule. The SQL migrations themselves are not run by the test suite.
 
 Covered areas: payroll maths and rounding, validators, salary history, attendance and leave rules, list parsing and bulk actions, payroll run locking, dashboard overview, employee portal access control, the audit log (what is recorded, that secrets never get in, filters, who may read it, append-only), and the employee import (row rules, duplicates, update and skip modes, salary history, audit entries, limits, rate limiting, CSV and a real .xlsx file).
+
+### Continuous integration
+
+Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml) on Node 22: the server job runs `npm ci` and `npm test`, and the client job runs `npm ci`, `npm run lint`, `npm test` and `npm run build`. No secrets are needed, because the tests use the fake Supabase and the build needs no `.env`. Older runs of the same branch are cancelled when you push again. To run the same checks locally:
+
+```bash
+(cd server && npm ci && npm test)
+(cd client && npm ci && npm run lint && npm test && npm run build)
+```
+
+Dependabot opens one grouped npm update pull request per folder each week (`.github/dependabot.yml`).
 
 ## Deployment
 
