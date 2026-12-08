@@ -32,6 +32,11 @@ import { ArrowLeft, Plus, Pencil, Download, History, Receipt, UserX } from "luci
 
 import { toast } from "sonner";
 import "../styles/employee-detail.css";
+import { employeeDeductionsList, salaryHistoryList } from "../lib/listConfigs";
+import { useListQuery } from "../hooks/useListQuery";
+import ListToolbar from "../components/list/ListToolbar";
+import ListBody from "../components/list/ListBody";
+import Pagination from "../components/list/Pagination";
 
 export default function EmployeeDetailPage() {
   const { isReadOnly } = useAuth();
@@ -62,21 +67,9 @@ export default function EmployeeDetailPage() {
     },
   });
 
-  const { data: deductions = [] } = useQuery({
-    queryKey: ["employee-deductions", id],
-    queryFn: async () => {
-      const res = await api.get(`/employees/${id}/deductions`);
-      return res.data;
-    },
-  });
-
-  const { data: salaryHistory = [] } = useQuery({
-    queryKey: ["salary-history", id],
-    queryFn: async () => {
-      const res = await api.get(`/employees/${id}/salary-history`);
-      return res.data;
-    },
-  });
+  // Two small lists on this page, each with its own search / filter / sort / page in the URL ("ded." and "sal." prefixes)
+  const deductionList = useListQuery({ queryKey: ["employee-deductions", id], url: `/employees/${id}/deductions`, config: employeeDeductionsList, ns: "ded" });
+  const salaryList = useListQuery({ queryKey: ["salary-history", id], url: `/employees/${id}/salary-history`, config: salaryHistoryList, ns: "sal" });
 
   // Payroll is calculated on the server (single source of truth)
   const { data: payroll, isError: payrollError } = useQuery({
@@ -358,23 +351,28 @@ export default function EmployeeDetailPage() {
 )}
           </CardHeader>
           <CardContent>
-            {salaryHistory.length === 0 ? (
-              <EmptyState
-                compact
-                icon={History}
-                title="No salary changes yet"
-                description={isReadOnly ? "Raises and adjustments will be recorded here." : "Record a raise or adjustment and it will show up here."}
-                action={
-                  !isReadOnly && (
-                    <Button size="sm" variant="outline" onClick={() => setSalaryDialogOpen(true)}>
-                      <Pencil size={14} /> Change Salary
-                    </Button>
-                  )
-                }
-              />
-            ) : (
+            <ListToolbar list={salaryList} searchLabel="Search salary changes" placeholder="Search reason or amount..." compact />
+            <ListBody
+              list={salaryList}
+              noun="salary changes"
+              empty={
+                <EmptyState
+                  compact
+                  icon={History}
+                  title="No salary changes yet"
+                  description={isReadOnly ? "Raises and adjustments will be recorded here." : "Record a raise or adjustment and it will show up here."}
+                  action={
+                    !isReadOnly && (
+                      <Button size="sm" variant="outline" onClick={() => setSalaryDialogOpen(true)}>
+                        <Pencil size={14} /> Change Salary
+                      </Button>
+                    )
+                  }
+                />
+              }
+            >
               <div className="list-stack">
-                {salaryHistory.map((h) => (
+                {salaryList.items.map((h) => (
                   <div key={h._id} className="list-row">
                     <div>
                       <p className="cell-main">${Number(h.previousSalary).toLocaleString()} → ${Number(h.newSalary).toLocaleString()}</p>
@@ -403,7 +401,8 @@ export default function EmployeeDetailPage() {
                   </div>
                 ))}
               </div>
-            )}
+            </ListBody>
+            <Pagination list={salaryList} noun="salary changes" />
           </CardContent>
         </Card>
 
@@ -494,23 +493,28 @@ export default function EmployeeDetailPage() {
 )}
           </CardHeader>
           <CardContent>
-            {deductions.length === 0 ? (
-              <EmptyState
-                compact
-                icon={Receipt}
-                title="No deductions"
-                description={isReadOnly ? "Pension, housing and other deductions will be listed here." : "Add pension, housing or other deductions for this employee."}
-                action={
-                  !isReadOnly && (
-                    <Button size="sm" variant="outline" onClick={() => setDeductionDialogOpen(true)}>
-                      <Plus size={14} /> Add Deduction
-                    </Button>
-                  )
-                }
-              />
-            ) : (
+            <ListToolbar list={deductionList} searchLabel="Search deductions" placeholder="Search deductions..." compact />
+            <ListBody
+              list={deductionList}
+              noun="deductions"
+              empty={
+                <EmptyState
+                  compact
+                  icon={Receipt}
+                  title="No deductions"
+                  description={isReadOnly ? "Pension, housing and other deductions will be listed here." : "Add pension, housing or other deductions for this employee."}
+                  action={
+                    !isReadOnly && (
+                      <Button size="sm" variant="outline" onClick={() => setDeductionDialogOpen(true)}>
+                        <Plus size={14} /> Add Deduction
+                      </Button>
+                    )
+                  }
+                />
+              }
+            >
               <div className="list-stack">
-                {deductions.map((d) => (
+                {deductionList.items.map((d) => (
                   <div key={d._id} className="list-row">
                     <div>
                       <p className="cell-main">{d.deductionType?.name}</p>
@@ -527,7 +531,8 @@ export default function EmployeeDetailPage() {
                   </div>
                 ))}
               </div>
-            )}
+            </ListBody>
+            <Pagination list={deductionList} noun="deductions" />
           </CardContent>
         </Card>
       </div>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 
@@ -8,7 +8,6 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Card, CardContent } from "../components/ui/card";
-import { LoadingState } from "../components/ui/spinner";
 import EmptyState from "../components/EmptyState";
 import PageHeader from "../components/PageHeader";
 import {
@@ -19,11 +18,20 @@ import {
   DialogTrigger,
 } from "../components/ui/dialog";
 import { Textarea } from "../components/ui/textarea";
-import { Plus, Pencil, Trash2, Receipt, AlertCircle } from "lucide-react";
+import { Plus, Pencil, Trash2, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
 import { validateDeductionType } from "../lib/validation";
+import { deductionTypesList } from "../lib/listConfigs";
+import { useListQuery, useListSelection } from "../hooks/useListQuery";
+import { useBulkMutation } from "../hooks/useBulkMutation";
+import ListToolbar from "../components/list/ListToolbar";
+import ListBody from "../components/list/ListBody";
+import Pagination from "../components/list/Pagination";
+import BulkBar from "../components/list/BulkBar";
+import BulkResultDialog from "../components/list/BulkResultDialog";
+import { RowCheckbox, MobileSelectAll } from "../components/list/RowCheckbox";
 
 
 export default function DeductionsPage() {
@@ -38,13 +46,11 @@ export default function DeductionsPage() {
     defaultPercentage: "",
   });
 
-  const { data: deductionTypes = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["deduction-types"],
-    queryFn: async () => {
-      const res = await api.get("/deduction-types");
-      return res.data;
-    },
-  });
+  const list = useListQuery({ queryKey: ["deduction-types"], url: "/deduction-types", config: deductionTypesList });
+  const selected = useListSelection(list, (t) => t._id);
+  const selection = isReadOnly ? null : selected;
+  const bulk = useBulkMutation({ url: "/deduction-types/bulk", invalidate: [["deduction-types"], ["employee-deductions"]] });
+  const [bulkDelete, setBulkDelete] = useState(false);
 
   const addType = useMutation({
     mutationFn: async () => {
@@ -175,43 +181,44 @@ export default function DeductionsPage() {
 )}
       </PageHeader>
 
-      {isLoading ? (
-        <LoadingState label="Loading deduction types..." />
-      ) : isError ? (
-        <EmptyState
-          icon={AlertCircle}
-          title="Could not load deduction types"
-          description="Something went wrong while fetching your data."
-          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
-        />
-      ) : deductionTypes.length === 0 ? (
-        <EmptyState
-          icon={Receipt}
-          title="No deduction types yet"
-          description={
-            isReadOnly
-              ? "Deduction types such as Housing, Pension or Insurance are listed here."
-              : "Add types like Housing, Pension or Insurance, then apply them to employees."
-          }
-          action={
-            !isReadOnly && (
-              <Button variant="accent" onClick={() => setDialogOpen(true)}>
-                <Plus size={16} /> Add Deduction Type
-              </Button>
-            )
-          }
-        />
-      ) : (
+      <ListToolbar list={list} searchLabel="Search deduction types" placeholder="Search name or description..." />
+
+      <ListBody
+        list={list}
+        noun="deduction types"
+        empty={
+          <EmptyState
+            icon={Receipt}
+            title="No deduction types yet"
+            description={
+              isReadOnly
+                ? "Deduction types such as Housing, Pension or Insurance are listed here."
+                : "Add types like Housing, Pension or Insurance, then apply them to employees."
+            }
+            action={
+              !isReadOnly && (
+                <Button variant="accent" onClick={() => setDialogOpen(true)}>
+                  <Plus size={16} /> Add Deduction Type
+                </Button>
+              )
+            }
+          />
+        }
+      >
+        <MobileSelectAll selection={selection} always />
         <div className="card-grid">
-          {deductionTypes.map((dt) => (
-            <Card key={dt._id} className="surface-hover">
+          {list.items.map((dt) => (
+            <Card key={dt._id} className={`surface-hover select-card${selection?.isSelected(dt) ? " is-selected" : ""}`}>
               <CardContent className="item-card">
                 <div className="item-card-top">
-                  <div>
-                    <h3 className="item-card-title">{dt.name}</h3>
-                    {dt.description && (
-                      <p className="item-card-text">{dt.description}</p>
-                    )}
+                  <div className="select-card-head">
+                    {selection && <RowCheckbox checked={selection.isSelected(dt)} onChange={() => selection.toggle(dt)} label={`Select ${dt.name}`} />}
+                    <div>
+                      <h3 className="item-card-title">{dt.name}</h3>
+                      {dt.description && (
+                        <p className="item-card-text">{dt.description}</p>
+                      )}
+                    </div>
                   </div>
 
                   <span className={`badge ${dt.isActive !== false ? "badge-success" : ""}`}>
@@ -225,30 +232,38 @@ export default function DeductionsPage() {
                 </div>
 
                 {!isReadOnly && (
-<div className="row-actions item-card-actions">
-                  <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit deduction type" title="Edit"
-                    onClick={() =>
-                      setEditing({
-                        _id: dt._id,
-                        name: dt.name,
-                        description: dt.description || "",
-                        defaultPercentage: String(dt.defaultPercentage ?? 0),
-                        isActive: dt.isActive !== false,
-                      })
-                    }>
-                    <Pencil size={16} />
-                  </Button>
-                  <Button variant="ghost" size="sm" className="icon-action icon-action-danger" aria-label="Delete deduction type" title="Delete"
-                    onClick={() => setDeleting(dt)}>
-                    <Trash2 size={16} />
-                  </Button>
-                </div>
-)}
+                  <div className="row-actions item-card-actions">
+                    <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit deduction type" title="Edit"
+                      onClick={() =>
+                        setEditing({
+                          _id: dt._id,
+                          name: dt.name,
+                          description: dt.description || "",
+                          defaultPercentage: String(dt.defaultPercentage ?? 0),
+                          isActive: dt.isActive !== false,
+                        })
+                      }>
+                      <Pencil size={16} />
+                    </Button>
+                    <Button variant="ghost" size="sm" className="icon-action icon-action-danger" aria-label="Delete deduction type" title="Delete"
+                      onClick={() => setDeleting(dt)}>
+                      <Trash2 size={16} />
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}
         </div>
-      )}
+      </ListBody>
+
+      <Pagination list={list} noun="deduction types" />
+
+      <BulkBar list={list} selection={selection} noun="deduction type" nouns="deduction types">
+        <Button variant="destructive" size="sm" onClick={() => setBulkDelete(true)} disabled={bulk.isPending}>
+          <Trash2 size={14} /> Delete
+        </Button>
+      </BulkBar>
 
       {/* Edit deduction type */}
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
@@ -304,6 +319,17 @@ export default function DeductionsPage() {
         pending={deleteType.isPending}
         onConfirm={() => deleteType.mutate(deleting)}
       />
+
+      <ConfirmDialog
+        open={bulkDelete}
+        onOpenChange={(open) => !open && !bulk.isPending && setBulkDelete(false)}
+        title={`Delete ${selection?.count ?? 0} selected ${selection?.count === 1 ? "deduction type" : "deduction types"}?`}
+        description="This cannot be undone. Types that employees already use are skipped (deactivate those instead), and you will see which ones."
+        confirmLabel="Delete"
+        pending={bulk.isPending}
+        onConfirm={() => bulk.run({ action: "delete", ...selection.target() }, { onDone: selection.clear, onSettled: () => setBulkDelete(false) })}
+      />
+      <BulkResultDialog result={bulk.result} onClose={bulk.clearResult} />
     </div>
   );
 }

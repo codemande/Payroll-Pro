@@ -1,4 +1,4 @@
-import { supabase, unwrap, pick, isUuid } from "../config/db.js";
+import { supabase, unwrap, pick, isUuid, fetchAll } from "../config/db.js";
 
 export const toPosition = (r) =>
   r && {
@@ -45,6 +45,18 @@ const Position = {
 
   async remove(id) {
     unwrap(await supabase.from("positions").delete().eq("id", id));
+  },
+
+  // Map of position id -> number of employees (inactive ones included)
+  async employeeCounts() {
+    const rows = await fetchAll(() => supabase.from("employees").select("id, position_id").order("id"));
+    const counts = new Map();
+    for (const r of rows) if (r.position_id) counts.set(r.position_id, (counts.get(r.position_id) || 0) + 1);
+    return counts;
+  },
+
+  async removeMany(ids) {
+    unwrap(await supabase.from("positions").delete().in("id", ids));
   },
 };
 

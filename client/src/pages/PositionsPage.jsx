@@ -8,7 +8,6 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Card, CardContent } from "../components/ui/card";
-import { LoadingState } from "../components/ui/spinner";
 import EmptyState from "../components/EmptyState";
 import PageHeader from "../components/PageHeader";
 import {
@@ -18,11 +17,20 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../components/ui/dialog";
-import { Plus, Pencil, Trash2, Briefcase, AlertCircle } from "lucide-react";
+import { Plus, Pencil, Trash2, Briefcase } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
 import { validatePosition } from "../lib/validation";
+import { positionsList } from "../lib/listConfigs";
+import { useListQuery, useListSelection } from "../hooks/useListQuery";
+import { useBulkMutation } from "../hooks/useBulkMutation";
+import ListToolbar from "../components/list/ListToolbar";
+import ListBody from "../components/list/ListBody";
+import Pagination from "../components/list/Pagination";
+import BulkBar from "../components/list/BulkBar";
+import BulkResultDialog from "../components/list/BulkResultDialog";
+import { RowCheckbox, MobileSelectAll } from "../components/list/RowCheckbox";
 
 
 export default function PositionsPage() {
@@ -33,21 +41,18 @@ export default function PositionsPage() {
   const [editing, setEditing] = useState(null); // { _id, title, department }
   const [deleting, setDeleting] = useState(null);
 
-  const { data: positions = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["positions"],
-    queryFn: async () => {
-      const res = await api.get("/positions");
-      return res.data;
-    },
-  });
+  const list = useListQuery({ queryKey: ["positions"], url: "/positions", config: positionsList });
+  const selected = useListSelection(list, (p) => p._id);
+  const selection = isReadOnly ? null : selected;
+  const bulk = useBulkMutation({ url: "/positions/bulk", invalidate: [["positions"]] });
+  const [bulkDelete, setBulkDelete] = useState(false);
 
-  const { data: employees = [] } = useQuery({
-    queryKey: ["employees", "active"], // filtered below, so it must not share the unfiltered ["employees"] cache entry
-    queryFn: async () => {
-      const res = await api.get("/employees");
-      return res.data.filter((e) => e.isActive !== false);
-    },
+  // Departments for the filter, from the full (small) positions list that the add / edit forms also use
+  const { data: allPositions = [] } = useQuery({
+    queryKey: ["positions", "all"],
+    queryFn: async () => (await api.get("/positions")).data,
   });
+  const departmentOptions = [...new Set(allPositions.map((p) => p.department).filter(Boolean))].sort().map((d) => ({ value: d, label: d }));
 
   const addPosition = useMutation({
     mutationFn: async () => {
@@ -100,15 +105,6 @@ export default function PositionsPage() {
       toast.error(getErrorMessage(err, "Failed to delete position"));
     },
   });
-
-  const countForPosition = (posId) =>
-    employees.filter((e) => {
-      const empPosId =
-        typeof e.position === "object"
-          ? e.position?._id
-          : e.position;
-      return empPosId === posId;
-    }).length;
 
   return (
     <div>
@@ -166,64 +162,78 @@ export default function PositionsPage() {
 )}
       </PageHeader>
 
-      {isLoading ? (
-        <LoadingState label="Loading positions..." />
-      ) : isError ? (
-        <EmptyState
-          icon={AlertCircle}
-          title="Could not load positions"
-          description="Something went wrong while fetching your data."
-          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
-        />
-      ) : positions.length === 0 ? (
-        <EmptyState
-          icon={Briefcase}
-          title="No positions yet"
-          description={
-            isReadOnly
-              ? "Positions group employees by role and department."
-              : "Add positions such as Accountant or Engineer, then assign employees to them."
-          }
-          action={
-            !isReadOnly && (
-              <Button variant="accent" onClick={() => setDialogOpen(true)}>
-                <Plus size={16} /> Add Position
-              </Button>
-            )
-          }
-        />
-      ) : (
+      <ListToolbar
+        list={list}
+        searchLabel="Search positions"
+        placeholder="Search title or department..."
+        filterOptions={{ department: departmentOptions }}
+      />
+
+      <ListBody
+        list={list}
+        noun="positions"
+        empty={
+          <EmptyState
+            icon={Briefcase}
+            title="No positions yet"
+            description={
+              isReadOnly
+                ? "Positions group employees by role and department."
+                : "Add positions such as Accountant or Engineer, then assign employees to them."
+            }
+            action={
+              !isReadOnly && (
+                <Button variant="accent" onClick={() => setDialogOpen(true)}>
+                  <Plus size={16} /> Add Position
+                </Button>
+              )
+            }
+          />
+        }
+      >
+        <MobileSelectAll selection={selection} always />
         <div className="card-grid">
-          {positions.map((pos) => (
-            <Card key={pos._id} className="surface-hover">
+          {list.items.map((pos) => (
+            <Card key={pos._id} className={`surface-hover select-card${selection?.isSelected(pos) ? " is-selected" : ""}`}>
               <CardContent className="item-card">
-                <h3 className="item-card-title">{pos.title}</h3>
+                <div className="select-card-head">
+                  {selection && <RowCheckbox checked={selection.isSelected(pos)} onChange={() => selection.toggle(pos)} label={`Select ${pos.title}`} />}
+                  <h3 className="item-card-title">{pos.title}</h3>
+                </div>
                 <p className="item-card-text">
                   {pos.department}
                 </p>
 
                 <div className="item-card-footer">
                   <span className="badge badge-accent badge-lg">
-                    {countForPosition(pos._id)} {countForPosition(pos._id) === 1 ? "employee" : "employees"}
+                    {pos.employeeCount} {pos.employeeCount === 1 ? "employee" : "employees"}
                   </span>
                   {!isReadOnly && (
-<span className="row-actions">
-                    <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit position" title="Edit"
-                      onClick={() => setEditing({ _id: pos._id, title: pos.title, department: pos.department || "" })}>
-                      <Pencil size={16} />
-                    </Button>
-                    <Button variant="ghost" size="sm" className="icon-action icon-action-danger" aria-label="Delete position" title="Delete"
-                      onClick={() => setDeleting(pos)}>
-                      <Trash2 size={16} />
-                    </Button>
-                  </span>
-)}
+                    <span className="row-actions">
+                      <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit position" title="Edit"
+                        onClick={() => setEditing({ _id: pos._id, title: pos.title, department: pos.department || "" })}>
+                        <Pencil size={16} />
+                      </Button>
+                      <Button variant="ghost" size="sm" className="icon-action icon-action-danger" aria-label="Delete position" title="Delete"
+                        onClick={() => setDeleting(pos)}>
+                        <Trash2 size={16} />
+                      </Button>
+                    </span>
+                  )}
                 </div>
               </CardContent>
             </Card>
           ))}
         </div>
-      )}
+      </ListBody>
+
+      <Pagination list={list} noun="positions" />
+
+      <BulkBar list={list} selection={selection} noun="position" nouns="positions">
+        <Button variant="destructive" size="sm" onClick={() => setBulkDelete(true)} disabled={bulk.isPending}>
+          <Trash2 size={14} /> Delete
+        </Button>
+      </BulkBar>
 
       {/* Edit position */}
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
@@ -266,6 +276,17 @@ export default function PositionsPage() {
         pending={deletePosition.isPending}
         onConfirm={() => deletePosition.mutate(deleting)}
       />
+
+      <ConfirmDialog
+        open={bulkDelete}
+        onOpenChange={(open) => !open && !bulk.isPending && setBulkDelete(false)}
+        title={`Delete ${selection?.count ?? 0} selected ${selection?.count === 1 ? "position" : "positions"}?`}
+        description="This cannot be undone. Positions that still have employees assigned (including inactive ones) are skipped, and you will see which ones."
+        confirmLabel="Delete"
+        pending={bulk.isPending}
+        onConfirm={() => bulk.run({ action: "delete", ...selection.target() }, { onDone: selection.clear, onSettled: () => setBulkDelete(false) })}
+      />
+      <BulkResultDialog result={bulk.result} onClose={bulk.clearResult} />
     </div>
   );
 }

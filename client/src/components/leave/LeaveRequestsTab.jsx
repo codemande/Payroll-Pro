@@ -1,45 +1,49 @@
 import { useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertCircle, Check, X, Pencil, Trash2, Plus, CalendarDays, Search } from "lucide-react";
+import { Check, X, Pencil, Trash2, Plus, CalendarDays } from "lucide-react";
 import api from "../../services/api";
 import { useAuth } from "../../hooks/useAuth";
 import { useRefreshLeaveData } from "../../hooks/useRefreshLeaveData";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
-import { LoadingState } from "../ui/spinner";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import EmptyState from "../EmptyState";
 import ConfirmDialog from "../ConfirmDialog";
 import LeaveRequestDialog from "./LeaveRequestDialog";
 import { getErrorMessage } from "../../lib/errors";
 import { fmtRange, requestStatus } from "../../lib/leave";
+import { leaveRequestsList } from "../../lib/listConfigs";
+import { useListQuery, useListSelection } from "../../hooks/useListQuery";
+import { useBulkMutation } from "../../hooks/useBulkMutation";
+import ListToolbar from "../list/ListToolbar";
+import ListBody from "../list/ListBody";
+import SortHeader from "../list/SortHeader";
+import Pagination from "../list/Pagination";
+import BulkBar from "../list/BulkBar";
+import BulkResultDialog from "../list/BulkResultDialog";
+import { PageCheckbox, RowCheckbox, MobileSelectAll } from "../list/RowCheckbox";
 
-const ALL = "all";
-
-export default function LeaveRequestsTab({ employees, types, initialStatus = ALL, addOpen, setAddOpen }) {
+export default function LeaveRequestsTab({ employees, types, addOpen, setAddOpen }) {
   const { isReadOnly } = useAuth();
   const refresh = useRefreshLeaveData();
-  const [status, setStatus] = useState(initialStatus);
-  const [employeeId, setEmployeeId] = useState(ALL);
-  const [typeId, setTypeId] = useState(ALL);
+  const list = useListQuery({ queryKey: ["leave-requests"], url: "/leave/requests", config: leaveRequestsList });
+  const selected = useListSelection(list);
+  const selection = isReadOnly ? null : selected;
+  const bulk = useBulkMutation({
+    url: "/leave/requests/bulk",
+    invalidate: ["leave-requests", "leave-balances", "leave-summary", "attendance", "payroll", "payroll-summary", "payroll-overview"].map((k) => [k]),
+  });
   const [editing, setEditing] = useState(null);
-  const [rejecting, setRejecting] = useState(null);
+  const [rejecting, setRejecting] = useState(null); // a request, or { bulk: true } for the ticked ones
   const [note, setNote] = useState("");
   const [deleting, setDeleting] = useState(null);
 
-  const { data: requests = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["leave-requests", { status, employeeId, typeId }],
-    queryFn: async () => {
-      const params = {};
-      if (status !== ALL) params.status = status;
-      if (employeeId !== ALL) params.employeeId = employeeId;
-      if (typeId !== ALL) params.leaveTypeId = typeId;
-      return (await api.get("/leave/requests", { params })).data;
-    },
-  });
+  const bulkDone = (data) => {
+    selection.clear();
+    if (data.lockedMonths?.length) toast.info(`Payroll for ${data.lockedMonths.join(", ")} is already locked, so its payslips will not change.`);
+  };
 
   const approve = useMutation({
     mutationFn: async (r) => (await api.post(`/leave/requests/${r.id}/approve`, {})).data,
@@ -82,68 +86,22 @@ export default function LeaveRequestsTab({ employees, types, initialStatus = ALL
     },
   });
 
-  const filtered = status !== ALL || employeeId !== ALL || typeId !== ALL;
   const activeEmployees = employees.filter((e) => e.isActive !== false);
   const activeTypes = types.filter((t) => t.isActive);
   const canAdd = !isReadOnly;
+  const filterOptions = {
+    employeeId: employees.map((e) => ({ value: e._id, label: `${e.firstName} ${e.lastName}` })),
+    leaveTypeId: types.map((t) => ({ value: t.id, label: t.name })),
+  };
 
   return (
     <div>
-      <div className="toolbar leave-filters">
-        <div className="leave-filter">
-          <Label htmlFor="lf-status" className="sr-only">Status</Label>
-          <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger id="lf-status" aria-label="Filter by status"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All statuses</SelectItem>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="approved">Approved</SelectItem>
-              <SelectItem value="rejected">Rejected</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="leave-filter">
-          <Select value={employeeId} onValueChange={setEmployeeId}>
-            <SelectTrigger aria-label="Filter by employee"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All employees</SelectItem>
-              {employees.map((e) => (
-                <SelectItem key={e._id} value={e._id}>{e.firstName} {e.lastName}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="leave-filter">
-          <Select value={typeId} onValueChange={setTypeId}>
-            <SelectTrigger aria-label="Filter by leave type"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All leave types</SelectItem>
-              {types.map((t) => (
-                <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        {filtered && (
-          <Button variant="ghost" size="sm" onClick={() => { setStatus(ALL); setEmployeeId(ALL); setTypeId(ALL); }}>
-            Clear filters
-          </Button>
-        )}
-      </div>
+      <ListToolbar list={list} searchLabel="Search leave requests" placeholder="Search employee, leave type or reason..." filterOptions={filterOptions} sortInHeader />
 
-      {isLoading ? (
-        <LoadingState label="Loading leave requests..." />
-      ) : isError ? (
-        <EmptyState
-          icon={AlertCircle}
-          title="Could not load leave requests"
-          description="Something went wrong while fetching your data."
-          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
-        />
-      ) : requests.length === 0 ? (
-        filtered ? (
-          <EmptyState compact icon={Search} title="No matching requests" description="Try different filters." />
-        ) : (
+      <ListBody
+        list={list}
+        noun="leave requests"
+        empty={
           <EmptyState
             icon={CalendarDays}
             title="No leave requests yet"
@@ -154,26 +112,33 @@ export default function LeaveRequestsTab({ employees, types, initialStatus = ALL
             }
             action={canAdd && <Button variant="accent" onClick={() => setAddOpen(true)}><Plus size={16} /> Add leave request</Button>}
           />
-        )
-      ) : (
+        }
+      >
+        <MobileSelectAll selection={selection} />
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th className="text-left">Employee</th>
-                <th className="text-left">Leave type</th>
-                <th className="text-left">Dates</th>
-                <th className="text-right">Days</th>
-                <th className="text-left">Status</th>
+                {selection && <th className="cell-select"><PageCheckbox state={selection.pageState} onChange={selection.togglePage} /></th>}
+                <SortHeader list={list} sortKey="employee">Employee</SortHeader>
+                <SortHeader list={list} sortKey="type">Leave type</SortHeader>
+                <SortHeader list={list} sortKey="start">Dates</SortHeader>
+                <SortHeader list={list} sortKey="days" align="right">Days</SortHeader>
+                <SortHeader list={list} sortKey="status">Status</SortHeader>
                 {!isReadOnly && <th className="text-right">Actions</th>}
               </tr>
             </thead>
             <tbody>
-              {requests.map((r) => {
+              {list.items.map((r) => {
                 const st = requestStatus[r.status];
                 const busy = approve.isPending && approve.variables?.id === r.id;
                 return (
-                  <tr key={r.id}>
+                  <tr key={r.id} className={selection?.isSelected(r) ? "is-selected" : undefined}>
+                    {selection && (
+                      <td className="cell-select" data-label="Select">
+                        <RowCheckbox checked={selection.isSelected(r)} onChange={() => selection.toggle(r)} label={`Select leave request for ${r.employee?.firstName ?? "deleted employee"}`} />
+                      </td>
+                    )}
                     <td className="cell-title">
                       <div>
                         <p className="cell-main">{r.employee ? `${r.employee.firstName} ${r.employee.lastName}` : "Deleted employee"}</p>
@@ -219,27 +184,49 @@ export default function LeaveRequestsTab({ employees, types, initialStatus = ALL
             </tbody>
           </table>
         </div>
-      )}
+      </ListBody>
+
+      <Pagination list={list} noun="requests" />
+
+      <BulkBar list={list} selection={selection} noun="request" nouns="requests">
+        <Button size="sm" variant="accent" onClick={() => bulk.run({ action: "approve", ...selection.target() }, { onDone: bulkDone })} loading={bulk.pendingAction === "approve"} disabled={bulk.isPending}>
+          {bulk.pendingAction !== "approve" && <Check size={14} />} Approve
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => { setNote(""); setRejecting({ bulk: true }); }} disabled={bulk.isPending}>
+          <X size={14} /> Reject
+        </Button>
+      </BulkBar>
+      <p className="form-hint list-bulk-hint">Only pending requests are decided. Requests that overlap other leave or exceed the yearly allowance are skipped and listed.</p>
 
       <LeaveRequestDialog open={addOpen} onOpenChange={setAddOpen} request={null} employees={activeEmployees} types={activeTypes} />
       <LeaveRequestDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} request={editing} employees={employees} types={types.filter((t) => t.isActive || t.id === editing?.leaveTypeId)} />
 
-      <Dialog open={!!rejecting} onOpenChange={(o) => !o && !reject.isPending && setRejecting(null)}>
+      <Dialog open={!!rejecting} onOpenChange={(o) => !o && !reject.isPending && !bulk.isPending && setRejecting(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Reject leave request</DialogTitle>
           </DialogHeader>
           {rejecting && (
-            <form className="form-stack" onSubmit={(e) => { e.preventDefault(); reject.mutate(); }}>
+            <form
+              className="form-stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (rejecting.bulk) {
+                  bulk.run({ action: "reject", note: note.trim() || null, ...selection.target() }, { onDone: bulkDone, onSettled: () => setRejecting(null) });
+                } else reject.mutate();
+              }}
+            >
               <p className="form-hint">
-                {rejecting.employee?.firstName} {rejecting.employee?.lastName}, {rejecting.leaveType?.name}, {fmtRange(rejecting.startDate, rejecting.endDate)}.
+                {rejecting.bulk
+                  ? `${selection?.count ?? 0} selected ${selection?.count === 1 ? "request" : "requests"}. Only pending ones are rejected; the note is saved on each.`
+                  : `${rejecting.employee?.firstName} ${rejecting.employee?.lastName}, ${rejecting.leaveType?.name}, ${fmtRange(rejecting.startDate, rejecting.endDate)}.`}
               </p>
               <div className="form-field">
                 <Label htmlFor="rj-note">Note (optional)</Label>
                 <Textarea id="rj-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Why it was rejected" />
               </div>
-              <Button type="submit" variant="destructive" className="btn-block" loading={reject.isPending}>
-                {reject.isPending ? "Rejecting..." : "Reject request"}
+              <Button type="submit" variant="destructive" className="btn-block" loading={reject.isPending || bulk.isPending}>
+                {reject.isPending || bulk.isPending ? "Rejecting..." : rejecting.bulk ? "Reject selected" : "Reject request"}
               </Button>
             </form>
           )}
@@ -258,6 +245,7 @@ export default function LeaveRequestsTab({ employees, types, initialStatus = ALL
         pending={remove.isPending}
         onConfirm={() => remove.mutate(deleting)}
       />
+      <BulkResultDialog result={bulk.result} onClose={bulk.clearResult} />
     </div>
   );
 }

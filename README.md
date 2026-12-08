@@ -16,6 +16,7 @@ Built as a free-to-run portfolio project (Supabase free tier + open-source libra
 - PDF payslip per employee and month, CSV export of employees and of the payroll summary
 - Payroll runs: run payroll for a month, review the draft, then lock it. A locked run keeps every payslip figure forever (see Payroll runs below)
 - Leave and attendance: leave types, requests with approve / reject, yearly balances, a daily attendance register, and a pay deduction for unpaid leave and unexcused absences (see Leave and attendance below)
+- Search, filters, sorting and pagination on every list, with URL-based state, plus admin-only bulk actions (see Lists and bulk actions below)
 - Dashboard with headcount, payroll and tax totals, and charts that use locked run figures for locked months
 
 ## Tech stack
@@ -206,6 +207,37 @@ Settings in `server/.env` (all optional): `PAYROLL_ATTENDANCE_DEDUCTIONS=false` 
 Limitations: whole days only (no half days), one yearly allowance per type (no per-employee overrides or carry-over), leave can also be approved for a locked month (the response says so and the locked payslips stay as they are), and yearly figures are the month x 13 as before, so a month with a deduction also annualises it.
 
 The demo (read-only viewer) account can browse all of it; every write returns 403 and the controls are hidden. `npm run seed` also creates leave types, about 37 requests (approved, pending, rejected, two people away today, some unpaid leave last month) and three months of attendance.
+
+## Lists and bulk actions
+
+**List query parameters.** Every list endpoint accepts `q` (search, max 100 characters), the filters listed for that list, `sort` (`field` or `-field` for descending), `page` and `pageSize` (default 20, max 100). Unknown sort fields and bad values return 400. Send `page` or `pageSize` and you get `{ items, total, page, pageSize, pages }`; a page past the end returns the last page. Send neither and you get the plain array of all matching rows (the default sort is only applied in paged mode). That is how dropdowns, CSV exports and "select all matching" keep working. Filters, `q` and `sort` apply in both modes.
+
+| List | Endpoint | Filters |
+| --- | --- | --- |
+| Employees | `GET /api/employees` | `status`, `positionId`, `department`, `hiredFrom`, `hiredTo` |
+| Positions | `GET /api/positions` | `department`, `inUse` |
+| Deduction types | `GET /api/deduction-types` | `status`, `inUse` |
+| Leave requests, balances, types | `GET /api/leave/requests`, `/balances`, `/types` | requests: `status`, `employeeId`, `leaveTypeId`, `from`, `to`; balances: `low`; types: `status`, `paid` |
+| Payroll runs | `GET /api/payroll/runs` | `status`, `from`, `to` |
+| Run lines | `GET /api/payroll/runs/:id/lines` | `position`, `absence` |
+| Employee deductions, salary history | per-employee endpoints | deductions: `status`; salary history: `from`, `to` |
+
+The specs for each list (searchable fields, filters, sortable fields, default sort) live in `server/src/utils/listSpecs.js`, and the parser in `server/src/utils/listQuery.js`.
+
+**Bulk actions (admin only).** `POST /api/employees/bulk`, `/positions/bulk`, `/deduction-types/bulk`, `/leave/requests/bulk` and `/payroll/runs/bulk` take `{ action, ids }` (up to 500 ids) or `{ action, matching: { q, ...filters } }` (up to 2000 rows; unknown keys are rejected). Rows that cannot take the action are skipped with a reason and are reported, for example a position that still has employees, or a locked payroll run. The response is `{ action, requested, succeeded, skipped, message }`, where `succeeded` lists the rows that changed and each `skipped` entry has `id`, `label`, `reason` and `code`. The demo viewer gets 403 and unauthenticated requests get 401.
+
+| Area | Actions |
+| --- | --- |
+| Employees | `deactivate`, `activate`, `delete` (inactive only) |
+| Leave requests | `approve`, `reject` (each row gets the same checks as a single decision) |
+| Positions, deduction types | `delete` (blocked while in use) |
+| Payroll runs | `delete` (drafts only; locked runs are always skipped) |
+
+Export selected, selected payslips and run-line export are done in the browser from the selected rows, or from all matching rows when "select all matching" is used.
+
+**Client toolkit.** `useListQuery` keeps the state in the URL (defaults are not written, other params such as `tab` are preserved, and a prefix such as `ded.` keeps two lists on one page apart). Typing in search is debounced 300 ms; other changes add history entries so back and forward work. `useListSelection` keeps selected rows across pages and has an "all matching" mode that resets when search or filters change. The pieces are in `client/src/components/list/` (toolbar, sortable headers, pagination, checkboxes, bulk bar, result dialog) and the pure logic is in `client/src/lib/listState.js`. Tables become stacked cards under 768px and the toolbar collapses behind a Filters button.
+
+**Trade-off.** Filtering, sorting and paging run in memory on the server after the rows are loaded. This is fine for the thousands of rows a small business has, and keeps the Supabase queries simple, but it would need to move into SQL for a much larger dataset.
 
 ## Branded payslips
 

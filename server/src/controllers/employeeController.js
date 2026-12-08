@@ -3,6 +3,9 @@ import { syncEmployeeSalary } from "../utils/salarySync.js";
 import { sendDbError } from "../utils/httpErrors.js";
 import { validate } from "../utils/validators.js";
 import { employeeSchema } from "../utils/schemas.js";
+import { parseListQuery, runList } from "../utils/listQuery.js";
+import { employeeSpec } from "../utils/listSpecs.js";
+import { parseBulkRequest, selectTargets, bulkResult, inChunks } from "../utils/bulk.js";
 
 /* Create Employee */
 const createEmployee = async (req, res) => {
@@ -18,10 +21,14 @@ const createEmployee = async (req, res) => {
   }
 };
 
-/* Get all Employee */
+/* Get Employees
+   No query params: every employee (dropdowns, dashboards). With q / status / positionId / department / hiredFrom /
+   hiredTo / sort / dir, they are filtered and sorted; with page or pageSize the answer is { items, total, page, pageSize, pages }. */
 const getEmployees = async (req, res) => {
   try {
-    res.json(await Employee.find());
+    const parsed = parseListQuery(req.query, employeeSpec);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    res.json(runList(await Employee.find(), parsed.value, employeeSpec));
   } catch (error) {
     sendDbError(res, error, "Failed to fetch employees");
   }
@@ -87,4 +94,57 @@ const deleteEmployee = async (req, res) => {
   }
 };
 
-export { createEmployee, getEmployees, getEmployeeById, updateEmployee, deleteEmployee };
+const employeeLabel = (e) => `${e.firstName} ${e.lastName}`.trim() + (e.employeeNumber ? ` (#${e.employeeNumber})` : "");
+
+/* Bulk actions: POST /api/employees/bulk
+   { action: "deactivate" | "reactivate" | "delete", ids: [...] | matching: { ...list filters } }
+   Delete follows the single-delete rule (inactive employees only); active ones are skipped and reported. */
+const bulkEmployees = async (req, res) => {
+  try {
+    const request = parseBulkRequest(req.body, { actions: ["deactivate", "reactivate", "delete"], spec: employeeSpec });
+    if (request.error) return res.status(400).json({ message: request.error });
+    const { action, target } = request;
+
+    const picked = selectTargets(await Employee.find(), target, employeeSpec);
+    if (picked.error) return res.status(400).json({ message: picked.error });
+
+    const eligible = [];
+    const skipped = [];
+    for (const e of picked.rows) {
+      if (action === "deactivate" && !e.isActive) skipped.push({ id: e.id, label: employeeLabel(e), reason: "Already inactive", code: "NO_CHANGE" });
+      else if (action === "reactivate" && e.isActive) skipped.push({ id: e.id, label: employeeLabel(e), reason: "Already active", code: "NO_CHANGE" });
+      else if (action === "delete" && e.isActive) {
+        skipped.push({ id: e.id, label: employeeLabel(e), reason: "Still active. Deactivate first; deleting removes their deductions and salary history", code: "ACTIVE" });
+      } else eligible.push(e);
+    }
+
+    const { ok, failed } = await inChunks(
+      eligible.map((e) => e.id),
+      (ids) => (action === "delete" ? Employee.removeMany(ids) : Employee.setActiveMany(ids, action === "reactivate")),
+    );
+    const okSet = new Set(ok);
+    for (const f of failed) {
+      for (const id of f.ids) {
+        const e = eligible.find((x) => x.id === id);
+        skipped.push({ id, label: employeeLabel(e), reason: "Could not be saved. Try again", code: "FAILED" });
+      }
+    }
+
+    res.json(
+      bulkResult({
+        action,
+        requested: picked.rows.length,
+        succeeded: eligible.filter((e) => okSet.has(e.id)).map((e) => ({ id: e.id, label: employeeLabel(e) })),
+        skipped,
+        missing: picked.missing,
+        verb: { deactivate: "Deactivated", reactivate: "Reactivated", delete: "Deleted" }[action],
+        noun: "employee",
+        nouns: "employees",
+      })
+    );
+  } catch (error) {
+    sendDbError(res, error, "Failed to update the selected employees");
+  }
+};
+
+export { createEmployee, getEmployees, getEmployeeById, updateEmployee, deleteEmployee, bulkEmployees };

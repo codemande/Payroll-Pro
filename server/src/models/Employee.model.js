@@ -77,6 +77,15 @@ const Employee = {
     if (!isUuid(id)) return;
     unwrap(await supabase.from("employees").delete().eq("id", id));
   },
+
+  // Bulk: one statement per call (callers send chunks of ids)
+  async setActiveMany(ids, isActive) {
+    unwrap(await supabase.from("employees").update({ is_active: Boolean(isActive) }).in("id", ids));
+  },
+
+  async removeMany(ids) {
+    unwrap(await supabase.from("employees").delete().in("id", ids));
+  },
 };
 
 export default Employee;

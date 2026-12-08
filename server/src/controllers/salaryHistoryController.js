@@ -5,6 +5,8 @@ import { syncEmployeeSalary } from "../utils/salarySync.js";
 import { pickSalaryBefore } from "../utils/salaryHistoryMath.js";
 import { validate } from "../utils/validators.js";
 import { salaryHistorySchema } from "../utils/schemas.js";
+import { parseListQuery, runList } from "../utils/listQuery.js";
+import { salaryHistorySpec } from "../utils/listSpecs.js";
 
 /* Create Salary Record
    previousSalary is computed here, never taken from the client. */
@@ -42,9 +44,12 @@ const addSalaryHistory = async (req, res) => {
 /* Get all Salary History */
 const getSalaryHistory = async (req, res) => {
   try {
-    if (!isUuid(req.params.id)) return res.json([]);
+    const parsed = parseListQuery(req.query, salaryHistorySpec);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const paged = parsed.value.paged;
+    if (!isUuid(req.params.id)) return res.json(paged ? { items: [], total: 0, page: 1, pageSize: parsed.value.pageSize, pages: 1 } : []);
 
-    res.json(await SalaryHistory.findByEmployee(req.params.id));
+    res.json(runList(await SalaryHistory.findByEmployee(req.params.id), parsed.value, salaryHistorySpec));
   } catch (error) {
     res.status(500).json({ message: "Failed to fetch Salary History", error: error.message });
   }

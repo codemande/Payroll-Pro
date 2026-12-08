@@ -27,8 +27,6 @@ export default function LeavePage() {
   const { data: employees = [] } = useQuery({ queryKey: ["employees"], queryFn: async () => (await api.get("/employees")).data });
   const { data: types = [] } = useQuery({ queryKey: ["leave-types"], queryFn: async () => (await api.get("/leave/types")).data });
 
-  const initialStatus = ["pending", "approved", "rejected"].includes(params.get("status")) ? params.get("status") : "all";
-
   return (
     <div>
       <PageHeader title="Leave" subtitle="Leave requests, approvals and yearly balances">
@@ -58,7 +56,7 @@ export default function LeavePage() {
 
       <div id="leave-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === "requests" && (
-          <LeaveRequestsTab employees={employees} types={types} initialStatus={initialStatus} addOpen={addOpen} setAddOpen={setAddOpen} />
+          <LeaveRequestsTab employees={employees} types={types} addOpen={addOpen} setAddOpen={setAddOpen} />
         )}
         {tab === "balances" && <LeaveBalancesTab />}
         {tab === "types" && <LeaveTypesTab addOpen={addOpen} setAddOpen={setAddOpen} />}

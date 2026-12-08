@@ -1,4 +1,4 @@
-import { supabase, unwrap, isUuid } from "../config/db.js";
+import { supabase, unwrap, isUuid, fetchAll } from "../config/db.js";
 
 export const toDeductionType = (r) =>
   r && {
@@ -47,6 +47,18 @@ const DeductionType = {
 
   async remove(id) {
     unwrap(await supabase.from("deduction_types").delete().eq("id", id));
+  },
+
+  // Map of deduction type id -> number of employee deductions that use it
+  async usageCounts() {
+    const rows = await fetchAll(() => supabase.from("employee_deductions").select("id, deduction_type_id").order("id"));
+    const counts = new Map();
+    for (const r of rows) counts.set(r.deduction_type_id, (counts.get(r.deduction_type_id) || 0) + 1);
+    return counts;
+  },
+
+  async removeMany(ids) {
+    unwrap(await supabase.from("deduction_types").delete().in("id", ids));
   },
 
   async find() {

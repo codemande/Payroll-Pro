@@ -8,6 +8,9 @@ import { MONTHS_PER_YEAR } from "../config/payroll.js";
 import { buildRunSnapshot, parseRunPeriod } from "../utils/payrollRun.js";
 import { sendDbError } from "../utils/httpErrors.js";
 import { loadAttendanceLookup } from "../utils/attendanceLoader.js";
+import { parseListQuery, runList } from "../utils/listQuery.js";
+import { payrollRunSpec, payrollLineSpec } from "../utils/listSpecs.js";
+import { parseBulkRequest, selectTargets, bulkResult } from "../utils/bulk.js";
 
 const LOCKED_MESSAGE = "This payroll run is locked. Locked runs can never be changed or deleted.";
 
@@ -33,10 +36,12 @@ const takeSnapshot = async (asOf) => {
   return buildRunSnapshot({ employees, deductions, salaryHistory, asOf, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup });
 };
 
-// GET /api/payroll/runs
+// GET /api/payroll/runs[?q=&status=&from=YYYY-MM&to=YYYY-MM&sort=&dir=&page=&pageSize=]
 const listRuns = async (req, res) => {
   try {
-    res.json(await PayrollRun.list());
+    const parsed = parseListQuery(req.query, payrollRunSpec);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    res.json(runList(await PayrollRun.list(), parsed.value, payrollRunSpec));
   } catch (error) {
     fail(res, error, "Failed to load payroll runs");
   }
@@ -50,6 +55,21 @@ const getRun = async (req, res) => {
     res.json({ ...run, lines: await PayrollRun.lines(run.id) });
   } catch (error) {
     fail(res, error, "Failed to load the payroll run");
+  }
+};
+
+// GET /api/payroll/runs/:id/lines[?q=&position=&absence=yes|no&sort=&dir=&page=&pageSize=]
+// The payslip lines of one run, searchable and pageable. GET /runs/:id still returns every line (payslip PDFs and CSV).
+const getRunLines = async (req, res) => {
+  try {
+    const parsed = parseListQuery(req.query, payrollLineSpec);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const run = await PayrollRun.findById(req.params.id);
+    if (!run) return res.status(404).json({ message: "Payroll run not found" });
+    const listed = runList(await PayrollRun.lines(run.id), parsed.value, payrollLineSpec);
+    res.json(Array.isArray(listed) ? { run, lines: listed } : { run, ...listed });
+  } catch (error) {
+    fail(res, error, "Failed to load the payroll run lines");
   }
 };
 
@@ -154,4 +174,51 @@ const getMonthPayslips = async (req, res) => {
   }
 };
 
-export { getMonthPayslips, listRuns, getRun, createRun, recalculateRun, lockRun, deleteRun };
+const monthName = (period) => new Date(`${period}-15T00:00:00Z`).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+
+// POST /api/payroll/runs/bulk { action: "delete", ids | matching }  (drafts only)
+// A LOCKED run is never touched: it is skipped with code RUN_LOCKED, here and, as a second line of defence, by the
+// database triggers (which would raise P0001 even if this check were bypassed).
+const bulkRuns = async (req, res) => {
+  try {
+    const request = parseBulkRequest(req.body, { actions: ["delete"], spec: payrollRunSpec });
+    if (request.error) return res.status(400).json({ message: request.error });
+
+    const picked = selectTargets(await PayrollRun.list(), request.target, payrollRunSpec);
+    if (picked.error) return res.status(400).json({ message: picked.error });
+
+    const succeeded = [];
+    const skipped = [];
+    for (const run of picked.rows) {
+      const label = monthName(run.period);
+      if (run.status === "locked") {
+        skipped.push({ id: run.id, label, reason: "Locked runs can never be deleted", code: "RUN_LOCKED" });
+        continue;
+      }
+      try {
+        if (await PayrollRun.removeDraft(run.id)) succeeded.push({ id: run.id, label });
+        else skipped.push({ id: run.id, label, reason: "It was locked or removed just now", code: "RUN_LOCKED" });
+      } catch (error) {
+        if (error?.code === "P0001") skipped.push({ id: run.id, label, reason: "Locked runs can never be deleted", code: "RUN_LOCKED" });
+        else throw error;
+      }
+    }
+
+    res.json(
+      bulkResult({
+        action: "delete",
+        requested: picked.rows.length,
+        succeeded,
+        skipped,
+        missing: picked.missing,
+        verb: "Deleted",
+        noun: "draft run",
+        nouns: "draft runs",
+      })
+    );
+  } catch (error) {
+    fail(res, error, "Failed to delete the selected payroll runs");
+  }
+};
+
+export { getMonthPayslips, listRuns, getRun, getRunLines, createRun, recalculateRun, lockRun, deleteRun, bulkRuns };

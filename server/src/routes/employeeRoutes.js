@@ -1,5 +1,5 @@
 import express from "express";
-import { createEmployee, getEmployees, getEmployeeById, updateEmployee, deleteEmployee } from "../controllers/employeeController.js";
+import { createEmployee, getEmployees, getEmployeeById, updateEmployee, deleteEmployee, bulkEmployees } from "../controllers/employeeController.js";
 import admin from "../middleware/adminMiddleware.js";
 import auth from "../middleware/authMiddleware.js";
 import canView from "../middleware/viewerMiddleware.js";
@@ -11,6 +11,9 @@ const router = express.Router();
 router.post("/", auth, admin, createEmployee);
 
 router.get("/", auth, canView, getEmployees);
+
+// Must stay above "/:id" so "bulk" is not read as an employee id
+router.post("/bulk", auth, admin, bulkEmployees);
 
 router.get("/:id", auth, canView, getEmployeeById);
 

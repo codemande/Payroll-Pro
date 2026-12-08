@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertCircle, Pencil, Trash2, Plus, Tags } from "lucide-react";
+import { Pencil, Trash2, Plus, Tags } from "lucide-react";
 import api from "../../services/api";
 import { useAuth } from "../../hooks/useAuth";
 import { useRefreshLeaveData } from "../../hooks/useRefreshLeaveData";
@@ -9,12 +9,16 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Card, CardContent } from "../ui/card";
-import { LoadingState } from "../ui/spinner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import EmptyState from "../EmptyState";
 import ConfirmDialog from "../ConfirmDialog";
 import { getErrorMessage } from "../../lib/errors";
 import { validateLeaveType } from "../../lib/leave";
+import { leaveTypesList } from "../../lib/listConfigs";
+import { useListQuery } from "../../hooks/useListQuery";
+import ListToolbar from "../list/ListToolbar";
+import ListBody from "../list/ListBody";
+import Pagination from "../list/Pagination";
 
 const blank = { id: null, name: "", isPaid: true, defaultDays: "", isActive: true };
 
@@ -24,10 +28,7 @@ export default function LeaveTypesTab({ addOpen, setAddOpen }) {
   const [form, setForm] = useState(null); // the type being added or edited
   const [deleting, setDeleting] = useState(null);
 
-  const { data: types = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["leave-types"],
-    queryFn: async () => (await api.get("/leave/types")).data,
-  });
+  const list = useListQuery({ queryKey: ["leave-types"], url: "/leave/types", config: leaveTypesList });
 
   const open = addOpen || !!form;
   const current = form ?? blank;
@@ -47,7 +48,6 @@ export default function LeaveTypesTab({ addOpen, setAddOpen }) {
     },
     onSuccess: () => {
       refresh();
-      refetch();
       toast.success(editing ? "Leave type updated" : "Leave type added");
       close();
     },
@@ -58,7 +58,6 @@ export default function LeaveTypesTab({ addOpen, setAddOpen }) {
     mutationFn: async (t) => (await api.delete(`/leave/types/${t.id}`)).data,
     onSuccess: (data) => {
       refresh();
-      refetch();
       setDeleting(null);
       toast.success(data?.message || "Leave type deleted");
     },
@@ -72,20 +71,22 @@ export default function LeaveTypesTab({ addOpen, setAddOpen }) {
 
   return (
     <div>
-      {isLoading ? (
-        <LoadingState label="Loading leave types..." />
-      ) : isError ? (
-        <EmptyState icon={AlertCircle} title="Could not load leave types" description="Something went wrong while fetching your data." action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>} />
-      ) : types.length === 0 ? (
-        <EmptyState
-          icon={Tags}
-          title="No leave types yet"
-          description={isReadOnly ? "Leave types such as Annual or Sick leave are listed here." : "Add types like Annual, Sick or Unpaid leave. Unpaid types reduce pay."}
-          action={!isReadOnly && <Button variant="accent" onClick={() => setAddOpen(true)}><Plus size={16} /> Add leave type</Button>}
-        />
-      ) : (
+      <ListToolbar list={list} searchLabel="Search leave types" placeholder="Search leave types..." />
+
+      <ListBody
+        list={list}
+        noun="leave types"
+        empty={
+          <EmptyState
+            icon={Tags}
+            title="No leave types yet"
+            description={isReadOnly ? "Leave types such as Annual or Sick leave are listed here." : "Add types like Annual, Sick or Unpaid leave. Unpaid types reduce pay."}
+            action={!isReadOnly && <Button variant="accent" onClick={() => setAddOpen(true)}><Plus size={16} /> Add leave type</Button>}
+          />
+        }
+      >
         <div className="card-grid">
-          {types.map((t) => (
+          {list.items.map((t) => (
             <Card key={t.id} className="surface-hover">
               <CardContent className="item-card">
                 <div className="item-card-top">
@@ -113,7 +114,9 @@ export default function LeaveTypesTab({ addOpen, setAddOpen }) {
             </Card>
           ))}
         </div>
-      )}
+      </ListBody>
+
+      <Pagination list={list} noun="leave types" />
 
       <Dialog open={open} onOpenChange={(o) => !o && !save.isPending && close()}>
         <DialogContent>

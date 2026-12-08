@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { AlertCircle, ChevronLeft, ChevronRight, ClipboardCheck, Lock, Info, CheckCheck } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, ClipboardCheck, Lock, Info, CheckCheck, Search, SearchX, X } from "lucide-react";
 import api from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { useRefreshLeaveData } from "../hooks/useRefreshLeaveData";
@@ -14,6 +15,7 @@ import { getErrorMessage } from "../lib/errors";
 import { monthLong } from "../lib/chartFormat";
 import { cellStatus, currentMonth, fmtDate, payImpactText, shiftMonth, today as todayOf, WEEKDAY_SHORT } from "../lib/leave";
 import "../styles/leave.css";
+import "../styles/lists.css";
 
 const key = (employeeId, date) => `${employeeId}|${date}`;
 const MARKS = ["present", "late", "absent"];
@@ -52,6 +54,19 @@ export default function AttendancePage() {
   const [view, setView] = useState(() => (typeof window !== "undefined" && window.matchMedia?.("(max-width: 767px)").matches ? "day" : "month"));
   const [selected, setSelected] = useState(() => new Set());
   const [dayPick, setDayPick] = useState(todayOf());
+  // Name / number search for the register. It filters what is shown (the register of one month is a single small
+  // request, so there is no paging here) and lives in the URL like the other lists.
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") ?? "";
+  const setQ = (value) => {
+    setSelected(new Set()); // ticked days that are no longer visible must not be sent by accident
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value.trim()) next.set("q", value);
+      else next.delete("q");
+      return next;
+    }, { replace: true });
+  };
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["attendance", month],
@@ -62,7 +77,9 @@ export default function AttendancePage() {
   const today = todayOf();
   const locked = data?.locked;
   const canEdit = !isReadOnly && !locked;
-  const rows = data?.rows ?? [];
+  const allRows = data?.rows ?? [];
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = words.length ? allRows.filter((r) => words.every((w) => `${r.name} ${r.employeeNumber}`.toLowerCase().includes(w))) : allRows;
   const days = data?.days ?? [];
   const markable = (d) => d.working && d.date <= today;
 
@@ -109,7 +126,7 @@ export default function AttendancePage() {
   const send = (status) => mark.mutate({ groups: groupSelection([...selected]), status });
   const fillBlanks = () =>
     mark.mutate({
-      groups: [{ employeeIds: rows.map((r) => r.employeeId), dates: days.filter(markable).map((d) => d.date) }],
+      groups: [{ employeeIds: allRows.map((r) => r.employeeId), dates: days.filter(markable).map((d) => d.date) }], // everyone, not just the people searched for
       status: "present",
       onlyEmpty: true,
     });
@@ -121,7 +138,7 @@ export default function AttendancePage() {
   const header = (
     <PageHeader title="Attendance" subtitle="Daily register. Absences and unpaid leave reduce that month's pay.">
       {!isReadOnly && (
-        <Button variant="accent" onClick={fillBlanks} loading={mark.isPending && mark.variables?.onlyEmpty} disabled={!canEdit || monthIsFuture || rows.length === 0 || mark.isPending}>
+        <Button variant="accent" onClick={fillBlanks} loading={mark.isPending && mark.variables?.onlyEmpty} disabled={!canEdit || monthIsFuture || allRows.length === 0 || mark.isPending}>
           {!(mark.isPending && mark.variables?.onlyEmpty) && <CheckCheck size={16} />} Fill blank days as present
         </Button>
       )}
@@ -138,6 +155,15 @@ export default function AttendancePage() {
       <div className="att-view" role="group" aria-label="View">
         <button type="button" aria-pressed={view === "month"} onClick={() => setView("month")}>Month grid</button>
         <button type="button" aria-pressed={view === "day"} onClick={() => setView("day")}>Day by day</button>
+      </div>
+      <div className="list-search att-search">
+        <Search size={16} className="list-search-icon" aria-hidden="true" />
+        <Input type="search" aria-label="Search employees in the register" placeholder="Search name or number..." value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} className="list-search-input" />
+        {q && (
+          <button type="button" className="list-search-clear" aria-label="Clear search" onClick={() => setQ("")}>
+            <X size={14} />
+          </button>
+        )}
       </div>
       {isFetching && !isLoading && <span className="loading-inline"><span className="spinner spinner-sm" aria-hidden="true" /> Updating...</span>}
     </div>
@@ -173,7 +199,14 @@ export default function AttendancePage() {
         </div>
       )}
 
-      {rows.length === 0 ? (
+      {allRows.length > 0 && rows.length === 0 ? (
+        <EmptyState
+          icon={SearchX}
+          title="No employees match your search"
+          description={`Nobody in the register matches "${q.trim()}". Check the spelling or try a name or number.`}
+          action={<Button variant="outline" onClick={() => setQ("")}>Clear search</Button>}
+        />
+      ) : allRows.length === 0 ? (
         <EmptyState
           icon={ClipboardCheck}
           title="No employees to track"

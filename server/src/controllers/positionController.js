@@ -2,10 +2,19 @@ import Position from "../models/Position.model.js";
 import { sendDbError } from "../utils/httpErrors.js";
 import { validate } from "../utils/validators.js";
 import { positionSchema } from "../utils/schemas.js";
+import { parseListQuery, runList } from "../utils/listQuery.js";
+import { positionSpec } from "../utils/listSpecs.js";
+import { parseBulkRequest, selectTargets, bulkResult, inChunks } from "../utils/bulk.js";
 
+// Plain list for dropdowns; q / department / inUse / sort / page for the Positions page.
+// Every row carries employeeCount (inactive employees included, like the delete check).
 const getPositions = async (req, res) => {
   try {
-    res.json(await Position.find());
+    const parsed = parseListQuery(req.query, positionSpec);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const [positions, counts] = await Promise.all([Position.find(), Position.employeeCounts()]);
+    const rows = positions.map((p) => ({ ...p, employeeCount: counts.get(p.id) || 0 }));
+    res.json(runList(rows, parsed.value, positionSpec));
   } catch (error) {
     sendDbError(res, error, "Failed to fetch positions");
   }
@@ -54,4 +63,49 @@ const deletePosition = async (req, res) => {
   }
 };
 
-export { getPositions, createPosition, updatePosition, deletePosition };
+const inUseMessage = (title, n) =>
+  `"${title}" still has ${n} employee${n === 1 ? "" : "s"} (including inactive ones). Reassign them first`;
+
+// POST /api/positions/bulk { action: "delete", ids | matching }. Positions that still have employees are skipped.
+const bulkPositions = async (req, res) => {
+  try {
+    const request = parseBulkRequest(req.body, { actions: ["delete"], spec: positionSpec });
+    if (request.error) return res.status(400).json({ message: request.error });
+
+    const [positions, counts] = await Promise.all([Position.find(), Position.employeeCounts()]);
+    const rows = positions.map((p) => ({ ...p, employeeCount: counts.get(p.id) || 0 }));
+    const picked = selectTargets(rows, request.target, positionSpec);
+    if (picked.error) return res.status(400).json({ message: picked.error });
+
+    const eligible = picked.rows.filter((p) => p.employeeCount === 0);
+    const skipped = picked.rows
+      .filter((p) => p.employeeCount > 0)
+      .map((p) => ({ id: p.id, label: p.title, reason: inUseMessage(p.title, p.employeeCount), code: "IN_USE" }));
+
+    const { ok, failed } = await inChunks(eligible.map((p) => p.id), (ids) => Position.removeMany(ids));
+    const okSet = new Set(ok);
+    for (const f of failed) {
+      for (const id of f.ids) {
+        const p = eligible.find((x) => x.id === id);
+        skipped.push({ id, label: p.title, reason: f.code === "23503" ? "An employee was just assigned to it" : "Could not be deleted. Try again", code: "FAILED" });
+      }
+    }
+
+    res.json(
+      bulkResult({
+        action: "delete",
+        requested: picked.rows.length,
+        succeeded: eligible.filter((p) => okSet.has(p.id)).map((p) => ({ id: p.id, label: p.title })),
+        skipped,
+        missing: picked.missing,
+        verb: "Deleted",
+        noun: "position",
+        nouns: "positions",
+      })
+    );
+  } catch (error) {
+    sendDbError(res, error, "Failed to delete the selected positions");
+  }
+};
+
+export { getPositions, createPosition, updatePosition, deletePosition, bulkPositions };

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -6,7 +6,6 @@ import { AlertCircle, ArrowLeft, Download, FileDown, Lock, RefreshCw, Search, Tr
 import api from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
 import { Card, CardContent } from "../components/ui/card";
 import { LoadingState } from "../components/ui/spinner";
 import EmptyState from "../components/EmptyState";
@@ -18,6 +17,14 @@ import { downloadCsv } from "../lib/csv";
 import { runToCsv } from "../lib/payrollRuns";
 import { downloadRunPayslips } from "../lib/payslip";
 import { StatusBadge } from "./PayrollRunsPage";
+import { payrollLinesList } from "../lib/listConfigs";
+import { useListQuery, useListSelection } from "../hooks/useListQuery";
+import ListToolbar from "../components/list/ListToolbar";
+import ListBody from "../components/list/ListBody";
+import SortHeader from "../components/list/SortHeader";
+import Pagination from "../components/list/Pagination";
+import BulkBar from "../components/list/BulkBar";
+import { PageCheckbox, RowCheckbox, MobileSelectAll } from "../components/list/RowCheckbox";
 import "../styles/employee-detail.css";
 import "../styles/payroll-runs.css";
 
@@ -26,7 +33,6 @@ export default function PayrollRunDetailPage() {
   const { isReadOnly } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [search, setSearch] = useState("");
   const [confirm, setConfirm] = useState(null); // "lock" | "delete"
   const [pdfBusy, setPdfBusy] = useState(false);
 
@@ -35,6 +41,12 @@ export default function PayrollRunDetailPage() {
     queryFn: async () => (await api.get(`/payroll/runs/${id}`)).data,
     retry: (count, err) => err?.response?.status !== 404 && count < 2,
   });
+
+  // The payslip lines table: search, filters, sorting and paging happen on the server.
+  // `run.lines` (every line) is still loaded for the totals, the CSV and the payslip PDFs.
+  const list = useListQuery({ queryKey: ["payroll-run", id, "lines"], url: `/payroll/runs/${id}/lines`, config: payrollLinesList });
+  const selection = useListSelection(list); // exporting is read-only, so the demo viewer can tick rows too
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Anything that shows payroll must refresh after a run changes
   const refreshAll = () => {
@@ -87,15 +99,6 @@ export default function PayrollRunDetailPage() {
     },
   });
 
-  const lines = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const all = run?.lines ?? [];
-    if (!q) return all;
-    return all.filter((l) =>
-      [l.employeeName, l.employeeNumber, l.positionTitle, l.department].some((v) => String(v || "").toLowerCase().includes(q))
-    );
-  }, [run, search]);
-
   const back = (
     <Button variant="ghost" className="employee-detail-back-btn" onClick={() => navigate("/payroll-runs")}>
       <ArrowLeft size={16} /> Back to Payroll Runs
@@ -130,6 +133,37 @@ export default function PayrollRunDetailPage() {
   const busy = lock.isPending || recalc.isPending || remove.isPending;
 
   const exportCsv = () => downloadCsv(`payroll-run-${run.period}.csv`, runToCsv(run, run.lines));
+
+  // The ticked lines. "All matching" is resolved from the full run the page already holds, with the same
+  // search and filters the server applied to the table (asked from the server so the two can never disagree).
+  const selectedLines = async () => {
+    if (!selection.allMatching) {
+      const ids = new Set(selection.rows.map((l) => l.id));
+      return run.lines.filter((l) => ids.has(l.id));
+    }
+    return (await api.get(`/payroll/runs/${id}/lines`, { params: { ...list.filterParams, sort: list.state.sort, dir: list.state.dir } })).data.lines;
+  };
+  const exportSelectedCsv = async () => {
+    setBulkBusy(true);
+    try {
+      const lines = await selectedLines();
+      downloadCsv(`payroll-run-${run.period}-selected.csv`, runToCsv(run, lines, { partial: true }));
+      toast.success(`Exported ${lines.length} ${lines.length === 1 ? "line" : "lines"}`);
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to export"));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+  const pdfSelected = async () => {
+    setBulkBusy(true);
+    try {
+      await pdf(await selectedLines());
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+  const positionOptions = [...new Set(run.lines.map((l) => l.positionTitle).filter(Boolean))].sort().map((t) => ({ value: t, label: t }));
 
   const pdf = async (list) => {
     setPdfBusy(true);
@@ -210,33 +244,41 @@ export default function PayrollRunDetailPage() {
       </div>
       {skipped.length > 0 && <p className="form-hint run-hint">{skipped.join(". ")}.</p>}
 
-      <div className="toolbar run-toolbar">
-        <div className="run-search">
-          <Search size={16} aria-hidden="true" />
-          <Input aria-label="Search employees in this run" placeholder="Search employees..." value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-      </div>
+      <ListToolbar
+        list={list}
+        searchLabel="Search employees in this run"
+        placeholder="Search employees..."
+        filterOptions={{ position: positionOptions }}
+        sortInHeader
+      />
 
-      {lines.length === 0 ? (
-        <EmptyState compact icon={Search} title="No matching employees" description="Try a different search." />
-      ) : (
+      <ListBody
+        list={list}
+        noun="employees"
+        empty={<EmptyState compact icon={Search} title="No employees in this run" description="This run has no payslip lines." />}
+      >
+        <MobileSelectAll selection={selection} />
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th className="text-left">Employee</th>
-                <th className="text-left">Position</th>
-                <th className="text-right">Gross</th>
-                <th className="text-right">Absence</th>
-                <th className="text-right">Tax</th>
-                <th className="text-right">Deductions</th>
-                <th className="text-right">Net pay</th>
+                <th className="cell-select"><PageCheckbox state={selection.pageState} onChange={selection.togglePage} /></th>
+                <SortHeader list={list} sortKey="name">Employee</SortHeader>
+                <SortHeader list={list} sortKey="position">Position</SortHeader>
+                <SortHeader list={list} sortKey="gross" align="right">Gross</SortHeader>
+                <SortHeader list={list} sortKey="absence" align="right">Absence</SortHeader>
+                <SortHeader list={list} sortKey="tax" align="right">Tax</SortHeader>
+                <SortHeader list={list} sortKey="deductions" align="right">Deductions</SortHeader>
+                <SortHeader list={list} sortKey="net" align="right">Net pay</SortHeader>
                 <th className="text-center">Payslip</th>
               </tr>
             </thead>
             <tbody>
-              {lines.map((l) => (
-                <tr key={l.id}>
+              {list.items.map((l) => (
+                <tr key={l.id} className={selection.isSelected(l) ? "is-selected" : undefined}>
+                  <td className="cell-select" data-label="Select">
+                    <RowCheckbox checked={selection.isSelected(l)} onChange={() => selection.toggle(l)} label={`Select ${l.employeeName}`} />
+                  </td>
                   <td className="cell-title">
                     <div>
                       <p className="cell-main">{l.employeeName}</p>
@@ -276,7 +318,18 @@ export default function PayrollRunDetailPage() {
             </tbody>
           </table>
         </div>
-      )}
+      </ListBody>
+
+      <Pagination list={list} noun="employees" />
+
+      <BulkBar list={list} selection={selection} noun="line" nouns="lines">
+        <Button variant="outline" size="sm" onClick={exportSelectedCsv} loading={bulkBusy} disabled={pdfBusy}>
+          {!bulkBusy && <Download size={14} />} Export CSV
+        </Button>
+        <Button variant="outline" size="sm" onClick={pdfSelected} loading={pdfBusy} disabled={bulkBusy}>
+          {!pdfBusy && <FileDown size={14} />} Payslips (PDF)
+        </Button>
+      </BulkBar>
 
       <ConfirmDialog
         open={confirm === "lock"}

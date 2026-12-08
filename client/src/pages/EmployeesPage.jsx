@@ -7,7 +7,6 @@ import { useAuth } from "../hooks/useAuth";
 
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { LoadingState } from "../components/ui/spinner";
 import EmptyState from "../components/EmptyState";
 import PageHeader from "../components/PageHeader";
 import {
@@ -25,20 +24,34 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { Plus, Search, SearchX, Users, AlertCircle, Eye, Pencil, Trash2, UserX, UserCheck, Download, FileDown } from "lucide-react";
+import { Plus, Users, Eye, Pencil, Trash2, UserX, UserCheck, Download, FileDown } from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
 import { downloadMonthPayslips } from "../lib/monthPayslips";
 import { toCsv, downloadCsv } from "../lib/csv";
 import { validateEmployee } from "../lib/validation";
+import { employeesList } from "../lib/listConfigs";
+import { useListQuery, useListSelection } from "../hooks/useListQuery";
+import { useBulkMutation } from "../hooks/useBulkMutation";
+import ListToolbar from "../components/list/ListToolbar";
+import ListBody from "../components/list/ListBody";
+import SortHeader from "../components/list/SortHeader";
+import Pagination from "../components/list/Pagination";
+import BulkBar from "../components/list/BulkBar";
+import BulkResultDialog from "../components/list/BulkResultDialog";
+import { PageCheckbox, RowCheckbox, MobileSelectAll } from "../components/list/RowCheckbox";
 
-import "../styles/employees.css";
 
 export default function EmployeesPage() {
   const { isReadOnly } = useAuth();
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
+  const list = useListQuery({ queryKey: ["employees"], url: "/employees", config: employeesList });
+  const selected = useListSelection(list, (e) => e._id);
+  const selection = isReadOnly ? null : selected; // the demo viewer sees no bulk or write controls
+  const bulk = useBulkMutation({ url: "/employees/bulk", invalidate: [["employees"], ["payroll"], ["payroll-overview"], ["leave-balances"]] });
+  const [bulkDelete, setBulkDelete] = useState(false);
+  const [bulkExporting, setBulkExporting] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null); // employee form being edited
   const [deleting, setDeleting] = useState(null); // employee pending delete confirmation
@@ -55,14 +68,6 @@ export default function EmployeesPage() {
     baseSalary: "",
     taxRate: "",
     hireDate: new Date().toISOString().split("T")[0],
-  });
-
-  const { data: employees = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["employees"],
-    queryFn: async () => {
-      const res = await api.get("/employees");
-      return res.data;
-    },
   });
 
   const { data: positions = [] } = useQuery({
@@ -148,23 +153,55 @@ export default function EmployeesPage() {
     },
   });
 
-  // CSV of the employees currently shown (respects the search box)
-  const exportEmployees = () => {
-    const csv = toCsv(filtered, [
-      { header: "Employee #", value: (e) => e.employeeNumber },
-      { header: "First name", value: (e) => e.firstName },
-      { header: "Last name", value: (e) => e.lastName },
-      { header: "Email", value: (e) => e.email },
-      { header: "Phone", value: (e) => e.phone },
-      { header: "Position", value: (e) => e.position?.title },
-      { header: "Department", value: (e) => e.position?.department },
-      { header: "Hire date", value: (e) => (e.hireDate ? String(e.hireDate).slice(0, 10) : "") },
-      { header: "Status", value: (e) => (e.isActive ? "Active" : "Inactive") },
-      { header: "Monthly salary", value: (e) => e.baseSalary },
-      { header: "Tax rate (%)", value: (e) => e.taxRate },
-    ]);
-    downloadCsv(`employees-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  const employeeColumns = [
+    { header: "Employee #", value: (e) => e.employeeNumber },
+    { header: "First name", value: (e) => e.firstName },
+    { header: "Last name", value: (e) => e.lastName },
+    { header: "Email", value: (e) => e.email },
+    { header: "Phone", value: (e) => e.phone },
+    { header: "Position", value: (e) => e.position?.title },
+    { header: "Department", value: (e) => e.position?.department },
+    { header: "Hire date", value: (e) => (e.hireDate ? String(e.hireDate).slice(0, 10) : "") },
+    { header: "Status", value: (e) => (e.isActive ? "Active" : "Inactive") },
+    { header: "Monthly salary", value: (e) => e.baseSalary },
+    { header: "Tax rate (%)", value: (e) => e.taxRate },
+  ];
+
+  // Every employee that matches the current search and filters (not just the page on screen), in the current order
+  const fetchAllMatching = async () => (await api.get("/employees", { params: { ...list.filterParams, sort: list.state.sort, dir: list.state.dir } })).data;
+
+  // The ticked employees: the rows ticked one by one, or everything matching when "select all matching" is on
+  const fetchSelected = async () => (selection.allMatching ? fetchAllMatching() : selection.rows);
+
+  const runExport = async (getRows, label) => {
+    setBulkExporting(true);
+    try {
+      const rows = await getRows();
+      if (rows.length === 0) return toast.info("There is nothing to export.");
+      downloadCsv(`employees-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows, employeeColumns));
+      toast.success(`${label}: ${rows.length} ${rows.length === 1 ? "employee" : "employees"}`);
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to export employees"));
+    } finally {
+      setBulkExporting(false);
+    }
   };
+
+  const bulkPayslipsForSelected = async () => {
+    setBulkBusy(true);
+    try {
+      const rows = await fetchSelected();
+      const count = await downloadMonthPayslips(exportMonth, { employeeIds: rows.map((e) => e._id) });
+      if (count === 0) toast.info("None of the selected employees has a payslip for that month (inactive, or hired later).");
+      else toast.success(`${count} ${count === 1 ? "payslip" : "payslips"} downloaded`);
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to create payslips"));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const bulkAct = (action) => bulk.run({ action, ...selection.target() }, { onDone: selection.clear });
 
   // CSV of the server's payroll summary for the chosen month (active employees)
   // One PDF with every payslip of the chosen month (locked run, or a labelled draft preview)
@@ -234,17 +271,18 @@ export default function EmployeesPage() {
       hireDate: emp.hireDate ? String(emp.hireDate).slice(0, 10) : "",
     });
 
-  const filtered = employees.filter((e) =>
-    `${e.firstName} ${e.lastName} ${e.employeeNumber} ${e.position?.title || ""}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
+  const positionOptions = positions.map((p) => ({ value: p._id, label: p.title }));
+  const addButton = (
+    <Button variant="accent" onClick={() => setDialogOpen(true)}>
+      <Plus size={16} /> Add Employee
+    </Button>
   );
 
   return (
     <div>
       <PageHeader
         title="Employees"
-        subtitle={isLoading ? "Loading..." : `${employees.length} total ${employees.length === 1 ? "employee" : "employees"}`}
+        subtitle={list.isLoading ? "Loading..." : `${list.total} ${list.hasFilters ? "matching" : "total"} ${list.total === 1 ? "employee" : "employees"}`}
       >
         {!isReadOnly && (
 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -320,10 +358,18 @@ export default function EmployeesPage() {
 )}
       </PageHeader>
 
-      {/* Export */}
+      <ListToolbar
+        list={list}
+        searchLabel="Search employees"
+        placeholder="Search name, number, email or position..."
+        filterOptions={{ positionId: positionOptions }}
+        sortInHeader
+      />
+
+      {/* Exports: the CSV covers every employee matching the search and filters, not just this page */}
       <div className="toolbar">
-        <Button variant="outline" size="sm" onClick={exportEmployees} disabled={filtered.length === 0}>
-          <Download size={14} /> Export employees (CSV)
+        <Button variant="outline" size="sm" onClick={() => runExport(fetchAllMatching, "Exported")} loading={bulkExporting && !selection?.count} disabled={list.total === 0}>
+          {!(bulkExporting && !selection?.count) && <Download size={14} />} Export employees (CSV){list.hasFilters ? ` (${list.total} matching)` : ""}
         </Button>
         <Input
           type="month"
@@ -339,68 +385,42 @@ export default function EmployeesPage() {
         </Button>
       </div>
 
-      {/* Search */}
-      <div className="employees-search-wrapper">
-        <Search className="employees-search-icon" size={16} />
-        <Input
-          aria-label="Search employees" placeholder="Search by name, number, or position..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="employees-search-input"
-        />
-      </div>
-
-      {isLoading ? (
-        <LoadingState label="Loading employees..." />
-      ) : isError ? (
-        <EmptyState
-          icon={AlertCircle}
-          title="Could not load employees"
-          description="Something went wrong while fetching your data."
-          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
-        />
-      ) : filtered.length === 0 ? (
-        search ? (
-          <EmptyState
-            icon={SearchX}
-            title="No employees match your search"
-            description={`Nothing found for "${search}". Check the spelling or try a different name, number or position.`}
-            action={<Button variant="outline" onClick={() => setSearch("")}>Clear search</Button>}
-          />
-        ) : (
+      <ListBody
+        list={list}
+        noun="employees"
+        empty={
           <EmptyState
             icon={Users}
             title="No employees yet"
-            description={
-              isReadOnly
-                ? "Employees will be listed here once they are added."
-                : "Add your first employee to start calculating payroll."
-            }
-            action={
-              !isReadOnly && (
-                <Button variant="accent" onClick={() => setDialogOpen(true)}>
-                  <Plus size={16} /> Add Employee
-                </Button>
-              )
-            }
+            description={isReadOnly ? "Employees will be listed here once they are added." : "Add your first employee to start calculating payroll."}
+            action={!isReadOnly && addButton}
           />
-        )
-      ) : (
+        }
+      >
+        <MobileSelectAll selection={selection} />
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th className="text-left">Employee</th>
-                <th className="text-left">Position</th>
-                <th className="text-right">Monthly Salary</th>
-                <th className="text-right">Tax Rate</th>
-                <th className="text-center">Status</th>
+                {selection && (
+                  <th className="cell-select"><PageCheckbox state={selection.pageState} onChange={selection.togglePage} /></th>
+                )}
+                <SortHeader list={list} sortKey="name">Employee</SortHeader>
+                <SortHeader list={list} sortKey="position">Position</SortHeader>
+                <SortHeader list={list} sortKey="salary" align="right">Monthly Salary</SortHeader>
+                <SortHeader list={list} sortKey="taxRate" align="right">Tax Rate</SortHeader>
+                <SortHeader list={list} sortKey="status" align="center">Status</SortHeader>
                 <th className="text-center">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((emp) => (
-                <tr key={emp._id}>
+              {list.items.map((emp) => (
+                <tr key={emp._id} className={selection?.isSelected(emp) ? "is-selected" : undefined}>
+                  {selection && (
+                    <td className="cell-select" data-label="Select">
+                      <RowCheckbox checked={selection.isSelected(emp)} onChange={() => selection.toggle(emp)} label={`Select ${emp.firstName} ${emp.lastName}`} />
+                    </td>
+                  )}
                   <td className="cell-title">
                     <div>
                       <p className="cell-main">{emp.firstName} {emp.lastName}</p>
@@ -427,26 +447,26 @@ export default function EmployeesPage() {
                         </Link>
                       </Button>
                       {!isReadOnly && (
-<>
-<Button variant="ghost" size="sm" className="icon-action" aria-label="Edit employee" title="Edit" onClick={() => openEdit(emp)}>
-                        <Pencil size={16} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="icon-action"
-                        aria-label={emp.isActive ? "Deactivate employee" : "Reactivate employee"}
-                        title={emp.isActive ? "Deactivate" : "Reactivate"}
-                        disabled={setActive.isPending}
-                        onClick={() => setActive.mutate(emp)}
-                      >
-                        {emp.isActive ? <UserX size={16} /> : <UserCheck size={16} />}
-                      </Button>
-                      <Button variant="ghost" size="sm" className="icon-action icon-action-danger" aria-label="Delete employee" title="Delete" onClick={() => setDeleting(emp)}>
-                        <Trash2 size={16} />
-                      </Button>
-</>
-)}
+                        <>
+                          <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit employee" title="Edit" onClick={() => openEdit(emp)}>
+                            <Pencil size={16} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="icon-action"
+                            aria-label={emp.isActive ? "Deactivate employee" : "Reactivate employee"}
+                            title={emp.isActive ? "Deactivate" : "Reactivate"}
+                            disabled={setActive.isPending}
+                            onClick={() => setActive.mutate(emp)}
+                          >
+                            {emp.isActive ? <UserX size={16} /> : <UserCheck size={16} />}
+                          </Button>
+                          <Button variant="ghost" size="sm" className="icon-action icon-action-danger" aria-label="Delete employee" title="Delete" onClick={() => setDeleting(emp)}>
+                            <Trash2 size={16} />
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -454,7 +474,27 @@ export default function EmployeesPage() {
             </tbody>
           </table>
         </div>
-      )}
+      </ListBody>
+
+      <Pagination list={list} noun="employees" />
+
+      <BulkBar list={list} selection={selection} noun="employee" nouns="employees">
+        <Button variant="outline" size="sm" onClick={() => runExport(fetchSelected, "Exported selected")} loading={bulkExporting} disabled={bulk.isPending}>
+          {!bulkExporting && <Download size={14} />} Export CSV
+        </Button>
+        <Button variant="outline" size="sm" onClick={bulkPayslipsForSelected} loading={bulkBusy} disabled={bulk.isPending || !exportMonth} title={`Payslips for ${exportMonth}`}>
+          {!bulkBusy && <FileDown size={14} />} Payslips (PDF)
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => bulkAct("deactivate")} loading={bulk.pendingAction === "deactivate"} disabled={bulk.isPending}>
+          {bulk.pendingAction !== "deactivate" && <UserX size={14} />} Deactivate
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => bulkAct("reactivate")} loading={bulk.pendingAction === "reactivate"} disabled={bulk.isPending}>
+          {bulk.pendingAction !== "reactivate" && <UserCheck size={14} />} Reactivate
+        </Button>
+        <Button variant="destructive" size="sm" onClick={() => setBulkDelete(true)} disabled={bulk.isPending}>
+          <Trash2 size={14} /> Delete
+        </Button>
+      </BulkBar>
 
       {/* Edit employee */}
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
@@ -537,6 +577,17 @@ export default function EmployeesPage() {
         pending={deleteEmployee.isPending}
         onConfirm={() => deleteEmployee.mutate(deleting)}
       />
+
+      <ConfirmDialog
+        open={bulkDelete}
+        onOpenChange={(open) => !open && !bulk.isPending && setBulkDelete(false)}
+        title={`Delete ${selection?.count ?? 0} selected ${selection?.count === 1 ? "employee" : "employees"}?`}
+        description="Only inactive employees are deleted, and it permanently removes their deductions and salary history. Active employees in the selection are skipped (deactivate them first). Locked payroll runs are never touched. This cannot be undone."
+        confirmLabel="Delete inactive"
+        pending={bulk.isPending}
+        onConfirm={() => bulk.run({ action: "delete", ...selection.target() }, { onDone: selection.clear, onSettled: () => setBulkDelete(false) })}
+      />
+      <BulkResultDialog result={bulk.result} onClose={bulk.clearResult} />
     </div>
   );
 }

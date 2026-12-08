@@ -5,7 +5,7 @@ import admin from "../middleware/adminMiddleware.js";
 import {
   getLeaveTypes, createLeaveType, updateLeaveType, deleteLeaveType,
   getLeaveRequests, createLeaveRequest, updateLeaveRequest, approveLeaveRequest, rejectLeaveRequest, deleteLeaveRequest,
-  getLeaveBalances, getLeaveSummary,
+  getLeaveBalances, getLeaveSummary, bulkLeaveRequests,
 } from "../controllers/leaveController.js";
 
 const router = express.Router();
@@ -17,6 +17,7 @@ router.delete("/types/:id", auth, admin, deleteLeaveType);
 
 router.get("/requests", auth, canView, getLeaveRequests);
 router.post("/requests", auth, admin, createLeaveRequest);
+router.post("/requests/bulk", auth, admin, bulkLeaveRequests);
 router.put("/requests/:id", auth, admin, updateLeaveRequest);
 router.post("/requests/:id/approve", auth, admin, approveLeaveRequest);
 router.post("/requests/:id/reject", auth, admin, rejectLeaveRequest);

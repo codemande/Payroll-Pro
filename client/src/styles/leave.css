@@ -444,3 +444,15 @@ button.reg-name:hover .cell-main {
 .reg-name .cell-sub {
   display: block;
 }
+
+.att-search {
+  flex: 1 1 14rem;
+  max-width: 20rem;
+}
+
+@media (max-width: 639px) {
+  .att-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}

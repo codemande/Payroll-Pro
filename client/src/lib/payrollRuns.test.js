@@ -38,3 +38,13 @@ test("run CSV shows the unpaid leave / absence deduction and base pay", () => {
   assert.equal(rows[1], "2026-05,Locked,EMP-2,Obi,,,1000,1,0,100,900,10,90,,0,810");
   assert.equal(rows[2], "2026-05,Locked,TOTAL,1 employees,,,1000,,,100,900,,90,,0,810");
 });
+
+test("CSV of selected lines ends with the total of those lines, not of the whole run", () => {
+  const run = { period: "2026-05", status: "draft", employeeCount: 3, totals: { gross: 3000, tax: 300, totalDeductions: 150, net: 2550 } };
+  const line = (n, gross) => ({ employeeNumber: `EMP-${n}`, employeeName: `P${n}`, gross, taxRate: 10, tax: gross / 10, deductions: [], totalDeductions: 0.1 * n, net: gross * 0.9 });
+  const rows = runToCsv(run, [line(1, 1000.1), line(2, 1000.2)], { partial: true }).split("\r\n");
+  assert.equal(rows.length, 4);
+  assert.match(rows[3], /^2026-05,Draft,SELECTED TOTAL,2 employees,/);
+  assert.equal(rows[3].split(",")[10], "2000.3"); // summed in cents, no float noise
+  assert.equal(runToCsv(run, [line(1, 1000)]).split("\r\n")[2].split(",")[2], "TOTAL");
+});

@@ -1,23 +1,33 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Scale } from "lucide-react";
-import api from "../../services/api";
-import { Button } from "../ui/button";
+import { useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Scale } from "lucide-react";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { LoadingState } from "../ui/spinner";
 import EmptyState from "../EmptyState";
 import { balanceText } from "../../lib/leave";
+import { leaveBalancesList } from "../../lib/listConfigs";
+import { useListQuery } from "../../hooks/useListQuery";
+import ListToolbar from "../list/ListToolbar";
+import ListBody from "../list/ListBody";
+import SortHeader from "../list/SortHeader";
+import Pagination from "../list/Pagination";
 
 export default function LeaveBalancesTab() {
-  const [year, setYear] = useState(String(new Date().getUTCFullYear()));
+  // The year lives in the URL too (?tab=balances&year=2025), next to the list's own search, filter, sort and page
+  const [params, setParams] = useSearchParams();
+  const year = params.get("year") ?? String(new Date().getUTCFullYear());
+  const setYear = (value) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("year", value);
+      next.delete("page");
+      return next;
+    }, { replace: true });
   const valid = /^\d{4}$/.test(year) && Number(year) >= 2000 && Number(year) <= 2100;
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["leave-balances", year],
-    enabled: valid,
-    queryFn: async () => (await api.get("/leave/balances", { params: { year } })).data,
-  });
+  const extraParams = useMemo(() => ({ year }), [year]);
+  const list = useListQuery({ queryKey: ["leave-balances", year], url: "/leave/balances", config: leaveBalancesList, extraParams, enabled: valid });
+  const types = list.data?.types ?? [];
 
   return (
     <div>
@@ -29,49 +39,58 @@ export default function LeaveBalancesTab() {
 
       {!valid ? (
         <EmptyState compact icon={Scale} title="Choose a year" description="Enter a 4-digit year, for example 2026." />
-      ) : isLoading ? (
-        <LoadingState label="Calculating balances..." />
-      ) : isError ? (
-        <EmptyState icon={AlertCircle} title="Could not load balances" description="Something went wrong while fetching your data." action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>} />
-      ) : data.rows.length === 0 || data.types.length === 0 ? (
-        <EmptyState icon={Scale} title="Nothing to show yet" description="Balances appear once you have active employees and at least one active leave type." />
       ) : (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th className="text-left">Employee</th>
-                {data.types.map((t) => (
-                  <th key={t.id} className="text-left">{t.name}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r) => (
-                <tr key={r.employeeId}>
-                  <td className="cell-title">
-                    <div>
-                      <p className="cell-main">{r.name}</p>
-                      <p className="cell-sub">#{r.employeeNumber}</p>
-                    </div>
-                  </td>
-                  {data.types.map((t) => {
-                    const b = r.balances[t.id];
-                    const low = b.allowance !== null && b.remaining === 0;
-                    return (
-                      <td key={t.id} data-label={t.name}>
-                        <span className={`tabular${low ? " leave-low" : ""}`}>{balanceText(b)}</span>
-                        <span className="cell-sub leave-balance-sub">
-                          {b.used} used{b.pending ? `, ${b.pending} pending` : ""}
-                        </span>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <ListToolbar list={list} searchLabel="Search employees" placeholder="Search name or employee number..." sortInHeader />
+          <ListBody
+            list={list}
+            noun="employees"
+            loadingLabel="Calculating balances..."
+            empty={<EmptyState icon={Scale} title="Nothing to show yet" description="Balances appear once you have active employees and at least one active leave type." />}
+          >
+            {types.length === 0 ? (
+              <EmptyState icon={Scale} title="Nothing to show yet" description="Balances appear once you have at least one active leave type." />
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <SortHeader list={list} sortKey="name">Employee</SortHeader>
+                      {types.map((t) => (
+                        <th key={t.id} className="text-left">{t.name}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.items.map((r) => (
+                      <tr key={r.employeeId}>
+                        <td className="cell-title">
+                          <div>
+                            <p className="cell-main">{r.name}</p>
+                            <p className="cell-sub">#{r.employeeNumber}</p>
+                          </div>
+                        </td>
+                        {types.map((t) => {
+                          const b = r.balances[t.id];
+                          const low = b.allowance !== null && b.remaining === 0;
+                          return (
+                            <td key={t.id} data-label={t.name}>
+                              <span className={`tabular${low ? " leave-low" : ""}`}>{balanceText(b)}</span>
+                              <span className="cell-sub leave-balance-sub">
+                                {b.used} used{b.pending ? `, ${b.pending} pending` : ""}
+                              </span>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </ListBody>
+          <Pagination list={list} noun="employees" />
+        </>
       )}
     </div>
   );

@@ -17,8 +17,13 @@ export const periodProblem = (period, runs = [], now = new Date()) => {
 
 export const statusLabel = (status) => (status === "locked" ? "Locked" : "Draft");
 
+const cents = (v) => Math.round((Number(v) || 0) * 100);
+const sumOf = (lines, key) => lines.reduce((t, l) => t + cents(l[key]), 0) / 100;
+
 // CSV of one run: one row per employee plus a totals row. Money stays numeric.
-export const runToCsv = (run, lines) => {
+// partial: true when `lines` is only some of the run's lines (selected rows). The totals row is then the total of
+// those lines, labelled as such, so it never looks like the whole run's total.
+export const runToCsv = (run, lines, { partial = false } = {}) => {
   const cols = [
     { header: "Period", value: () => run.period },
     { header: "Status", value: () => statusLabel(run.status) },
@@ -37,17 +42,30 @@ export const runToCsv = (run, lines) => {
     { header: "Total deductions", value: (l) => l.totalDeductions },
     { header: "Net pay", value: (l) => l.net },
   ];
-  const total = {
-    employeeNumber: "TOTAL",
-    employeeName: `${run.employeeCount} employees`,
-    gross: run.totals.gross,
-    attendanceDeduction: run.totals.attendanceDeduction || 0,
-    unpaidLeaveDays: "",
-    absentDays: "",
-    tax: run.totals.tax,
-    deductions: [],
-    totalDeductions: run.totals.totalDeductions,
-    net: run.totals.net,
-  };
+  const total = partial
+    ? {
+        employeeNumber: "SELECTED TOTAL",
+        employeeName: `${lines.length} ${lines.length === 1 ? "employee" : "employees"}`,
+        gross: sumOf(lines, "gross"),
+        attendanceDeduction: sumOf(lines, "attendanceDeduction"),
+        unpaidLeaveDays: "",
+        absentDays: "",
+        tax: sumOf(lines, "tax"),
+        deductions: [],
+        totalDeductions: sumOf(lines, "totalDeductions"),
+        net: sumOf(lines, "net"),
+      }
+    : {
+        employeeNumber: "TOTAL",
+        employeeName: `${run.employeeCount} employees`,
+        gross: run.totals.gross,
+        attendanceDeduction: run.totals.attendanceDeduction || 0,
+        unpaidLeaveDays: "",
+        absentDays: "",
+        tax: run.totals.tax,
+        deductions: [],
+        totalDeductions: run.totals.totalDeductions,
+        net: run.totals.net,
+      };
   return toCsv([...lines, total], cols);
 };
