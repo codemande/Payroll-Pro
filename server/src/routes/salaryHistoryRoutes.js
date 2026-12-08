@@ -1,13 +1,12 @@
 import express from "express";
 import { addSalaryHistory, getSalaryHistory, updateSalaryHistory } from "../controllers/salaryHistoryController.js";
-import admin from "../middleware/adminMiddleware.js";
 import auth from "../middleware/authMiddleware.js";
-import canView from "../middleware/viewerMiddleware.js";
+import { canWrite, canView } from "../middleware/access.js";
 
 const router = express.Router({ mergeParams: true });
 
-router.post("/", auth, admin, addSalaryHistory);
+router.post("/", auth, canWrite, addSalaryHistory);
 router.get("/", auth, canView, getSalaryHistory);
-router.put("/:historyId", auth, admin, updateSalaryHistory);
+router.put("/:historyId", auth, canWrite, updateSalaryHistory);
 
 export default router;

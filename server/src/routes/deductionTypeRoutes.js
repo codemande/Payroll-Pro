@@ -6,16 +6,15 @@ import {
   deleteDeductionType,
   bulkDeductionTypes,
 } from "../controllers/deductionTypeController.js";
-import admin from "../middleware/adminMiddleware.js";
 import auth from "../middleware/authMiddleware.js";
-import canView from "../middleware/viewerMiddleware.js";
+import { canWrite, canView } from "../middleware/access.js";
 
 const router = express.Router();
 
-router.post("/", auth, admin, createDeductionType);
+router.post("/", auth, canWrite, createDeductionType);
 router.get("/", auth, canView, getDeductionTypes);
-router.post("/bulk", auth, admin, bulkDeductionTypes);
-router.put("/:id", auth, admin, updateDeductionType);
-router.delete("/:id", auth, admin, deleteDeductionType);
+router.post("/bulk", auth, canWrite, bulkDeductionTypes);
+router.put("/:id", auth, canWrite, updateDeductionType);
+router.delete("/:id", auth, canWrite, deleteDeductionType);
 
 export default router;

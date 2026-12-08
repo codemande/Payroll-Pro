@@ -44,7 +44,7 @@ export const changesText = (changes) =>
     .map((r) => (r.kind === "changed" ? `${r.label}: ${r.from} -> ${r.to}` : r.kind === "set" ? `${r.label}: ${r.to}` : `${r.label}: was ${r.from}`))
     .join("; ");
 
-export const ROLE_LABELS = { admin: "Administrator", viewer: "Demo viewer", employee: "Employee" };
+export const ROLE_LABELS = { admin: "Administrator", hr: "HR", viewer: "Viewer", employee: "Employee" };
 export const roleLabel = (role) => ROLE_LABELS[role] ?? "";
 
 // The label of an action ("employee.update" -> "Edited employee"); unknown ones are made readable instead of failing.
@@ -55,8 +55,8 @@ export const entityTypeLabel = (value, types = []) => types.find((t) => t.value 
 
 // Colour of the small badge by what kind of event it is.
 export const actionTone = (value) => {
-  if (/\.(delete|disable|reject|login_failed)$/.test(value)) return "danger";
-  if (/\.(create|add|approve|enable|lock|reactivate)$/.test(value)) return "success";
+  if (/\.(delete|disable|deactivate|reject|login_failed)$/.test(value)) return "danger";
+  if (/\.(create|add|approve|enable|lock|reactivate|invite)$/.test(value)) return "success";
   return "neutral";
 };
 

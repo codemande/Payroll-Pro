@@ -31,7 +31,8 @@ import { methodLabel, taxLabel, deductionLabel } from "../lib/taxRules";
 
 export default function PayrollRunDetailPage() {
   const { id } = useParams();
-  const { isReadOnly } = useAuth();
+  const { isReadOnly, can } = useAuth();
+  const canLock = can("lockPayroll"); // HR prepares draft runs, only an administrator locks them
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(null); // "lock" | "delete"
@@ -210,9 +211,11 @@ export default function PayrollRunDetailPage() {
             <Button variant="outline" size="sm" className="icon-action-danger" onClick={() => setConfirm("delete")} disabled={busy}>
               <Trash2 size={14} /> Delete draft
             </Button>
-            <Button variant="accent" size="sm" onClick={() => setConfirm("lock")} disabled={busy}>
-              <Lock size={14} /> Lock payroll
-            </Button>
+            {canLock && (
+              <Button variant="accent" size="sm" onClick={() => setConfirm("lock")} disabled={busy}>
+                <Lock size={14} /> Lock payroll
+              </Button>
+            )}
           </>
         )}
       </PageHeader>
@@ -228,7 +231,7 @@ export default function PayrollRunDetailPage() {
           ) : (
             <>
               <strong>Draft: not final.</strong> These figures are a snapshot of today&apos;s data.
-              {isReadOnly ? " An admin can recalculate and lock them." : " Recalculate to refresh them, or lock the run to make them permanent."}
+              {isReadOnly ? " An admin can recalculate and lock them." : canLock ? " Recalculate to refresh them, or lock the run to make them permanent." : " Recalculate to refresh them. An administrator locks the run to make it permanent."}
             </>
           )}
         </span>

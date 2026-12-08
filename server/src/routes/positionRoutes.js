@@ -1,15 +1,14 @@
 import express from "express";
 import { getPositions, createPosition, updatePosition, deletePosition, bulkPositions } from "../controllers/positionController.js";
-import admin from "../middleware/adminMiddleware.js";
 import auth from "../middleware/authMiddleware.js";
-import canView from "../middleware/viewerMiddleware.js";
+import { canWrite, canView } from "../middleware/access.js";
 
 const router = express.Router();
 
-router.post("/", auth, admin, createPosition);
+router.post("/", auth, canWrite, createPosition);
 router.get("/", auth, canView, getPositions);
-router.post("/bulk", auth, admin, bulkPositions);
-router.put("/:id", auth, admin, updatePosition);
-router.delete("/:id", auth, admin, deletePosition);
+router.post("/bulk", auth, canWrite, bulkPositions);
+router.put("/:id", auth, canWrite, updatePosition);
+router.delete("/:id", auth, canWrite, deletePosition);
 
 export default router;

@@ -377,7 +377,8 @@ function TrySalary({ ruleSets, defaultId, monthsPerYear }) {
 /* ---------------- page ---------------- */
 
 export default function TaxRulesPage() {
-  const { isReadOnly } = useAuth();
+  const { can } = useAuth();
+  const isReadOnly = !can("editTaxRules"); // viewers and HR can read the rules; only administrators change them
   const queryClient = useQueryClient();
   const [editorKey, setEditorKey] = useState(0);
   const [editor, setEditor] = useState({ open: false, editing: null });
@@ -423,7 +424,7 @@ export default function TaxRulesPage() {
   };
 
   const header = (
-    <PageHeader title="Tax Rules" subtitle="Income tax bands and statutory deductions such as pension and social security">
+    <PageHeader title="Tax Rules" subtitle={`Income tax bands and statutory deductions such as pension and social security${isReadOnly ? ". View only: only administrators can change tax rules" : ""}`}>
       {!isReadOnly && (
         <>
           <Button variant="outline" onClick={() => setPresetsOpen(true)}>

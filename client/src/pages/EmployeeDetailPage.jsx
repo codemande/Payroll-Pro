@@ -43,12 +43,13 @@ import "../styles/leave.css"; // the .tabs / .tab styles
 import { taxLabel, deductionLabel } from "../lib/taxRules";
 
 export default function EmployeeDetailPage() {
-  const { isReadOnly } = useAuth();
+  const { isReadOnly, can } = useAuth();
+  const canSeeHistory = can("viewAuditLog"); // the History tab shows audit log entries, so it follows the audit log permission
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = searchParams.get("tab") === "history" ? "history" : "overview";
+  const tab = canSeeHistory && searchParams.get("tab") === "history" ? "history" : "overview";
   const setTab = (next) =>
     setSearchParams((prev) => {
       const params = new URLSearchParams(prev);
@@ -277,13 +278,13 @@ export default function EmployeeDetailPage() {
         </div>
       </div>
 
-      <div className="tabs" role="tablist" aria-label="Employee sections">
+      {canSeeHistory && <div className="tabs" role="tablist" aria-label="Employee sections">
         {[["overview", "Overview"], ["history", "History"]].map(([id, label]) => (
           <button key={id} type="button" role="tab" id={`emp-tab-${id}`} aria-selected={tab === id} aria-controls="emp-panel" className="tab" onClick={() => setTab(id)}>
             {label}
           </button>
         ))}
-      </div>
+      </div>}
 
       <div id="emp-panel" role="tabpanel" aria-labelledby={`emp-tab-${tab}`}>
       {tab === "history" ? (

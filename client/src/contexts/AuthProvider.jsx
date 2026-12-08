@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AuthContext } from "./authContext";
 import * as authService from "../services/authService";
+import { can as userCan, isStaff as userIsStaff } from "../lib/permissions";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [isReadOnly, setIsReadOnly] = useState(false); // demo "viewer" account
+  const [isReadOnly, setIsReadOnly] = useState(false); // read-only "viewer" account (the public demo)
   const [isEmployee, setIsEmployee] = useState(false); // employee self-service portal account
   const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
@@ -115,6 +116,10 @@ export function AuthProvider({ children }) {
       value={{
         user,
         isAdmin,
+        isHr: user?.role === "hr",
+        isStaff: userIsStaff(user),
+        role: user?.role ?? null,
+        can: (permission) => userCan(user, permission),
         isReadOnly,
         isEmployee,
         isDemoEmployee: Boolean(user?.isDemo),

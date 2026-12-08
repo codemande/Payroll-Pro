@@ -26,18 +26,19 @@
 3. [Screenshots](#screenshots)
 4. [Tech stack](#tech-stack)
 5. [Architecture](#architecture)
-6. [Getting started](#getting-started)
-7. [Scripts](#scripts)
-8. [API overview](#api-overview)
-9. [Payroll calculation rules](#payroll-calculation-rules)
-10. [Security notes](#security-notes)
-11. [Testing](#testing)
-12. [Deployment](#deployment)
-13. [Branded payslips](#branded-payslips)
-14. [Project structure](#project-structure)
-15. [Roadmap and known limitations](#roadmap-and-known-limitations)
-16. [What I learned](#what-i-learned)
-17. [License](#license)
+6. [Roles and permissions](#roles-and-permissions)
+7. [Getting started](#getting-started)
+8. [Scripts](#scripts)
+9. [API overview](#api-overview)
+10. [Payroll calculation rules](#payroll-calculation-rules)
+11. [Security notes](#security-notes)
+12. [Testing](#testing)
+13. [Deployment](#deployment)
+14. [Branded payslips](#branded-payslips)
+15. [Project structure](#project-structure)
+16. [Roadmap and known limitations](#roadmap-and-known-limitations)
+17. [What I learned](#what-i-learned)
+18. [License](#license)
 
 ## Live demo
 
@@ -87,7 +88,7 @@ The API runs on a free Render instance that sleeps when idle, so the first reque
 - Admin bulk actions (deactivate, approve, delete) that report what was skipped and why.
 - Dark mode, and tables that become stacked cards on small screens.
 - First-run `/register` page that creates the first admin and then closes.
-- Roles: `admin`, `viewer` (read-only demo) and `employee`.
+- **Roles and users:** `admin`, `hr`, `viewer` (read-only) and `employee` (portal). Administrators invite staff from a Users page, change roles, deactivate and reactivate logins and reset passwords. See [Roles and permissions](#roles-and-permissions).
 
 ## Screenshots
 
@@ -102,6 +103,7 @@ All images use the fictional seed data (`npm run seed`).
 | ![Attendance register](docs/screenshots/attendance.png)<br>**Attendance** month grid | ![Employee portal](docs/screenshots/portal.png)<br>**Employee portal** |
 | ![Tax rules](docs/screenshots/tax-rules.png)<br>**Tax rules** with a live "try a salary" calculator | ![Login page](docs/screenshots/login.png)<br>**Login** with the two demo buttons |
 | <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="240" /><br>**Mobile** layout | ![Audit log](docs/screenshots/audit-log.png)<br>**Audit log** with filters and before/after values |
+| ![Users](docs/screenshots/users.png)<br>**Users** (administrators only): invite, change role, deactivate | |
 
 ## Tech stack
 
@@ -138,11 +140,11 @@ sequenceDiagram
   S-->>C: Set-Cookie token (JWT, httpOnly)
   C->>S: GET /api/employees (cookie sent automatically)
   S->>S: authMiddleware verifies the JWT
-  S->>DB: look up the user's role (admin, viewer or employee)
+  S->>DB: look up the user's role and status (admin, hr, viewer or employee)
   S-->>C: 200 data, or 403 if the role is not allowed
 ```
 
-The role is read from the database on every request, never from the token or the request body.
+The role and the login's status (active, deactivated, still on a temporary password) are read from the database on every request, never from the token or the request body. Changing a role or deactivating a login therefore takes effect on the very next request, even for a browser that is still signed in.
 
 **Payroll run: snapshot and lock**
 
@@ -156,6 +158,42 @@ stateDiagram-v2
 ```
 
 Creating a run copies each active employee's figures into `payroll_run_lines` as plain values (name, number, position, tax rate, gross, each deduction, tax, net). The lines have no foreign keys to employees, so later edits or deletions cannot change a locked payslip.
+
+## Roles and permissions
+
+There are four roles. The server decides from the database on every request (`server/src/middleware/access.js`, with the table in `server/src/utils/permissions.js`); the browser hides what a role cannot use, but that is only a courtesy.
+
+| Area | Admin | HR | Viewer | Employee |
+|---|:-:|:-:|:-:|:-:|
+| Dashboard, employees, positions, deductions, leave, attendance, payroll runs (read) | yes | yes | yes | no |
+| Create, edit and delete employees, positions, deductions, leave, attendance, portal logins | yes | yes | no | no |
+| Prepare payroll runs (create, recalculate, delete a draft) | yes | yes | no | no |
+| **Lock** a payroll run (permanent) | yes | no | no | no |
+| Tax rules: read | yes | yes | yes | no |
+| Tax rules: add, edit, turn on or off, delete | yes | no | no | no |
+| Audit log, and each employee's History tab | yes | no | read | no |
+| Users page: invite, change role, deactivate, reset password | yes | no | no | no |
+| Own payslips, leave and attendance (employee portal) | no | no | no | yes |
+
+Decisions worth knowing:
+
+- **HR can read tax rules** (they need to understand how pay is worked out) but cannot change them: tax rules change everyone's pay.
+- **HR prepares, an administrator locks.** Locking is permanent, so it stays with administrators.
+- **The audit log is for administrators** (and the read-only demo). HR does not see it, and the History tab on an employee follows the same rule because it shows audit entries.
+- **Viewer** is the existing read-only role. The public demo account is a viewer; you can also invite real viewers, for example an accountant who only needs to look.
+- **Employees** never reach the admin app: their portal routes read their own employee link from the database.
+
+**Inviting users.** On the Users page an administrator enters a name, an email and a role. There is no email sending (the project stays on free tiers), so the app creates the login straight away with a random temporary password and shows it **once**. The administrator hands it over in person or by a private message. The new user can sign in but sees only a "choose a new password" screen until they have replaced it. A lost password is replaced with **Reset password**, which issues a new one-time password and forces another change.
+
+**Safety rules.**
+
+- The last active administrator cannot be demoted or deactivated (checked in the API and again by database triggers).
+- Administrators cannot change their own role or deactivate themselves, so nobody can lock themselves out by accident.
+- Deactivating a login stops it at once, even if the browser still holds a valid session; reactivating restores it. Nothing the user created is deleted.
+- The public demo account cannot be changed from the Users page.
+- Invites, role changes, deactivations, reactivations, password resets and password changes are written to the audit log, never with a password.
+
+Accounts created before migration 009 (for example the first admin you registered) keep working unchanged: a login without a row in `staff_accounts` counts as active and is never forced to change its password.
 
 ## Getting started
 
@@ -190,6 +228,7 @@ cd client && npm install && cd ..
 | 6 | `006_employee_portal.sql` | the `employee` role and the `employee_accounts` table |
 | 7 | `007_tax_rules.sql` | `tax_rule_sets`, plus the columns that let a payroll run keep its own copy of the rules (`tax_rules`, employer totals) |
 | 8 | `008_audit_log.sql` | `audit_log`, append-only (triggers refuse update, delete and truncate; the service role may only select and insert) |
+| 9 | `009_staff_roles.sql` | the `hr` role, the `staff_accounts` table (deactivated flag, temporary-password flag, who invited), and database triggers so the last active administrator can never be demoted, deactivated or removed |
 
 3. In **Project Settings, API**, copy the **Project URL**.
 4. In **Project Settings, API Keys**, reveal the **secret / service_role** key. It is for the server only.
@@ -285,17 +324,21 @@ All routes are under `/api` and exchange JSON. Authentication is the httpOnly `t
 | Role | Can do |
 |---|---|
 | `admin` | Everything on the admin API |
-| `viewer` | `GET` routes of the admin API only. Writes return `403` with code `DEMO_READ_ONLY` |
+| `hr` | Day-to-day work (see [Roles and permissions](#roles-and-permissions)). Tax rule changes, locking a run, the audit log and the users routes return `403` with code `ADMIN_REQUIRED` |
+| `viewer` | `GET` routes of the admin API only (not the users routes). Writes return `403` with code `DEMO_READ_ONLY` |
 | `employee` | Only `/api/me/*`, and only their own data |
+
+Every staff route also answers `403 ACCOUNT_DISABLED` for a deactivated login, and `403 PASSWORD_CHANGE_REQUIRED` until a new user has replaced their temporary password.
 
 ### Auth
 
 | Method | Path | Access |
 |---|---|---|
-| POST | `/auth/register` | Public while no user exists, admin afterwards |
+| POST | `/auth/register` | Public while no user exists, admin afterwards (the Users page uses `POST /users` instead) |
 | POST | `/auth/login`, `/auth/logout` | Public |
 | POST | `/auth/demo`, `/auth/demo-employee` | Public, only for the matching demo accounts |
-| GET | `/auth/me` | Any signed-in user |
+| GET | `/auth/me` | Any signed-in user. Returns the role, `permissions` (what the browser may show), `fullName` and `mustChangePassword` |
+| POST | `/auth/password` | Admin and HR: change your own password `{ currentPassword, newPassword }`. The only route that works on a temporary password |
 
 ### Employees, positions, deductions
 
@@ -356,6 +399,17 @@ All routes are under `/api` and exchange JSON. Authentication is the httpOnly `t
 | PUT | `/me/profile` (phone only) |
 | DELETE | `/me/leave/requests/:id` (pending only) |
 
+### Users (administrators only)
+
+| Method | Path |
+|---|---|
+| GET | `/users` returns every staff login (`admin`, `hr`, `viewer`) with role, status and last sign-in, plus the roles that can be given |
+| POST | `/users` `{ fullName, email, role }` creates the login and returns `{ user, temporaryPassword }`. The password is returned once, with `Cache-Control: no-store` |
+| PUT | `/users/:id` `{ role?, isActive? }` changes the role or deactivates / reactivates the login |
+| POST | `/users/:id/reset-password` returns a new one-time `temporaryPassword` and requires a change at next sign-in |
+
+Refused with `409`: changing your own role or status (`SELF_CHANGE`), touching the public demo account (`DEMO_ACCOUNT`), and demoting or deactivating the last active administrator (`LAST_ADMIN`).
+
 ### Audit log (admin and demo viewer, read only)
 
 | Method | Path |
@@ -385,7 +439,7 @@ Errors are JSON with a human-readable `message`, and sometimes a machine-readabl
 |---|---|
 | 400 | Validation failed or bad query value |
 | 401 | Not signed in or session expired |
-| 403 | Wrong role, read-only demo, or disabled portal account |
+| 403 | Wrong role, read-only demo, deactivated login, or a temporary password that must be changed first |
 | 404 | Not found |
 | 409 | Conflict, such as a locked payroll run, a duplicate month or an item still in use |
 | 500 | Unexpected server error |
@@ -441,7 +495,8 @@ A run uses the salary in force at the **end** of the month, so run payroll once 
 - **Roles are checked on the server.** The role is looked up in the database for each request. Hiding a button in the UI is never the only protection.
 - **Employees are scoped server-side.** Every `/api/me/*` route reads the employee id from the signed-in account's link in the database. No route takes an employee id, so changing ids in the URL, query or body cannot reach someone else's data. Employees get `403` on admin routes. Disabling a login stops an existing session on the next request.
 - **Audit log.** The actor always comes from the signed-in user, never from the request. Failed requests record nothing. A write to the log that fails is logged on the server and never blocks the change itself. Repeated demo sign-ins and failed sign-ins are throttled so they cannot flood the table, and failed attempts are only recorded for real accounts (the text typed for an unknown e-mail or any password is never kept). The demo viewer sees e-mail addresses masked.
-- **Passwords** are hashed with bcrypt. Temporary passwords for employees are shown once and only the hash is stored.
+- **Passwords** are hashed with bcrypt. Temporary passwords (employee logins and invited staff) are random, shown once and only the hash is stored. They are never written to the audit log or any server log, and the new user is held on a change-password screen until they choose their own.
+- **Locking yourself out is not possible.** Admins cannot change their own role or deactivate themselves, and database triggers (migration 009, serialised with an advisory lock) refuse to demote, deactivate or delete the last active administrator, even if two admins try at the same moment.
 - **Cookies.** The login token is an httpOnly JWT cookie (one day, two hours for demo sessions). In production it is `Secure` and `SameSite=None` (needed because client and API are on different sites), locally it is `Lax`.
 - **Input validation** runs on every create and update route (`server/src/utils/schemas.js`): types, required fields, lengths, email format, money with at most 2 decimals, percentages from 0 to 100, real calendar dates.
 - **Database.** Row Level Security is on for every table with no policies, so the public Supabase keys read nothing. The service-role key is only in `server/.env` and the server refuses to start if given a public key.
@@ -456,7 +511,7 @@ cd server && npm test     # unit and API tests
 cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal)
 ```
 
-At the time of writing: 390 server tests and 61 client tests, all passing.
+At the time of writing: 423 server tests and 67 client tests, all passing.
 
 API tests use the real Express app against an in-memory fake of Supabase (`server/src/testSupport/fakeSupabase.js`), so no database or network is needed. The fake mimics the payroll lock triggers and the audit log's append-only rule. The SQL migrations themselves are not run by the test suite.
 
@@ -468,7 +523,7 @@ Everything below fits in the free tiers. Plans and limits change, so check each 
 
 ### 1. Supabase
 
-Use a Supabase project and run migrations 001 to 008 as in [Getting started](#2-create-the-supabase-project-and-run-the-migrations). Using a separate project for production avoids sharing data with local development.
+Use a Supabase project and run migrations 001 to 009 as in [Getting started](#2-create-the-supabase-project-and-run-the-migrations). Using a separate project for production avoids sharing data with local development.
 
 ### 2. API on Render
 
@@ -540,12 +595,12 @@ Payroll-Pro/
 ├── docs/screenshots/            README images
 ├── server/                      Express API
 │   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js
-│   ├── supabase/migrations/     001 to 008 SQL files
+│   ├── supabase/migrations/     001 to 009 SQL files
 │   └── src/
 │       ├── routes/              URL to controller wiring and role guards
 │       ├── controllers/         request handling
 │       ├── models/              data access (supabase-js)
-│       ├── middleware/          auth, admin, viewer, portal
+│       ├── middleware/          auth, access (role guards), portal
 │       ├── utils/               payroll maths, tax rules and presets, validators, list query, bulk (+ tests)
 │       ├── config/              database client, payroll settings
 │       ├── testSupport/         in-memory fake Supabase for tests
@@ -564,7 +619,7 @@ Payroll-Pro/
 - Deactivation dates are not stored, so an inactive employee is simply left out of new runs.
 - Leave is whole days only, with one yearly allowance per type (no per-employee overrides or carry-over).
 - Lists filter, sort and page in memory on the server, which suits a small business but not very large datasets.
-- No email notifications (new logins, leave decisions, payslips).
+- No email notifications (new logins, leave decisions, payslips). Invited users get a one-time temporary password that an administrator hands over; there is no invite link.
 - No login rate limiting or security headers yet.
 - Creating a salary record and syncing the employee's salary are two database calls, not one transaction.
 - The audit log starts when migration 008 is run: earlier changes are not in it. Attendance marked for several employees at once is one entry (with the dates and a count), not one per employee. Sign-in entries for failed attempts and demo visits are throttled. The log never shrinks, so on the free Supabase tier it is worth checking its size now and then. Someone with owner access to the database could still drop the triggers, which is outside what the app can prevent.
@@ -576,7 +631,7 @@ Payroll-Pro/
 - Bulk CSV import of employees
 - Email delivery of payslips
 - Moving list queries into SQL
-- More roles, such as an HR role without payroll access
+- Custom roles with per-permission switches (today the three staff roles are fixed)
 
 ## What I learned
 

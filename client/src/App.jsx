@@ -7,7 +7,9 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./hooks/useAuth.js";
 import { AuthProvider } from "./contexts/AuthProvider.jsx";
 import { Button } from "./components/ui/button";
+import { ShieldOff } from "lucide-react";
 import { homePathFor } from "./lib/portal";
+import { mustChangeStaffPassword, STAFF_ROLES } from "./lib/permissions";
 
 import AppLayout from "./components/AppLayout";
 import LoginPage from "./pages/LoginPage";
@@ -23,6 +25,9 @@ import AttendancePage from "./pages/AttendancePage";
 import PayrollRunsPage from "./pages/PayrollRunsPage";
 import PayrollRunDetailPage from "./pages/PayrollRunDetailPage";
 import AuditLogPage from "./pages/AuditLogPage";
+import UsersPage from "./pages/UsersPage";
+import AccountPage from "./pages/AccountPage";
+import EmptyState from "./components/EmptyState";
 import PortalLayout from "./components/portal/PortalLayout";
 import PortalOverviewPage from "./pages/portal/PortalOverviewPage";
 import PortalPayslipsPage from "./pages/portal/PortalPayslipsPage";
@@ -35,8 +40,9 @@ import "./styles/app.css";
 
 const queryClient = new QueryClient();
 
-function ProtectedRoute({ children }) {
-  const { user, isAdmin, isReadOnly, isEmployee, loading, signOut } = useAuth();
+// permission: optional, the permission a page needs (see lib/permissions.js). Without it, anyone with a staff role may open the page.
+function ProtectedRoute({ children, permission, allowTempPassword = false }) {
+  const { user, role, can, isEmployee, loading, signOut } = useAuth();
 
   if (loading) return <LoadingState page label="Loading PayrollPro..." />;
 
@@ -45,13 +51,28 @@ function ProtectedRoute({ children }) {
   // Employees have their own area; they never see the admin app
   if (isEmployee) return <Navigate to="/portal" replace />;
 
-  if (!isAdmin && !isReadOnly)
+  if (!STAFF_ROLES.includes(role))
     return (
       <div className="access-denied">
         <h2>Access Denied</h2>
-        <p>You need admin privileges to access this system.</p>
+        <p>Your login has no access to this system. Ask an administrator to give you a role.</p>
         <Button variant="outline" onClick={signOut}>Sign Out</Button>
       </div>
+    );
+
+  // A new user with a temporary password can open nothing but the account page until they choose their own
+  if (mustChangeStaffPassword(user) && !allowTempPassword) return <Navigate to="/account" replace />;
+
+  if (permission && !can(permission))
+    return (
+      <AppLayout>
+        <EmptyState
+          icon={ShieldOff}
+          title="This page is not available to your role"
+          description="Ask an administrator if you need access. You can still use everything else in the menu."
+          action={<Button variant="outline" onClick={() => window.history.back()}>Go back</Button>}
+        />
+      </AppLayout>
     );
 
   return <AppLayout>{children}</AppLayout>;
@@ -181,8 +202,26 @@ function AppRoutes() {
       <Route
         path="/audit-log"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute permission="viewAuditLog">
             <AuditLogPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/users"
+        element={
+          <ProtectedRoute permission="manageUsers">
+            <UsersPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/account"
+        element={
+          <ProtectedRoute allowTempPassword>
+            <AccountPage />
           </ProtectedRoute>
         }
       />

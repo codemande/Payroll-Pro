@@ -12,6 +12,8 @@ import {
   CalendarDays,
   ClipboardCheck,
   ScrollText,
+  UserCog,
+  UserRound,
   LogOut,
   ChevronRight,
   Menu,
@@ -21,7 +23,9 @@ import {
 
 import { Button } from "../components/ui/button";
 import ThemeToggle from "./ThemeToggle";
+import { roleLabel, visibleNav, isStaff, mustChangeStaffPassword } from "../lib/permissions";
 import "../styles/layout.css";
+import "../styles/users.css";
 
 const adminNavItems = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/" },
@@ -32,13 +36,17 @@ const adminNavItems = [
   { label: "Leave", icon: CalendarDays, path: "/leave" },
   { label: "Attendance", icon: ClipboardCheck, path: "/attendance" },
   { label: "Payroll Runs", icon: CalendarCheck, path: "/payroll-runs" },
-  { label: "Audit Log", icon: ScrollText, path: "/audit-log" },
+  { label: "Audit Log", icon: ScrollText, path: "/audit-log", permission: "viewAuditLog" },
+  { label: "Users", icon: UserCog, path: "/users", permission: "manageUsers" },
 ];
 
-// The shell for signed-in pages. Admins and the demo viewer get the admin menu; the employee portal passes its own
+// The shell for signed-in pages. Admins, HR and the demo viewer get the admin menu (entries a role cannot open are left out); the employee portal passes its own
 // short menu (see PortalLayout), so an employee never sees admin navigation.
 export default function AppLayout({ children, navItems = adminNavItems, home = "/", menuLabel = "Main navigation", tagline, banner }) {
   const { signOut, user, isReadOnly } = useAuth();
+  const staff = isStaff(user);
+  // Someone on a temporary password sees no menu entries at all: only the account page works until it is replaced
+  const items = staff ? (mustChangeStaffPassword(user) ? [] : visibleNav(navItems, user)) : navItems;
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -102,7 +110,7 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
         {tagline && <p className="sidebar-tagline">{tagline}</p>}
 
         <nav className="sidebar-nav">
-          {navItems.map((item) => {
+          {items.map((item) => {
             const isActive = item.path === home ? location.pathname === home : location.pathname.startsWith(item.path);
             return (
               <Link
@@ -121,11 +129,19 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
 
         <div className="sidebar-footer">
           <div className="sidebar-user">
-            <div className="sidebar-user-email" title={user?.email}>
-              {user?.email}
+            <div>
+              <div className="sidebar-user-email" title={user?.email}>
+                {user?.email}
+              </div>
+              {staff && <span className="sidebar-role">{roleLabel(user.role)}</span>}
             </div>
             <ThemeToggle className="sidebar-theme-toggle" />
           </div>
+          {staff && !isReadOnly && (
+            <Link to="/account" className="sidebar-account-link">
+              <UserRound size={16} /> My account
+            </Link>
+          )}
           <Button variant="ghost" size="sm" onClick={signOut} className="sidebar-logout-btn">
             <LogOut size={16} />
             Sign Out

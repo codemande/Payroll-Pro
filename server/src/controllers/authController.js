@@ -2,11 +2,14 @@ import User, { publicUser } from "../models/User.model.js";
 import Profile from "../models/Profile.model.js";
 import Role from "../models/Role.model.js";
 import PortalAccount from "../models/PortalAccount.model.js";
+import StaffAccount from "../models/StaffAccount.model.js";
 import Employee from "../models/Employee.model.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { validate } from "../utils/validators.js";
-import { registerSchema, loginSchema } from "../utils/schemas.js";
+import { registerSchema, loginSchema, changePasswordSchema } from "../utils/schemas.js";
+import { STAFF_ROLES, permissionsFor } from "../utils/permissions.js";
+import { DEMO_READ_ONLY_MESSAGE } from "../middleware/access.js";
 import { recordAudit } from "../utils/audit.js";
 
 // Production: client and API are on different sites, so the cookie must be SameSite=None + Secure (HTTPS).
@@ -99,6 +102,16 @@ const login = async (req, res) => {
       await PortalAccount.update(account.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
     }
 
+    // Staff logins can be deactivated by an administrator
+    if (STAFF_ROLES.includes(role)) {
+      const staff = await StaffAccount.findByUser(user.id);
+      if (staff && !staff.isActive) {
+        await recordAudit(null, { action: "auth.login_failed", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `Blocked sign-in: the login ${user.email} is deactivated` }, { actor, throttleKey: `fail:${user.id}`, throttleMs: 5 * 60 * 1000 });
+        return res.status(403).json({ message: "This login has been deactivated. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
+      }
+      if (staff) await StaffAccount.upsert(user.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
+    }
+
     await recordAudit(null, { action: "auth.login", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `${user.email} signed in` }, { actor });
 
     const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "1d" });
@@ -171,7 +184,10 @@ const getMe = async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(401).json({ message: "User no longer exists" });
 
-    const role = await Role.roleOf(user.id);
+    const { role, active, mustChangePassword } = await Role.accessOf(user.id);
+    if (STAFF_ROLES.includes(role) && !active) {
+      return res.status(403).json({ message: "This login has been deactivated. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
+    }
 
     // Employee portal accounts also tell the client who they are and whether a password change is pending.
     let portal = {};
@@ -192,6 +208,9 @@ const getMe = async (req, res) => {
       user: {
         ...publicUser(user),
         role: role || "user",
+        // what this login may do (see utils/permissions.js): the browser uses it to hide or disable controls
+        permissions: permissionsFor(role),
+        ...(STAFF_ROLES.includes(role) ? { mustChangePassword, fullName: (await Profile.findByUser(user.id).catch(() => null))?.fullName ?? null } : {}),
         ...portal,
       },
     });
@@ -200,4 +219,33 @@ const getMe = async (req, res) => {
   }
 };
 
-export { register, login, demoLogin, demoEmployeeLogin, getMe, logout };
+// POST /api/auth/password { currentPassword, newPassword }: staff (admin / hr) change their own password.
+// This is also the way out of a temporary password (every other staff route answers PASSWORD_CHANGE_REQUIRED until then).
+const changeOwnPassword = async (req, res) => {
+  try {
+    const { role, active } = await Role.accessOf(req.user.id);
+    if (!STAFF_ROLES.includes(role)) return res.status(403).json({ message: "Employee portal logins change their password in the portal." });
+    if (!active) return res.status(403).json({ message: "This login has been deactivated. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
+    if (role === "viewer") return res.status(403).json({ message: DEMO_READ_ONLY_MESSAGE, code: "DEMO_READ_ONLY" });
+
+    const parsed = validate(req.body ?? {}, changePasswordSchema);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const { currentPassword, newPassword } = parsed.value;
+
+    const user = await User.findById(req.user.id);
+    if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+      return res.status(400).json({ message: "Your current password is not correct." });
+    }
+    if (newPassword === currentPassword) return res.status(400).json({ message: "Choose a new password that is different from the current one." });
+
+    await User.setPassword(user.id, await bcrypt.hash(newPassword, 10));
+    await StaffAccount.upsert(user.id, { mustChangePassword: false, passwordChangedAt: new Date().toISOString() });
+    await recordAudit(req, { action: "auth.password_change", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `${user.email} changed their own password`, metadata: { via: "staff account" } });
+    res.json({ message: "Password changed" });
+  } catch (error) {
+    console.error("Change password error:", error?.message || error);
+    res.status(500).json({ message: "Failed to change the password" });
+  }
+};
+
+export { register, login, demoLogin, demoEmployeeLogin, getMe, logout, changeOwnPassword };

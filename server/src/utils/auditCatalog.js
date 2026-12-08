@@ -6,6 +6,11 @@ export const AUDIT_ACTIONS = [
   { value: "auth.demo_login", label: "Demo sign-in", group: "Sign-in" },
   { value: "auth.password_change", label: "Changed own password", group: "Sign-in" },
   { value: "user.create", label: "Created a login", group: "Sign-in" },
+  { value: "user.invite", label: "Invited a user", group: "Users" },
+  { value: "user.role_change", label: "Changed a user's role", group: "Users" },
+  { value: "user.deactivate", label: "Deactivated a user", group: "Users" },
+  { value: "user.reactivate", label: "Reactivated a user", group: "Users" },
+  { value: "user.reset_password", label: "Reset a user's password", group: "Users" },
 
   { value: "employee.create", label: "Added employee", group: "Employees" },
   { value: "employee.update", label: "Edited employee", group: "Employees" },

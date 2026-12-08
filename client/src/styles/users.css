@@ -1,0 +1,81 @@
+/* Users page and account page (uses the design tokens from index.css and shared classes from system.css) */
+
+.role-guide {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.role-guide > div {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.role-guide dt,
+.role-guide dd {
+  margin: 0;
+}
+
+.role-guide dd {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 640px) {
+  .role-guide > div {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+}
+
+.user-tag {
+  margin-left: 0.5rem;
+  font-weight: 500;
+}
+
+.user-row-off .cell-main,
+.user-row-off .cell-sub {
+  opacity: 0.65;
+}
+
+.users-footnote {
+  margin-top: 1rem;
+}
+
+.account-role-note {
+  margin-top: 0.75rem;
+}
+
+/* Sidebar additions: the signed-in role and the "My account" link (sidebar tokens from index.css) */
+.sidebar-user > div:first-child {
+  min-width: 0;
+}
+
+.sidebar-role {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--sidebar-primary);
+}
+
+.sidebar-account-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  margin-bottom: 0.25rem;
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  color: var(--sidebar-foreground);
+  text-decoration: none;
+}
+
+.sidebar-account-link:hover {
+  background-color: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}

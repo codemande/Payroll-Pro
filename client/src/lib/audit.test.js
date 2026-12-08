@@ -40,8 +40,13 @@ test("labels and tones, with a readable fallback for actions the page does not k
   assert.equal(actionTone("employee.delete"), "danger");
   assert.equal(actionTone("auth.login_failed"), "danger");
   assert.equal(actionTone("payroll_run.lock"), "success");
+  assert.equal(actionTone("user.invite"), "success");
+  assert.equal(actionTone("user.deactivate"), "danger");
+  assert.equal(actionTone("user.reactivate"), "success");
+  assert.equal(actionTone("user.role_change"), "neutral");
   assert.equal(actionTone("employee.update"), "neutral");
-  assert.equal(roleLabel("viewer"), "Demo viewer");
+  assert.equal(roleLabel("viewer"), "Viewer");
+  assert.equal(roleLabel("hr"), "HR");
   assert.equal(roleLabel(null), "");
 });
 

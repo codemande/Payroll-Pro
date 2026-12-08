@@ -564,6 +564,16 @@ const seedAuditLog = async (employees, lockedRuns) => {
     summary: `Created a portal login for ${label(portalEmployee)}`, changes: { mustChangePassword: { to: true } }, metadata: { temporaryPasswordGenerated: true },
   });
 
+  // Staff users (invites and role changes; temporary passwords are never recorded)
+  add(0, 21, 9, {
+    action: "user.invite", entityType: "user", entityLabel: "hr.demo@payrollpro.example", summary: "Invited Hana Demo (hr.demo@payrollpro.example) as HR",
+    changes: { fullName: { to: "Hana Demo" }, email: { to: "hr.demo@payrollpro.example" }, role: { to: "hr" } }, metadata: { oneTimeLogin: true },
+  });
+  add(1, 12, 11, {
+    action: "user.role_change", entityType: "user", entityLabel: "payroll.admin@payrollpro.example", summary: "Changed the role of payroll.admin@payrollpro.example from HR to Administrator",
+    changes: { role: { from: "hr", to: "admin" } },
+  });
+
   // Leave decisions
   active.slice(11, 15).forEach((e, i) => {
     const approve = i !== 2;

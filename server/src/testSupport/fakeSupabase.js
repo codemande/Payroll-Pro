@@ -72,7 +72,8 @@ export const installFakeSupabase = (tables, { unique = {} } = {}) => {
     const headers = new Headers(init.headers || {});
     const wantsObject = (headers.get("accept") || "").includes("vnd.pgrst.object");
     const wantsRows = (headers.get("prefer") || "").includes("return=representation");
-    const rows = (tables[table] ??= []);
+    // Reading a table nobody has written to must not create it (tests compare whole-database snapshots)
+    const rows = method === "GET" || method === "HEAD" ? (tables[table] ?? []) : (tables[table] ??= []);
     const params = [...url.searchParams.entries()];
     calls.push({ method, table, url: url.href });
 

@@ -1,6 +1,5 @@
 import express from "express";
-import admin from "../middleware/adminMiddleware.js";
-import canView from "../middleware/viewerMiddleware.js";
+import { canWrite, canView } from "../middleware/access.js";
 import {
   getPortalAccount, createPortalAccount, resetPortalPassword, updatePortalAccount, deletePortalAccount,
 } from "../controllers/portalAccountController.js";
@@ -9,9 +8,9 @@ import {
 const router = express.Router({ mergeParams: true });
 
 router.get("/", canView, getPortalAccount);
-router.post("/", admin, createPortalAccount);
-router.post("/reset-password", admin, resetPortalPassword);
-router.put("/", admin, updatePortalAccount);
-router.delete("/", admin, deletePortalAccount);
+router.post("/", canWrite, createPortalAccount);
+router.post("/reset-password", canWrite, resetPortalPassword);
+router.put("/", canWrite, updatePortalAccount);
+router.delete("/", canWrite, deletePortalAccount);
 
 export default router;

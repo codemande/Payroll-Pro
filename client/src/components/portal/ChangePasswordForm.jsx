@@ -9,12 +9,13 @@ import { getErrorMessage } from "../../lib/errors";
 import { validateNewPassword } from "../../lib/portal";
 
 // Current password + new password (twice). Used on the forced first-login screen and on My profile.
-export default function ChangePasswordForm({ onDone, submitLabel = "Change password" }) {
+// endpoint: "/me/password" for employee portal logins, "/auth/password" for staff (admin / hr).
+export default function ChangePasswordForm({ onDone, submitLabel = "Change password", endpoint = "/me/password" }) {
   const [form, setForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
   const save = useMutation({
-    mutationFn: async () => (await api.post("/me/password", { currentPassword: form.currentPassword, newPassword: form.newPassword })).data,
+    mutationFn: async () => (await api.post(endpoint, { currentPassword: form.currentPassword, newPassword: form.newPassword })).data,
     onSuccess: () => {
       toast.success("Password changed");
       setForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
