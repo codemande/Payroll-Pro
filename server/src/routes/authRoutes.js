@@ -1,5 +1,5 @@
 import express from "express";
-import { register, login, getMe, logout } from "../controllers/authController.js";
+import { register, login, demoLogin, getMe, logout } from "../controllers/authController.js";
 import authMiddleware from "../middleware/authMiddleware.js";
 import adminMiddleware from "../middleware/adminMiddleware.js";
 import User from "../models/User.model.js";
@@ -19,6 +19,7 @@ const bootstrapOrAdmin = async (req, res, next) => {
 
 router.post("/register", bootstrapOrAdmin, register);
 router.post("/login", login);
+router.post("/demo", demoLogin);
 router.get("/me", authMiddleware, getMe);
 router.post("/logout", logout);
 

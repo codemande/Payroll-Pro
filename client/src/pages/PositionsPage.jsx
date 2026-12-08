@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../services/api";
+import { useAuth } from "../hooks/useAuth";
+
 
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -23,6 +25,7 @@ import "../styles/positions.css";
 import "../styles/actions.css";
 
 export default function PositionsPage() {
+  const { isReadOnly } = useAuth();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState({ title: "", department: "" });
@@ -116,7 +119,8 @@ export default function PositionsPage() {
           </p>
         </div>
 
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        {!isReadOnly && (
+<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button className="positions-add-btn">
               <Plus size={16} /> Add Position
@@ -165,6 +169,7 @@ export default function PositionsPage() {
             </form>
           </DialogContent>
         </Dialog>
+)}
       </div>
 
       {positions.length === 0 ? (
@@ -187,7 +192,8 @@ export default function PositionsPage() {
                   <span className="positions-badge">
                     {countForPosition(pos._id)} employees
                   </span>
-                  <span className="row-actions">
+                  {!isReadOnly && (
+<span className="row-actions">
                     <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit position" title="Edit"
                       onClick={() => setEditing({ _id: pos._id, title: pos.title, department: pos.department || "" })}>
                       <Pencil size={16} />
@@ -197,6 +203,7 @@ export default function PositionsPage() {
                       <Trash2 size={16} />
                     </Button>
                   </span>
+)}
                 </div>
               </CardContent>
             </Card>

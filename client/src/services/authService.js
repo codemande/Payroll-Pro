@@ -9,6 +9,12 @@ export const login = async (email, password) => {
   return res.data;
 };
 
+// READ-ONLY DEMO LOGIN (no password)
+export const demoLogin = async () => {
+  const res = await api.post("/auth/demo");
+  return res.data;
+};
+
 // REGISTER
 export const register = async (email, password, fullName) => {
   const res = await api.post("/auth/register", {

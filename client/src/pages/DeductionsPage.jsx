@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../services/api";
+import { useAuth } from "../hooks/useAuth";
+
 
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -24,6 +26,7 @@ import "../styles/deductions.css";
 import "../styles/actions.css";
 
 export default function DeductionsPage() {
+  const { isReadOnly } = useAuth();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null); // deduction type being edited
@@ -108,7 +111,8 @@ export default function DeductionsPage() {
           </p>
         </div>
 
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        {!isReadOnly && (
+<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button className="deductions-add-btn">
               <Plus size={16} /> Add Deduction Type
@@ -174,6 +178,7 @@ export default function DeductionsPage() {
             </form>
           </DialogContent>
         </Dialog>
+)}
       </div>
 
       {deductionTypes.length === 0 ? (
@@ -209,7 +214,8 @@ export default function DeductionsPage() {
                   <p className="deduction-rate-value">{dt.defaultPercentage}%</p>
                 </div>
 
-                <div className="row-actions">
+                {!isReadOnly && (
+<div className="row-actions">
                   <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit deduction type" title="Edit"
                     onClick={() =>
                       setEditing({
@@ -227,6 +233,7 @@ export default function DeductionsPage() {
                     <Trash2 size={16} />
                   </Button>
                 </div>
+)}
               </CardContent>
             </Card>
           ))}

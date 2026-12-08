@@ -141,3 +141,14 @@
   margin-right: auto;
   max-width: 80rem;
 }
+/* Read-only demo banner */
+.demo-banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 0.6rem 1rem;
+  font-size: 0.875rem;
+  text-align: center;
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+}

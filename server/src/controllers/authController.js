@@ -84,6 +84,26 @@ const login = async (req, res) => {
   }
 };
 
+// Read-only demo sign-in (no password). Only ever signs in the account named by DEMO_USER_EMAIL
+// (default below) and only if that account has the "viewer" role, so it can never open an admin account.
+export const DEMO_EMAIL = (process.env.DEMO_USER_EMAIL || "demo@payrollpro.example").trim().toLowerCase();
+
+const demoLogin = async (req, res) => {
+  try {
+    const user = await User.findByEmail(DEMO_EMAIL);
+    if (!user || (await Role.roleOf(user.id)) !== "viewer") {
+      return res.status(404).json({ message: "The demo account is not set up on this server." });
+    }
+    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: "2h" });
+    res
+      .cookie("token", token, { ...cookieOptions, maxAge: 2 * 60 * 60 * 1000 })
+      .json({ message: "Demo login successful", user: { id: user.id, _id: user.id, email: user.email } });
+  } catch (error) {
+    console.error("Demo login error:", error);
+    res.status(500).json({ message: "Demo login failed" });
+  }
+};
+
 // Logout controller
 const logout = (req, res) => {
   res.clearCookie("token", cookieOptions);
@@ -96,12 +116,12 @@ const getMe = async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(401).json({ message: "User no longer exists" });
 
-    const roleDoc = await Role.findByUser(user.id);
+    const role = await Role.roleOf(user.id);
 
     res.json({
       user: {
         ...publicUser(user),
-        role: roleDoc ? roleDoc.role : "user",
+        role: role || "user",
       },
     });
   } catch (error) {
@@ -109,4 +129,4 @@ const getMe = async (req, res) => {
   }
 };
 
-export { register, login, getMe, logout };
+export { register, login, demoLogin, getMe, logout };

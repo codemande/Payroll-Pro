@@ -20,13 +20,13 @@ import "./styles/app.css";
 const queryClient = new QueryClient();
 
 function ProtectedRoute({ children }) {
-  const { user, isAdmin, loading, signOut } = useAuth();
+  const { user, isAdmin, isReadOnly, loading, signOut } = useAuth();
 
   if (loading) return <div className="center-screen">Loading...</div>;
 
   if (!user) return <Navigate to="/login" replace />;
 
-  if (!isAdmin)
+  if (!isAdmin && !isReadOnly)
     return (
       <div className="access-denied">
         <h2>Access Denied</h2>

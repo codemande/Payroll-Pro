@@ -6,12 +6,12 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 
-import { Lock, Mail, AlertCircle } from "lucide-react";
+import { Lock, Mail, AlertCircle, Eye } from "lucide-react";
 
 import "../styles/login.css";
 
 export default function LoginPage() {
-  const { signIn } = useAuth();
+  const { signIn, signInDemo } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
@@ -32,6 +32,15 @@ export default function LoginPage() {
       navigate("/");
     }
 
+    setLoading(false);
+  };
+
+  const handleDemo = async () => {
+    setError("");
+    setLoading(true);
+    const result = await signInDemo();
+    if (result.error) setError(result.error);
+    else navigate("/");
     setLoading(false);
   };
 
@@ -108,6 +117,12 @@ export default function LoginPage() {
                 {loading ? "Signing in..." : "Sign In"}
               </Button>
             </form>
+
+            <div className="login-divider"><span>or</span></div>
+            <Button type="button" variant="outline" className="login-demo" onClick={handleDemo} disabled={loading}>
+              <Eye size={16} /> Try the demo
+            </Button>
+            <p className="login-demo-hint">Read-only tour with sample data. No sign-up needed.</p>
           </CardContent>
         </Card>
 

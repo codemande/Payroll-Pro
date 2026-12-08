@@ -86,20 +86,52 @@ Open `http://localhost:5173/register` (also linked from the login page) and crea
 |---|---|---|
 | `server/` | `npm run dev` | start with auto-reload |
 | `server/` | `npm start` | start |
+| `server/` | `npm run seed` | add demo data (see Demo data above) |
+| `server/` | `npm run create-demo-user` | create the read-only demo account (see Read-only demo login) |
 | `server/` | `npm test` | run the unit and API guard tests (no database needed) |
 | `client/` | `npm run dev` | Vite dev server |
 | `client/` | `npm test` | run the form-validation and CSV tests |
 | `client/` | `npm run build` | production build |
 | `client/` | `npm run lint` | ESLint |
 
+## Demo data (seed script)
+
+Fills the database with fake but realistic data so every screen has something to show: 34 Nigerian-named employees (28 active, 6 inactive), 10 positions, 7 deduction types, deductions with varied start and end dates, and salary history with raises over time (one raise is dated in the future).
+
+```bash
+cd server
+npm run seed                 # add the demo data (safe to run again, never duplicates)
+npm run seed -- --reset      # delete the demo data, then create it again
+npm run seed -- --clean      # delete the demo data only
+```
+
+- It uses the service-role key from `server/.env`, prints which Supabase project it will touch, and asks you to type `yes` (or pass `--yes`). If your deployed site uses the same project, it will show the demo data too.
+- It refuses to run when `NODE_ENV=production` unless you add `--allow-production`.
+- Demo employees are numbered `SEED-0001` and up. `--reset` and `--clean` remove those employees (with their deductions and salary history) and the demo positions and deduction types, but only if nothing else uses them. Your admin account and your own data are never touched.
+- The data goes through the same validation rules as the API (`utils/schemas.js`). Deductions are percentages only, because that is what the app supports.
+
+## Read-only demo login
+
+The login page has a **Try the demo** button. It signs a visitor in as a read-only `viewer` account, with no password, so people can explore the app without being able to change anything.
+
+- **Enforced on the server.** Every create, update and delete route returns `403` with the message "Demo mode is read-only..." for the viewer role (the client shows it as a toast). Reads, payslip downloads and CSV export still work. The client also hides the add, edit and delete controls and shows a "Demo mode: read-only" banner.
+- The button only ever signs in the account named by `DEMO_USER_EMAIL` (default `demo@payrollpro.example`), and only if it has the `viewer` role, so it can never open an admin account. Demo sessions last 2 hours. The real admin login and the closed `/register` behaviour are unchanged.
+
+One-time setup:
+
+1. Run `server/supabase/migrations/003_viewer_role.sql` in the Supabase SQL editor (it only widens the allowed role values; no data changes).
+2. `cd server && npm run create-demo-user`. It uses the keys in `server/.env`, creates the account with a random password that is never shown, and is safe to run again. It refuses to touch an admin account.
+3. Make sure the deployed server has the updated code. No new environment variables are needed (`DEMO_USER_EMAIL` is optional).
+
 ## API summary
 
-All routes are under `/api`. Everything except login, logout and first-run register needs a logged-in **admin**.
+All routes are under `/api`. Everything except login, logout, demo login and first-run register needs a logged-in user. **GET** routes accept an admin or the read-only demo viewer; every other method needs an **admin**.
 
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/auth/register` | open only while no users exist |
 | POST | `/auth/login`, `/auth/logout` | public |
+| POST | `/auth/demo` | public; signs in the read-only demo viewer, 404 if not set up |
 | GET | `/auth/me` | any logged-in user |
 | GET, POST | `/employees` | |
 | GET, PUT, DELETE | `/employees/:id` | DELETE only for inactive employees; PUT ignores salary |

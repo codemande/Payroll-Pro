@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import api from "../services/api";
+import { useAuth } from "../hooks/useAuth";
+
 
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -32,6 +34,7 @@ import "../styles/employees.css";
 import "../styles/actions.css";
 
 export default function EmployeesPage() {
+  const { isReadOnly } = useAuth();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -221,7 +224,8 @@ export default function EmployeesPage() {
           <h1 className="employees-title font-display">Employees</h1>
           <p className="employees-subtitle">{employees.length} total employees</p>
         </div>
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        {!isReadOnly && (
+<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button className="employees-add-btn">
               <Plus size={16} /> Add Employee
@@ -291,6 +295,7 @@ export default function EmployeesPage() {
             </form>
           </DialogContent>
         </Dialog>
+)}
       </div>
 
       {/* Export */}
@@ -370,7 +375,9 @@ export default function EmployeesPage() {
                           <Eye size={16} /> View
                         </Button>
                       </Link>
-                      <Button variant="ghost" size="sm" className="icon-action" aria-label="Edit employee" title="Edit" onClick={() => openEdit(emp)}>
+                      {!isReadOnly && (
+<>
+<Button variant="ghost" size="sm" className="icon-action" aria-label="Edit employee" title="Edit" onClick={() => openEdit(emp)}>
                         <Pencil size={16} />
                       </Button>
                       <Button
@@ -387,6 +394,8 @@ export default function EmployeesPage() {
                       <Button variant="ghost" size="sm" className="icon-action icon-action-danger" aria-label="Delete employee" title="Delete" onClick={() => setDeleting(emp)}>
                         <Trash2 size={16} />
                       </Button>
+</>
+)}
                     </div>
                   </td>
                 </tr>

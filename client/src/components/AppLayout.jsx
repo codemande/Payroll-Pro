@@ -21,7 +21,7 @@ const navItems = [
 ];
 
 export default function AppLayout({ children }) {
-  const { signOut, user } = useAuth();
+  const { signOut, user, isReadOnly } = useAuth();
   const location = useLocation();
 
   return (
@@ -78,6 +78,11 @@ export default function AppLayout({ children }) {
 
       {/* Main Content Area */}
       <main className="main-content">
+        {isReadOnly && (
+          <div className="demo-banner" role="status">
+            <strong>Demo mode: read-only.</strong> Browse everything, download payslips and export CSV. Changes are disabled.
+          </div>
+        )}
         <div className="main-content-inner animate-fade-in">
           {children}
         </div>

@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "seed": "node scripts/seed.js",
+    "create-demo-user": "node scripts/create-demo-user.js"
   },
   "author": "",
   "license": "ISC",

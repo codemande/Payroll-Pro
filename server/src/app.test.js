@@ -9,6 +9,31 @@ process.env.SUPABASE_URL = "https://test.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_test";
 process.env.JWT_SECRET = "test-secret";
 
+
+// The viewer role is looked up in the database, so the tests replace network calls to Supabase with an
+// in-memory fake (installed BEFORE the app is imported, because supabase-js keeps a reference to fetch).
+const VIEWER_ID = "11111111-1111-1111-1111-111111111111";
+const ADMIN_ID = "22222222-2222-2222-2222-222222222222";
+const NOBODY_ID = "33333333-3333-3333-3333-333333333333";
+const EMPTY = "00000000-0000-0000-0000-000000000000";
+const ROLES = { [VIEWER_ID]: "viewer", [ADMIN_ID]: "admin" };
+const realFetch = globalThis.fetch;
+const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+globalThis.fetch = async (input, init) => {
+  const url = String(input?.url ?? input);
+  if (!url.startsWith("https://test.supabase.co/")) return realFetch(input, init);
+  if (url.includes("/rest/v1/roles")) {
+    const m = /user_id=eq\.([0-9a-f-]+)/.exec(url);
+    const role = m && ROLES[m[1]];
+    return json(role ? [{ role, id: m[1] }] : []);
+  }
+  if (url.includes("/rest/v1/users")) {
+    // the demo email belongs to the viewer; any other user lookup finds the admin
+    return json([{ id: /email=eq\.demo%40/.test(url) ? VIEWER_ID : ADMIN_ID, email: "x@example.com" }]);
+  }
+  return json([]); // every other table is empty
+};
+
 let server;
 let base;
 
@@ -20,7 +45,10 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
 });
 
-after(() => server.close());
+after(() => {
+  globalThis.fetch = realFetch;
+  server.close();
+});
 
 const call = (method, path, { cookie, body } = {}) =>
   fetch(base + path, {
@@ -70,6 +98,61 @@ test("an expired token is rejected", async () => {
   const expired = jwt.sign({ id: "x" }, process.env.JWT_SECRET, { expiresIn: -10 });
   const res = await call("GET", "/api/employees", { cookie: `token=${expired}` });
   assert.equal(res.status, 401);
+});
+
+const cookieFor = (id) => `token=${jwt.sign({ id }, process.env.JWT_SECRET)}`;
+
+const WRITES = PROTECTED.filter(([m, p]) => m !== "GET" && p !== "/api/auth/me");
+for (const [method, path] of WRITES) {
+  test(`viewer: ${method} ${path} -> 403 with the demo read-only message`, async () => {
+    const res = await call(method, path, { cookie: cookieFor(VIEWER_ID), body: method === "DELETE" ? undefined : {} });
+    assert.equal(res.status, 403);
+    const out = await res.json();
+    assert.equal(out.code, "DEMO_READ_ONLY");
+    assert.match(out.message, /read-only/i);
+  });
+}
+
+test("viewer: cannot create users through /auth/register", async () => {
+  const res = await call("POST", "/api/auth/register", {
+    cookie: cookieFor(VIEWER_ID),
+    body: { email: "x@y.com", password: "Password123", fullName: "X", role: "admin" },
+  });
+  assert.equal(res.status, 403);
+});
+
+for (const path of [
+  "/api/employees",
+  `/api/employees/${EMPTY}/deductions`,
+  `/api/employees/${EMPTY}/salary-history`,
+  "/api/positions",
+  "/api/deduction-types",
+  "/api/payroll",
+]) {
+  test(`viewer: GET ${path} is allowed (not 401/403)`, async () => {
+    const res = await call("GET", path, { cookie: cookieFor(VIEWER_ID) });
+    assert.notEqual(res.status, 401);
+    assert.notEqual(res.status, 403);
+  });
+}
+
+test("a logged-in user with no role is refused on reads and writes", async () => {
+  assert.equal((await call("GET", "/api/employees", { cookie: cookieFor(NOBODY_ID) })).status, 403);
+  const w = await call("POST", "/api/employees", { cookie: cookieFor(NOBODY_ID), body: {} });
+  assert.equal(w.status, 403);
+  assert.notEqual((await w.json()).code, "DEMO_READ_ONLY");
+});
+
+test("an admin is not blocked by the read-only guard on writes", async () => {
+  const res = await call("POST", "/api/employees", { cookie: cookieFor(ADMIN_ID), body: {} });
+  assert.notEqual(res.status, 403); // reaches validation instead (400)
+  assert.notEqual(res.status, 401);
+});
+
+test("demo login signs in the viewer account and sets a cookie", async () => {
+  const res = await call("POST", "/api/auth/demo");
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("set-cookie") || "", /^token=/);
 });
 
 test("login with missing credentials -> 400 without touching the database", async () => {

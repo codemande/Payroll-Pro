@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../services/api";
+import { useAuth } from "../hooks/useAuth";
+
 import { downloadPayslip } from "../lib/payslip";
 import { getErrorMessage } from "../lib/errors";
 import { validateSalaryChange, validateEmployeeDeduction } from "../lib/validation";
@@ -31,6 +33,7 @@ import "../styles/actions.css";
 import "../styles/employee-detail.css";
 
 export default function EmployeeDetailPage() {
+  const { isReadOnly } = useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -266,7 +269,8 @@ export default function EmployeeDetailPage() {
         <Card className="employee-detail-card-border">
           <CardHeader className="employee-detail-card-header-flex">
             <CardTitle className="employee-detail-card-title">Salary History</CardTitle>
-            <Dialog open={salaryDialogOpen} onOpenChange={setSalaryDialogOpen}>
+            {!isReadOnly && (
+<Dialog open={salaryDialogOpen} onOpenChange={setSalaryDialogOpen}>
               <DialogTrigger asChild>
                 <Button size="sm" variant="outline" className="employee-detail-action-btn">
                   <Pencil size={14} /> Change Salary
@@ -302,6 +306,7 @@ export default function EmployeeDetailPage() {
                 </form>
               </DialogContent>
             </Dialog>
+)}
           </CardHeader>
           <CardContent>
             {salaryHistory.length === 0 ? (
@@ -316,7 +321,8 @@ export default function EmployeeDetailPage() {
                     </div>
                     <div className="employee-detail-item-right">
                       <span className="employee-detail-subtext">{new Date(h.effectiveDate).toLocaleDateString()}</span>
-                      <Button
+                      {!isReadOnly && (
+<Button
                         size="sm"
                         variant="ghost"
                         aria-label="Edit salary record"
@@ -331,6 +337,7 @@ export default function EmployeeDetailPage() {
                       >
                         <Pencil size={14} />
                       </Button>
+)}
                     </div>
                   </div>
                 ))}
@@ -374,7 +381,8 @@ export default function EmployeeDetailPage() {
         <Card className="employee-detail-card-border">
           <CardHeader className="employee-detail-card-header-flex">
             <CardTitle className="employee-detail-card-title">Deductions</CardTitle>
-            <Dialog open={deductionDialogOpen} onOpenChange={setDeductionDialogOpen}>
+            {!isReadOnly && (
+<Dialog open={deductionDialogOpen} onOpenChange={setDeductionDialogOpen}>
               <DialogTrigger asChild>
                 <Button size="sm" variant="outline" className="employee-detail-action-btn">
                   <Plus size={14} /> Add Deduction
@@ -422,6 +430,7 @@ export default function EmployeeDetailPage() {
                 </form>
               </DialogContent>
             </Dialog>
+)}
           </CardHeader>
           <CardContent>
             {deductions.length === 0 ? (
