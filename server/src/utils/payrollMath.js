@@ -1,3 +1,4 @@
+import { ATTENDANCE_RULE } from "../config/payroll.js";
 // Pure payroll math (no database). All money is computed in integer cents so totals add up.
 
 const toCents = (amount) => Math.round(Number(amount || 0) * 100);
@@ -23,10 +24,25 @@ export const deductionApplies = (d, periodStart, periodEnd) => {
 
 export const toCentsAmount = toCents;
 
-export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = new Date(), monthsPerYear }) => {
+// Pay lost to unpaid leave and unexcused absences, in cents. Daily rate = salary / divisor, rounded to a cent,
+// so the payslip arithmetic (days x daily rate) is exactly what is deducted. Never more than the salary itself.
+// divisor "actual" = the working days of that month; a number = a fixed divisor (e.g. 22).
+export const attendanceDeduction = (baseCents, attendance, rule = ATTENDANCE_RULE) => {
+  const workingDays = attendance?.workingDays || 0;
+  const days = (attendance?.unpaidLeaveDays || 0) + (attendance?.absentDays || 0);
+  const divisor = rule.divisor === "actual" ? workingDays : rule.divisor;
+  if (!rule.enabled || days <= 0 || !(divisor > 0)) return { dailyRateCents: divisor > 0 ? Math.round(baseCents / divisor) : 0, deductionDays: 0, cents: 0 };
+  const dailyRateCents = Math.round(baseCents / divisor);
+  return { dailyRateCents, deductionDays: days, cents: Math.min(baseCents, dailyRateCents * days) };
+};
+
+export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = new Date(), monthsPerYear, attendance, attendanceRule = ATTENDANCE_RULE }) => {
   const { start, end } = monthBounds(asOf);
 
-  const gross = toCents(baseSalary);
+  // Gross = what was earned: salary minus unpaid leave / absence. Tax and percentage deductions apply to it.
+  const basePay = toCents(baseSalary);
+  const att = attendanceDeduction(basePay, attendance, attendanceRule);
+  const gross = basePay - att.cents;
   const tax = percentOf(gross, taxRate);
 
   const lines = deductions
@@ -45,6 +61,15 @@ export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = ne
     period: { start: start.toISOString(), end: end.toISOString() },
     monthsPerYear,
     monthly: {
+      basePay: fromCents(basePay),
+      attendanceDeduction: fromCents(att.cents),
+      attendance: {
+        workingDays: attendance?.workingDays ?? 0,
+        unpaidLeaveDays: attendance?.unpaidLeaveDays ?? 0,
+        absentDays: attendance?.absentDays ?? 0,
+        deductionDays: att.deductionDays,
+        dailyRate: fromCents(att.dailyRateCents),
+      },
       gross: fromCents(gross),
       tax: fromCents(tax),
       deductions: lines.map((l) => ({ id: l.id, name: l.name, percentage: l.percentage, amount: fromCents(l.cents) })),
@@ -59,7 +84,7 @@ export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = ne
       net: fromCents(net * monthsPerYear),
     },
     // Legacy fields kept for older callers
-    baseSalary: fromCents(gross),
+    baseSalary: fromCents(basePay),
     tax: fromCents(tax),
     deductions: fromCents(totalDeductions),
     netSalary: fromCents(net),

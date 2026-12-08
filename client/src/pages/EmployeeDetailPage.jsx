@@ -275,7 +275,19 @@ export default function EmployeeDetailPage() {
             {payroll.source === "locked" && <span className="badge badge-success">Locked run</span>}
           </CardHeader>
           <CardContent className="detail-list">
-            <Row label="Gross Salary" value={monthlySalary} />
+            {payroll.monthly.attendanceDeduction > 0 ? (
+              <>
+                <Row label="Basic Salary" value={payroll.monthly.basePay} />
+                <Row
+                  label={`Unpaid leave / absence (${payroll.monthly.attendance.deductionDays} ${payroll.monthly.attendance.deductionDays === 1 ? "day" : "days"})`}
+                  value={-payroll.monthly.attendanceDeduction}
+                  negative
+                />
+                <Row label="Gross Pay" value={monthlySalary} />
+              </>
+            ) : (
+              <Row label="Gross Salary" value={monthlySalary} />
+            )}
             <Row label={`Tax (${employee.taxRate}%)`} value={-payroll.monthly.tax} negative />
             {payroll.monthly.deductions.map((d) => (
               <Row key={d.id} label={`${d.name} (${d.percentage}%)`} value={-d.amount} negative />

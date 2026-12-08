@@ -8,6 +8,8 @@ import {
   Briefcase,
   Receipt,
   CalendarCheck,
+  CalendarDays,
+  ClipboardCheck,
   LogOut,
   ChevronRight,
   Menu,
@@ -24,6 +26,8 @@ const navItems = [
   { label: "Employees", icon: Users, path: "/employees" },
   { label: "Positions", icon: Briefcase, path: "/positions" },
   { label: "Deductions", icon: Receipt, path: "/deductions" },
+  { label: "Leave", icon: CalendarDays, path: "/leave" },
+  { label: "Attendance", icon: ClipboardCheck, path: "/attendance" },
   { label: "Payroll Runs", icon: CalendarCheck, path: "/payroll-runs" },
 ];
 

@@ -146,6 +146,7 @@ export default function PayrollRunDetailPage() {
     { label: "Employees paid", value: run.employeeCount },
     { label: "Gross pay", value: money(run.totals.gross, 2) },
     { label: "Tax and deductions", value: money(run.totals.tax + run.totals.totalDeductions, 2) },
+    ...(run.totals.attendanceDeduction > 0 ? [{ label: "Unpaid leave / absence", value: `-${money(run.totals.attendanceDeduction, 2)}` }] : []),
     { label: "Net pay", value: money(run.totals.net, 2) },
   ];
   const skipped = [
@@ -226,6 +227,7 @@ export default function PayrollRunDetailPage() {
                 <th className="text-left">Employee</th>
                 <th className="text-left">Position</th>
                 <th className="text-right">Gross</th>
+                <th className="text-right">Absence</th>
                 <th className="text-right">Tax</th>
                 <th className="text-right">Deductions</th>
                 <th className="text-right">Net pay</th>
@@ -243,6 +245,13 @@ export default function PayrollRunDetailPage() {
                   </td>
                   <td data-label="Position">{l.positionTitle || <span className="text-muted">—</span>}</td>
                   <td data-label="Gross" className="text-right tabular">{money(l.gross, 2)}</td>
+                  <td
+                    data-label="Unpaid leave / absence"
+                    className="text-right tabular"
+                    title={l.attendanceDeduction > 0 ? `${l.unpaidLeaveDays} unpaid leave + ${l.absentDays} absent days x ${money(l.dailyRate, 2)} daily rate` : "No unpaid leave or absences"}
+                  >
+                    {l.attendanceDeduction > 0 ? `-${money(l.attendanceDeduction, 2)}` : <span className="text-muted">—</span>}
+                  </td>
                   <td data-label={`Tax (${l.taxRate}%)`} className="text-right tabular">{money(l.tax, 2)}</td>
                   <td data-label="Deductions" className="text-right tabular" title={l.deductions.map((d) => `${d.name} ${d.percentage}%`).join(", ")}>
                     {money(l.totalDeductions, 2)}

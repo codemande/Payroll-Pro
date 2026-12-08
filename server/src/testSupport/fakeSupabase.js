@@ -15,9 +15,25 @@ export const installFakeSupabase = (tables, { unique = {} } = {}) => {
 
   const matches = (row, params) => {
     for (const [key, val] of params) {
-      if (["select", "order", "limit", "offset", "columns"].includes(key)) continue;
+      if (["select", "order", "limit", "offset", "columns", "on_conflict"].includes(key)) continue;
       const m = /^eq\.(.*)$/.exec(val);
       if (m && String(row[key]) !== decodeURIComponent(m[1])) return false;
+      const c = /^(gte|lte|gt|lt)\.(.*)$/.exec(val);
+      if (c) {
+        const v = decodeURIComponent(c[2]);
+        const x = String(row[key]);
+        if (c[1] === "gte" && !(x >= v)) return false;
+        if (c[1] === "lte" && !(x <= v)) return false;
+        if (c[1] === "gt" && !(x > v)) return false;
+        if (c[1] === "lt" && !(x < v)) return false;
+      }
+      const lk = /^(i?like)\.(.*)$/.exec(val);
+      if (lk) {
+        const re = new RegExp("^" + decodeURIComponent(lk[2]).replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*") + "$", lk[1] === "ilike" ? "i" : "");
+        if (!re.test(String(row[key] ?? ""))) return false;
+      }
+      const inn = /^in\.\((.*)\)$/.exec(val);
+      if (inn && !inn[1].split(",").map((x) => decodeURIComponent(x).replace(/^"|"$/g, "")).includes(String(row[key]))) return false;
     }
     return true;
   };
@@ -73,10 +89,38 @@ export const installFakeSupabase = (tables, { unique = {} } = {}) => {
       const offset = Number(url.searchParams.get("offset") || 0);
       const limit = url.searchParams.get("limit");
       out = out.slice(offset, limit ? offset + Number(limit) : undefined);
-      return sendRows(out.map((r) => structuredClone(r)));
+      // Embedded rows, e.g. select=*,position:positions(*): look the related row up by "<table minus s>_id".
+      const embeds = [...(url.searchParams.get("select") || "").matchAll(/(\w+):(\w+)\(\*\)/g)];
+      return sendRows(
+        out.map((r) => {
+          const copy = structuredClone(r);
+          for (const [, alias, other] of embeds) {
+            if (copy[alias] === undefined) copy[alias] = structuredClone((tables[other] || []).find((x) => x.id === r[`${other.replace(/s$/, "")}_id`]) ?? null);
+          }
+          return copy;
+        })
+      );
     }
 
     const body = init.body ? JSON.parse(init.body) : undefined;
+
+    if (method === "POST" && url.searchParams.get("on_conflict")) {
+      // upsert (Prefer: resolution=merge-duplicates)
+      const cols = url.searchParams.get("on_conflict").split(",");
+      const out = [];
+      for (const b of Array.isArray(body) ? body : [body]) {
+        const hit = rows.find((r) => cols.every((c) => r[c] === b[c]));
+        if (hit) {
+          Object.assign(hit, b, { updated_at: new Date().toISOString() });
+          out.push(hit);
+        } else {
+          const item = { id: randomUUID(), created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...b };
+          rows.push(item);
+          out.push(item);
+        }
+      }
+      return wantsRows ? sendRows(out.map((r) => structuredClone(r)), 201) : respond(201);
+    }
 
     if (method === "POST") {
       const items = (Array.isArray(body) ? body : [body]).map((b) => ({

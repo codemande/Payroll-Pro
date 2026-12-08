@@ -23,7 +23,18 @@ test("run CSV has a row per employee, a totals row and keeps numbers numeric", (
   }];
   const rows = runToCsv(run, lines).split("\r\n");
   assert.equal(rows.length, 3);
-  assert.equal(rows[0], "Period,Status,Employee #,Name,Position,Department,Gross,Tax rate %,Tax,Deductions,Total deductions,Net pay");
-  assert.equal(rows[1], `2026-05,Locked,EMP-1,"'=Ada, Obi",Cashier,Retail,1000,10,100,Pension 5%: 50,50,850`);
-  assert.equal(rows[2], "2026-05,Locked,TOTAL,1 employees,,,1000,,100,,50,850");
+  assert.equal(rows[0], "Period,Status,Employee #,Name,Position,Department,Base pay,Unpaid leave days,Absent days,Unpaid leave / absence deduction,Gross,Tax rate %,Tax,Deductions,Total deductions,Net pay");
+  assert.equal(rows[1], `2026-05,Locked,EMP-1,"'=Ada, Obi",Cashier,Retail,1000,0,0,0,1000,10,100,Pension 5%: 50,50,850`);
+  assert.equal(rows[2], "2026-05,Locked,TOTAL,1 employees,,,1000,,,0,1000,,100,,50,850");
+});
+
+test("run CSV shows the unpaid leave / absence deduction and base pay", () => {
+  const run = { period: "2026-05", status: "locked", employeeCount: 1, totals: { gross: 900, attendanceDeduction: 100, tax: 90, totalDeductions: 0, net: 810 } };
+  const lines = [{
+    employeeNumber: "EMP-2", employeeName: "Obi", gross: 900, taxRate: 10, tax: 90, deductions: [], totalDeductions: 0, net: 810,
+    unpaidLeaveDays: 1, absentDays: 0, attendanceDeduction: 100,
+  }];
+  const rows = runToCsv(run, lines).split("\r\n");
+  assert.equal(rows[1], "2026-05,Locked,EMP-2,Obi,,,1000,1,0,100,900,10,90,,0,810");
+  assert.equal(rows[2], "2026-05,Locked,TOTAL,1 employees,,,1000,,,100,900,,90,,0,810");
 });

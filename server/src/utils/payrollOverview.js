@@ -35,6 +35,7 @@ export const buildPayrollOverview = ({
   now = new Date(),
   months = 12,
   monthsPerYear,
+  attendanceLookup,
 }) => {
   const active = employees.filter((e) => e.isActive !== false);
 
@@ -61,12 +62,13 @@ export const buildPayrollOverview = ({
         tax: locked.totals.tax,
         deductions: locked.totals.totalDeductions,
         net: locked.totals.net,
+        attendanceDeduction: locked.totals.attendanceDeduction ?? 0,
         headcount: locked.employeeCount,
         locked: true,
       };
     }
     const { end } = monthBounds(asOf);
-    let gross = 0, tax = 0, ded = 0, net = 0, headcount = 0;
+    let gross = 0, tax = 0, ded = 0, net = 0, att = 0, headcount = 0;
     for (const e of active) {
       if (e.hireDate && new Date(e.hireDate) > end) continue;
       const p = computePayroll({
@@ -75,7 +77,9 @@ export const buildPayrollOverview = ({
         deductions: deductionsBy.get(e.id) || [],
         asOf,
         monthsPerYear,
+        attendance: attendanceLookup?.(e.id, periodOf(asOf)),
       });
+      att += toCentsAmount(p.monthly.attendanceDeduction);
       gross += toCentsAmount(p.monthly.gross);
       tax += toCentsAmount(p.monthly.tax);
       ded += toCentsAmount(p.monthly.totalDeductions);
@@ -88,6 +92,7 @@ export const buildPayrollOverview = ({
       tax: fromCents(tax),
       deductions: fromCents(ded),
       net: fromCents(net),
+      attendanceDeduction: fromCents(att),
       headcount,
       locked: false,
     };
@@ -113,6 +118,7 @@ export const buildPayrollOverview = ({
       deductions: deductionsBy.get(e.id) || [],
       asOf: now,
       monthsPerYear,
+      attendance: attendanceLookup?.(e.id, periodOf(now)),
     });
     for (const line of p.monthly.deductions) {
       const name = line.name || "Other";

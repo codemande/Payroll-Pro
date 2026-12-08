@@ -11,7 +11,7 @@ export const MONEY_MAX = 999999999999.99; // numeric(14,2)
 const isEmpty = (v) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 const decimals = (n) => (String(n).split(".")[1] || "").length;
 
-// Each rule: { type, label, required?, nullable? (empty clears the value), min?, max?, maxDecimals?, email? }
+// Each rule: { type, label, required?, nullable? (empty clears the value), min?, max?, maxDecimals?, integer?, email?, oneOf?, dateOnly? }
 // Returns { value: {...cleaned} } or { error: "message" }. partial = update: only validate fields that are present.
 export const validate = (body, rules, { partial = false } = {}) => {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
@@ -39,6 +39,7 @@ export const validate = (body, rules, { partial = false } = {}) => {
         if (rule.min && s.length < rule.min) return { error: `${label} must be at least ${rule.min} characters` };
         if (rule.max && s.length > rule.max) return { error: `${label} must be at most ${rule.max} characters` };
         if (rule.email && !EMAIL_RE.test(s)) return { error: `${label} is not a valid email address` };
+        if (rule.oneOf && !rule.oneOf.includes(s)) return { error: `${label} must be one of: ${rule.oneOf.join(", ")}` };
         value[field] = s;
         break;
       }
@@ -51,6 +52,7 @@ export const validate = (body, rules, { partial = false } = {}) => {
         if (typeof n !== "number" || !Number.isFinite(n)) return { error: `${label} must be a number` };
         if (rule.min !== undefined && n < rule.min) return { error: `${label} must be ${rule.min} or more` };
         if (rule.max !== undefined && n > rule.max) return { error: `${label} must be ${rule.max} or less` };
+        if (rule.integer && !Number.isInteger(n)) return { error: `${label} must be a whole number` };
         if (rule.maxDecimals !== undefined && decimals(n) > rule.maxDecimals) {
           return { error: `${label} can have at most ${rule.maxDecimals} decimal places` };
         }
@@ -66,6 +68,7 @@ export const validate = (body, rules, { partial = false } = {}) => {
         if (typeof raw !== "string" || !DATE_RE.test(raw.trim())) {
           return { error: `${label} must be a valid date (YYYY-MM-DD)` };
         }
+        if (rule.dateOnly && raw.trim().length !== 10) return { error: `${label} must be a date (YYYY-MM-DD)` };
         const d = new Date(raw.trim());
         if (Number.isNaN(d.getTime()) || d.getUTCFullYear() < 1900 || d.getUTCFullYear() > 2100) {
           return { error: `${label} is not a valid date` };

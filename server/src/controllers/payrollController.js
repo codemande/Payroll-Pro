@@ -9,6 +9,8 @@ import { MONTHS_PER_YEAR } from "../config/payroll.js";
 import PayrollRun from "../models/PayrollRun.model.js";
 import { lineToPayroll } from "../utils/payrollRun.js";
 import { isUuid } from "../config/db.js";
+import { loadAttendanceLookup } from "../utils/attendanceLoader.js";
+import { lastMonths, periodOf } from "../utils/payrollOverview.js";
 
 // "YYYY-MM" -> a date inside that month. Returns { error } for bad input, { value: now } when missing.
 const parsePeriod = (period) => {
@@ -62,6 +64,10 @@ const lockedRunSummary = async (run) => {
       name: l.employeeName,
       position: l.positionTitle || "",
       isActive: true,
+      basePay: Math.round((Math.round(l.gross * 100) + Math.round(l.attendanceDeduction * 100))) / 100,
+      attendanceDeduction: l.attendanceDeduction,
+      unpaidLeaveDays: l.unpaidLeaveDays,
+      absentDays: l.absentDays,
       gross: l.gross,
       tax: l.tax,
       totalDeductions: l.totalDeductions,
@@ -71,6 +77,7 @@ const lockedRunSummary = async (run) => {
       yearlyNet: yearly(l.net),
     })),
     totals: {
+      attendanceDeduction: run.totals.attendanceDeduction,
       gross: run.totals.gross,
       tax: run.totals.tax,
       totalDeductions: run.totals.totalDeductions,
@@ -93,7 +100,12 @@ const getPayrollSummary = async (req, res) => {
     const lockedRun = await PayrollRun.findLockedByPeriod(period.value.toISOString().slice(0, 7));
     if (lockedRun) return res.json(await lockedRunSummary(lockedRun));
 
-    const [employees, allDeductions] = await Promise.all([Employee.find(), EmployeeDeduction.findAllActive()]);
+    const periodKey = period.value.toISOString().slice(0, 7);
+    const [employees, allDeductions, attendanceLookup] = await Promise.all([
+      Employee.find(),
+      EmployeeDeduction.findAllActive(),
+      loadAttendanceLookup(periodKey),
+    ]);
 
     const byEmployee = new Map();
     for (const d of allDeductions) {
@@ -111,6 +123,7 @@ const getPayrollSummary = async (req, res) => {
           deductions: byEmployee.get(e.id) || [],
           asOf: period.value,
           monthsPerYear: MONTHS_PER_YEAR,
+          attendance: attendanceLookup(e.id, periodKey),
         });
         return {
           employeeId: e.id,
@@ -118,6 +131,10 @@ const getPayrollSummary = async (req, res) => {
           name: `${e.firstName || ""} ${e.lastName || ""}`.trim(),
           position: e.position?.title || "",
           isActive: e.isActive,
+          basePay: p.monthly.basePay,
+          attendanceDeduction: p.monthly.attendanceDeduction,
+          unpaidLeaveDays: p.monthly.attendance.unpaidLeaveDays,
+          absentDays: p.monthly.attendance.absentDays,
           gross: p.monthly.gross,
           tax: p.monthly.tax,
           totalDeductions: p.monthly.totalDeductions,
@@ -136,6 +153,7 @@ const getPayrollSummary = async (req, res) => {
       monthsPerYear: MONTHS_PER_YEAR,
       rows,
       totals: {
+        attendanceDeduction: sum("attendanceDeduction"),
         gross: sum("gross"),
         tax: sum("tax"),
         totalDeductions: sum("totalDeductions"),
@@ -163,15 +181,18 @@ const getPayrollOverview = async (req, res) => {
       }
     }
 
-    const [employees, deductions, salaryHistory, lockedRuns] = await Promise.all([
+    const now = new Date();
+    const range = lastMonths(now, months).map(periodOf);
+    const [employees, deductions, salaryHistory, lockedRuns, attendanceLookup] = await Promise.all([
       Employee.find(),
       EmployeeDeduction.findAllActive(),
       SalaryHistory.findAll(),
       PayrollRun.listLocked(),
+      loadAttendanceLookup(range[0], range.at(-1)),
     ]);
 
     res.json(
-      buildPayrollOverview({ employees, deductions, salaryHistory, lockedRuns, months, monthsPerYear: MONTHS_PER_YEAR })
+      buildPayrollOverview({ employees, deductions, salaryHistory, lockedRuns, now, months, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup })
     );
   } catch (error) {
     console.error("Payroll overview error:", error);

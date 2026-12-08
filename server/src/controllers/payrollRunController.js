@@ -7,6 +7,7 @@ import { isUuid } from "../config/db.js";
 import { MONTHS_PER_YEAR } from "../config/payroll.js";
 import { buildRunSnapshot, parseRunPeriod } from "../utils/payrollRun.js";
 import { sendDbError } from "../utils/httpErrors.js";
+import { loadAttendanceLookup } from "../utils/attendanceLoader.js";
 
 const LOCKED_MESSAGE = "This payroll run is locked. Locked runs can never be changed or deleted.";
 
@@ -22,12 +23,14 @@ const whoIs = async (reqUser) => {
 };
 
 const takeSnapshot = async (asOf) => {
-  const [employees, deductions, salaryHistory] = await Promise.all([
+  const period = asOf.toISOString().slice(0, 7);
+  const [employees, deductions, salaryHistory, attendanceLookup] = await Promise.all([
     Employee.find(),
     EmployeeDeduction.findAllActive(),
     SalaryHistory.findAll(),
+    loadAttendanceLookup(period),
   ]);
-  return buildRunSnapshot({ employees, deductions, salaryHistory, asOf, monthsPerYear: MONTHS_PER_YEAR });
+  return buildRunSnapshot({ employees, deductions, salaryHistory, asOf, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup });
 };
 
 // GET /api/payroll/runs

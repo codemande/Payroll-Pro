@@ -19,8 +19,9 @@ const fromCents = (c) => c / 100;
 
 // employees: all employees. deductions: active employee deductions. salaryHistory: all salary records.
 // Returns { lines, totals, skippedInactive, skippedNotHired }.
-export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [], asOf, monthsPerYear }) => {
+export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [], asOf, monthsPerYear, attendanceLookup }) => {
   const { end } = monthBounds(asOf);
+  const period = asOf.toISOString().slice(0, 7);
 
   const historyBy = new Map();
   for (const h of salaryHistory) {
@@ -53,6 +54,7 @@ export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [
       deductions: deductionsBy.get(e.id) || [],
       asOf,
       monthsPerYear,
+      attendance: attendanceLookup?.(e.id, period),
     });
     lines.push({
       employeeId: e.id,
@@ -63,6 +65,11 @@ export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [
       hireDate: e.hireDate || null,
       taxRate: e.taxRate,
       gross: p.monthly.gross,
+      workingDays: p.monthly.attendance.workingDays,
+      unpaidLeaveDays: p.monthly.attendance.unpaidLeaveDays,
+      absentDays: p.monthly.attendance.absentDays,
+      dailyRate: p.monthly.attendance.dailyRate,
+      attendanceDeduction: p.monthly.attendanceDeduction,
       tax: p.monthly.tax,
       deductions: p.monthly.deductions.map((d) => ({ name: d.name, percentage: d.percentage, amount: d.amount })),
       totalDeductions: p.monthly.totalDeductions,
@@ -75,8 +82,8 @@ export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [
 
 // Exact totals (summed in cents).
 export const sumLines = (lines) => {
-  const sum = (key) => fromCents(lines.reduce((t, l) => t + toCentsAmount(l[key]), 0));
-  return { gross: sum("gross"), tax: sum("tax"), totalDeductions: sum("totalDeductions"), net: sum("net") };
+  const sum = (key) => fromCents(lines.reduce((t, l) => t + toCentsAmount(l[key] ?? 0), 0));
+  return { gross: sum("gross"), tax: sum("tax"), totalDeductions: sum("totalDeductions"), net: sum("net"), attendanceDeduction: sum("attendanceDeduction") };
 };
 
 // A stored line -> the same shape computePayroll returns (plus a `snapshot` block), so the client
@@ -94,6 +101,15 @@ export const lineToPayroll = (run, line) => {
     period: { start: start.toISOString(), end: end.toISOString() },
     monthsPerYear: mpy,
     monthly: {
+      basePay: fromCents(cents(line.gross) + cents(line.attendanceDeduction)),
+      attendanceDeduction: line.attendanceDeduction ?? 0,
+      attendance: {
+        workingDays: line.workingDays ?? 0,
+        unpaidLeaveDays: line.unpaidLeaveDays ?? 0,
+        absentDays: line.absentDays ?? 0,
+        deductionDays: (line.unpaidLeaveDays ?? 0) + (line.absentDays ?? 0),
+        dailyRate: line.dailyRate ?? 0,
+      },
       gross: line.gross,
       tax: line.tax,
       deductions: line.deductions.map((d, i) => ({ id: `${line.id}-${i}`, name: d.name, percentage: d.percentage, amount: d.amount })),
@@ -114,6 +130,6 @@ export const lineToPayroll = (run, line) => {
       hireDate: line.hireDate,
       taxRate: line.taxRate,
     },
-    baseSalary: line.gross,
+    baseSalary: fromCents(cents(line.gross) + cents(line.attendanceDeduction)),
   };
 };

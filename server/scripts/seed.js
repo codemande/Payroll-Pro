@@ -7,7 +7,7 @@
 // Flags: --yes (skip the confirmation question), --allow-production (needed when NODE_ENV=production)
 //
 // What counts as "demo data": employees numbered EMP-1001 to EMP-10xx whose email ends in @example.com
-// (their deductions and salary history go with them), the older SEED-xxxx employees from the first version
+// (their deductions, salary history, leave requests and attendance marks go with them), the older SEED-xxxx employees from the first version
 // of this script, plus the demo positions and deduction types listed below, but only when nothing else uses them.
 // Users, profiles and roles (your admin account) are never read or changed.
 import "dotenv/config";
@@ -20,8 +20,10 @@ import {
   deductionTypeSchema,
   employeeDeductionSchema,
   salaryHistorySchema,
+  leaveTypeSchema,
 } from "../src/utils/schemas.js";
 import { pickCurrentSalary } from "../src/utils/salaryHistoryMath.js";
+import { workingDaysBetween, isWorkingDay, eachDay, rangesOverlap } from "../src/utils/attendance.js";
 
 const args = new Set(process.argv.slice(2));
 const KNOWN = new Set(["--reset", "--clean", "--yes", "--allow-production"]);
@@ -76,6 +78,21 @@ const LAST = [
 ];
 const PHONE_PREFIXES = ["0803", "0805", "0806", "0810", "0813", "0802", "0809", "0703", "0816", "0903"];
 const RAISE_REASONS = ["Annual review", "Performance increase", "Promotion", "Cost of living adjustment", "Role expansion"];
+
+// The same defaults migration 005 creates (found by name, so nothing is duplicated).
+const LEAVE_TYPES = [
+  { name: "Annual Leave", isPaid: true, defaultDays: 20 },
+  { name: "Sick Leave", isPaid: true, defaultDays: 12 },
+  { name: "Unpaid Leave", isPaid: false, defaultDays: null },
+  { name: "Maternity Leave", isPaid: true, defaultDays: 60 },
+  { name: "Paternity Leave", isPaid: true, defaultDays: 10 },
+];
+const LEAVE_REASONS = {
+  "Annual Leave": ["Family vacation", "Travelling home for the holidays", "Rest and personal time", "Wedding in the family", "Relocating house"],
+  "Sick Leave": ["Malaria, doctor's note provided", "Medical appointment", "Recovering from flu", "Dental surgery"],
+  "Unpaid Leave": ["Personal matters", "Extended family trip", "Professional exam preparation", "Family emergency"],
+};
+const REJECT_NOTES = ["Month-end closing, please pick another week", "Too many people already away that week"];
 
 const EMPLOYEE_COUNT = 34;
 const INACTIVE_COUNT = 6;
@@ -257,6 +274,140 @@ const buildEmployees = (positions) => {
   });
 };
 
+const ATTENDANCE_MONTHS = 3; // full months before this one, plus this month up to yesterday
+
+const ensureLeaveTypes = async () => {
+  const byName = {};
+  for (const t of LEAVE_TYPES) {
+    const v = must(leaveTypeSchema, t, `leave type ${t.name}`);
+    let rec = unwrap(await supabase.from("leave_types").select("*").ilike("name", v.name).maybeSingle());
+    if (!rec) {
+      rec = unwrap(
+        await supabase.from("leave_types").insert({ name: v.name, is_paid: v.isPaid, default_days: v.defaultDays ?? null }).select().single()
+      );
+    }
+    byName[t.name] = { id: rec.id, isPaid: rec.is_paid };
+  }
+  return byName;
+};
+
+// Demo leave requests (all three statuses, a few people away today, some unpaid leave last month so payslips show
+// the deduction) and a daily register for the recent months. Needs the employees to have their database id.
+const seedLeaveAndAttendance = async (employees) => {
+  const types = await ensureLeaveTypes();
+  const todayStr = iso(now);
+  const monthStart = `${todayStr.slice(0, 7)}-01`;
+  const prevMonthStart = iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)));
+  const registerStart = iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - ATTENDANCE_MONTHS, 1)));
+  const yesterday = iso(addDays(now, -1));
+
+  const active = employees.filter((e) => e.active);
+  const requests = []; // { employeeId, type, startDate, endDate, status, reason, note }
+  const byEmployee = new Map();
+
+  // Tries to add a request. Skips it when it would overlap that person's other leave, start before they were hired,
+  // or contain no working day.
+  const addRequest = (e, typeName, startDate, endDate, status, extra = {}) => {
+    if (endDate < startDate || startDate < iso(e.hire)) return false;
+    const days = workingDaysBetween(startDate, endDate);
+    if (days < 1) return false;
+    const list = byEmployee.get(e.id) ?? byEmployee.set(e.id, []).get(e.id);
+    if (list.some((r) => rangesOverlap(r, { startDate, endDate }))) return false;
+    const r = { employeeId: e.id, type: types[typeName], startDate, endDate, days, status, ...extra };
+    list.push(r);
+    requests.push(r);
+    return true;
+  };
+  const randomWindow = (fromDaysAgo, toDaysAgo, length) => {
+    const start = addDays(now, -randInt(toDaysAgo, fromDaysAgo));
+    return [iso(start), iso(addDays(start, length - 1))];
+  };
+
+  // Two people are away today, one on annual leave and one on sick leave.
+  const awayToday = active.filter((e) => now - e.hire > 200 * DAY).slice(1, 3);
+  if (awayToday[0]) addRequest(awayToday[0], "Annual Leave", iso(addDays(now, -2)), iso(addDays(now, 3)), "approved", { reason: "Family vacation" });
+  if (awayToday[1]) addRequest(awayToday[1], "Sick Leave", iso(addDays(now, -1)), iso(addDays(now, 1)), "approved", { reason: "Recovering from flu" });
+
+  // A few people took unpaid leave last month, so that month's payslips show the deduction line.
+  const lastMonthDays = eachDay(prevMonthStart, iso(addDays(new Date(`${monthStart}T00:00:00Z`), -1))).filter((d) => isWorkingDay(d));
+  active
+    .filter((e) => !awayToday.includes(e) && now - e.hire > 90 * DAY)
+    .slice(3, 7)
+    .forEach((e, i) => {
+      const startIdx = 4 + i * 4;
+      const len = 1 + (i % 3);
+      const slice = lastMonthDays.slice(startIdx, startIdx + len);
+      if (slice.length) addRequest(e, "Unpaid Leave", slice[0], slice.at(-1), "approved", { reason: choice(LEAVE_REASONS["Unpaid Leave"]) });
+    });
+
+  for (const e of active) {
+    const tenure = Math.floor((now - e.hire) / DAY);
+    if (tenure > 150 && chance(0.55)) {
+      const [a, b] = randomWindow(Math.min(tenure - 5, 170), 20, randInt(3, 8) + 2);
+      addRequest(e, "Annual Leave", a, b, "approved", { reason: choice(LEAVE_REASONS["Annual Leave"]) });
+    }
+    if (tenure > 60 && chance(0.3)) {
+      const [a, b] = randomWindow(Math.min(tenure - 5, 100), 8, randInt(1, 3));
+      addRequest(e, "Sick Leave", a, b, "approved", { reason: choice(LEAVE_REASONS["Sick Leave"]) });
+    }
+    if (chance(0.22)) {
+      const start = addDays(now, randInt(8, 70));
+      addRequest(e, "Annual Leave", iso(start), iso(addDays(start, randInt(3, 8))), "pending", { reason: choice(LEAVE_REASONS["Annual Leave"]) });
+    }
+    if (tenure > 100 && chance(0.1)) {
+      const [a, b] = randomWindow(Math.min(tenure - 5, 120), 15, randInt(2, 5));
+      addRequest(e, "Annual Leave", a, b, "rejected", { reason: choice(LEAVE_REASONS["Annual Leave"]), note: choice(REJECT_NOTES) });
+    }
+  }
+  // make sure there is at least one pending request to approve
+  if (!requests.some((r) => r.status === "pending")) {
+    const e = active[active.length - 1];
+    addRequest(e, "Annual Leave", iso(addDays(now, 14)), iso(addDays(now, 18)), "pending", { reason: "Family vacation" });
+  }
+
+  const rows = requests.map((r) => ({
+    employee_id: r.employeeId,
+    leave_type_id: r.type.id,
+    start_date: r.startDate,
+    end_date: r.endDate,
+    days: r.days,
+    reason: r.reason ?? null,
+    status: r.status,
+    decided_at: r.status === "pending" ? null : addDays(new Date(`${r.startDate}T09:00:00Z`), -randInt(3, 12)).toISOString(),
+    decision_note: r.note ?? null,
+  }));
+  for (let i = 0; i < rows.length; i += 500) unwrap(await supabase.from("leave_requests").insert(rows.slice(i, i + 500)));
+
+  // Register: everyone present on most working days, a few late, the odd absence. Days of approved leave are not
+  // stored (the app shows them as leave). Today and later stay empty.
+  const approved = requests.filter((r) => r.status === "approved");
+  const days = eachDay(registerStart, yesterday).filter((d) => isWorkingDay(d));
+  const marks = [];
+  for (const e of active) {
+    const mine = approved.filter((r) => r.employeeId === e.id);
+    // habitual late-comers / the odd absentee, so the grid has some variety
+    const lateRate = chance(0.2) ? 0.12 : 0.03;
+    for (const d of days) {
+      if (d < iso(e.hire)) continue;
+      if (mine.some((r) => r.startDate <= d && d <= r.endDate)) continue;
+      const x = rng();
+      const status = x < 0.008 ? "absent" : x < 0.008 + lateRate ? "late" : "present";
+      marks.push({ employee_id: e.id, work_date: d, status });
+    }
+  }
+  for (let i = 0; i < marks.length; i += 500) {
+    unwrap(await supabase.from("attendance_records").upsert(marks.slice(i, i + 500), { onConflict: "employee_id,work_date" }));
+  }
+
+  return {
+    requests: rows.length,
+    approved: approved.length,
+    pending: requests.filter((r) => r.status === "pending").length,
+    rejected: requests.filter((r) => r.status === "rejected").length,
+    attendance: marks.length,
+  };
+};
+
 const seed = async () => {
   const legacy = await removeLegacy();
   if (legacy) console.log(`Removed ${legacy} older SEED-xxxx demo employees so they are not duplicated.`);
@@ -322,6 +473,9 @@ const seed = async () => {
     );
 
     // Children are rebuilt each run so re-running never duplicates anything.
+    e.id = emp.id;
+    unwrap(await supabase.from("leave_requests").delete().eq("employee_id", emp.id));
+    unwrap(await supabase.from("attendance_records").delete().eq("employee_id", emp.id));
     unwrap(await supabase.from("salary_history").delete().eq("employee_id", emp.id));
     unwrap(await supabase.from("employee_deductions").delete().eq("employee_id", emp.id));
 
@@ -374,12 +528,19 @@ const seed = async () => {
     rowsDeductions += dedRows.length;
   }
 
+  const leaveStats = await seedLeaveAndAttendance(employees);
+
   const inactive = employees.filter((e) => !e.active).length;
   console.log(
     `Seeded ${employees.length} employees (${employees.length - inactive} active, ${inactive} inactive), ` +
       `${POSITIONS.length} positions, ${DEDUCTION_TYPES.length} deduction types, ` +
       `${rowsDeductions} employee deductions, ${rowsHistory} salary history records ` +
       `(one future-dated raise: ${future.first} ${future.last}).`
+  );
+  console.log(
+    `Leave: ${LEAVE_TYPES.length} leave types, ${leaveStats.requests} requests ` +
+      `(${leaveStats.approved} approved, ${leaveStats.pending} pending, ${leaveStats.rejected} rejected), ` +
+      `${leaveStats.attendance} attendance marks over the last ${ATTENDANCE_MONTHS} months.`
   );
 };
 

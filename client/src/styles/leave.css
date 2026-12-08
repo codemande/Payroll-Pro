@@ -1,0 +1,446 @@
+/* Leave and attendance screens */
+
+/* ---------- Tabs ---------- */
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.tab {
+  flex-shrink: 0;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.tab:hover {
+  color: var(--foreground);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--foreground);
+  border-bottom-color: var(--accent);
+}
+
+.tab:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* ---------- Leave requests ---------- */
+.leave-filters {
+  align-items: center;
+}
+
+.leave-filter {
+  min-width: 11rem;
+}
+
+.leave-filter .select-trigger {
+  width: 100%;
+}
+
+@media (max-width: 639px) {
+  .leave-filter {
+    flex: 1 1 100%;
+  }
+}
+
+.leave-unpaid-badge {
+  margin-left: 0.5rem;
+}
+
+.leave-approve:hover {
+  background-color: hsla(var(--success-hsl), 0.16);
+  color: var(--success-text);
+}
+
+.leave-year-input {
+  width: 7rem;
+}
+
+.leave-balance-sub {
+  display: block;
+}
+
+@media (max-width: 767px) {
+  .leave-balance-sub {
+    display: none;
+  }
+}
+
+.leave-low {
+  color: var(--destructive-text);
+  font-weight: 500;
+}
+
+/* ---------- Attendance register ---------- */
+:root {
+  --leave-hsl: 212, 75%, 50%;
+  --leave-text: hsl(212, 75%, 32%);
+}
+
+.dark {
+  --leave-hsl: 212, 80%, 62%;
+  --leave-text: hsl(212, 90%, 76%);
+}
+
+.att-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.att-month {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.att-month .input-field {
+  width: 10.5rem;
+}
+
+.att-view {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.att-view button {
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  padding: 0.45rem 0.85rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.att-view button[aria-pressed="true"] {
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+
+.att-view button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.att-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.att-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.att-selection {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid hsla(var(--accent-hsl), 0.5);
+  border-radius: var(--radius);
+  background-color: var(--card);
+  box-shadow: var(--shadow-md);
+  font-size: 0.875rem;
+}
+
+.att-selection strong {
+  margin-right: auto;
+}
+
+.register-wrap {
+  overflow: auto;
+  max-height: 70vh;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+
+.register {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.75rem;
+  width: max-content;
+  min-width: 100%;
+}
+
+.register th,
+.register td {
+  padding: 0.25rem 0.125rem;
+  text-align: center;
+  border-bottom: 1px solid hsla(var(--border-hsl), 0.7);
+}
+
+.register thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background-color: var(--card);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+}
+
+.register .col-name {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 10.5rem;
+  max-width: 13rem;
+  padding: 0.375rem 0.75rem;
+  text-align: left;
+  background-color: var(--card);
+  border-right: 1px solid var(--border);
+}
+
+.register thead .col-name {
+  z-index: 4;
+}
+
+.register .col-sum {
+  min-width: 2.25rem;
+  padding: 0 0.375rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.register .col-sum-first {
+  border-left: 1px solid var(--border);
+}
+
+.reg-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0.125rem 0;
+  color: inherit;
+  font: inherit;
+  line-height: 1.25;
+}
+
+button.reg-head {
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+button.reg-head:hover {
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+
+.reg-head small {
+  font-size: 0.6875rem;
+  opacity: 0.8;
+}
+
+.reg-off {
+  background-color: hsla(var(--muted-hsl), 0.8);
+}
+
+.reg-name {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+button.reg-name {
+  cursor: pointer;
+}
+
+button.reg-name:hover .cell-main {
+  text-decoration: underline;
+}
+
+.cell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cell-btn:disabled {
+  cursor: default;
+}
+
+.cell-btn:not(:disabled):hover {
+  border-color: var(--input);
+}
+
+.cell-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.cell-btn[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.cell-present {
+  background-color: hsla(var(--success-hsl), 0.18);
+  color: var(--success-text);
+}
+
+.cell-late {
+  background-color: hsla(var(--accent-hsl), 0.25);
+  color: var(--accent-text);
+}
+
+.cell-absent {
+  background-color: hsla(var(--destructive-hsl), 0.16);
+  color: var(--destructive-text);
+}
+
+.cell-leave {
+  background-color: hsla(var(--leave-hsl), 0.18);
+  color: var(--leave-text);
+}
+
+.cell-leave-unpaid {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, hsla(var(--leave-hsl), 0.25) 3px 5px);
+}
+
+.att-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 4px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.att-impact {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  color: var(--destructive-text);
+}
+
+/* ---------- Day view ---------- */
+.day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.day-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--card);
+}
+
+.day-choices {
+  display: inline-flex;
+  gap: 0.375rem;
+}
+
+.day-choice {
+  min-width: 4.25rem;
+}
+
+.day-choice[aria-pressed="true"].is-present {
+  background-color: hsla(var(--success-hsl), 0.2);
+  border-color: hsla(var(--success-hsl), 0.6);
+  color: var(--success-text);
+}
+
+.day-choice[aria-pressed="true"].is-late {
+  background-color: hsla(var(--accent-hsl), 0.25);
+  border-color: hsla(var(--accent-hsl), 0.7);
+  color: var(--accent-text);
+}
+
+.day-choice[aria-pressed="true"].is-absent {
+  background-color: hsla(var(--destructive-hsl), 0.18);
+  border-color: hsla(var(--destructive-hsl), 0.6);
+  color: var(--destructive-text);
+}
+
+/* ---------- Dashboard leave card ---------- */
+.leave-card-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 900px) {
+  .leave-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.leave-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.leave-card-note {
+  margin-top: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.reg-name .cell-main,
+.reg-name .cell-sub {
+  display: block;
+}

@@ -8,6 +8,7 @@ import { Button } from "../components/ui/button";
 import { LoadingState } from "../components/ui/spinner";
 import EmptyState from "../components/EmptyState";
 import PageHeader from "../components/PageHeader";
+import LeaveDashboardCard from "../components/leave/LeaveDashboardCard";
 import DashboardChartsSection from "../components/charts/DashboardChartsSection";
 import { money } from "../lib/chartFormat";
 import { Users, Briefcase, DollarSign, TrendingUp, AlertCircle, UserPlus } from "lucide-react";
@@ -137,6 +138,8 @@ export default function DashboardPage() {
           </Card>
         ))}
       </div>
+
+      <LeaveDashboardCard attendanceDeduction={summary?.totals.attendanceDeduction ?? 0} />
 
       <DashboardChartsSection />
 

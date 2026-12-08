@@ -15,6 +15,7 @@ Built as a free-to-run portfolio project (Supabase free tier + open-source libra
 - Payroll calculated on the server in whole cents (tax, deductions in effect for the month, 13-month year)
 - PDF payslip per employee and month, CSV export of employees and of the payroll summary
 - Payroll runs: run payroll for a month, review the draft, then lock it. A locked run keeps every payslip figure forever (see Payroll runs below)
+- Leave and attendance: leave types, requests with approve / reject, yearly balances, a daily attendance register, and a pay deduction for unpaid leave and unexcused absences (see Leave and attendance below)
 - Dashboard with headcount, payroll and tax totals, and charts that use locked run figures for locked months
 
 ## Tech stack
@@ -144,6 +145,13 @@ All routes are under `/api`. Everything except login, logout, demo login and fir
 | PUT | `/employees/:id/salary-history/:historyId` | |
 | GET, POST | `/positions`; PUT, DELETE `/positions/:id` | DELETE blocked while employees use it |
 | GET, POST | `/deduction-types`; PUT, DELETE `/deduction-types/:id` | DELETE blocked while in use |
+| GET, POST | `/leave/types`; PUT, DELETE `/leave/types/:id` | DELETE blocked while requests use it |
+| GET, POST | `/leave/requests` | GET filters: `status`, `employeeId`, `leaveTypeId`, `from`, `to`. POST may send `status: "approved"` to record agreed leave |
+| PUT, DELETE | `/leave/requests/:id` | PUT only while pending |
+| POST | `/leave/requests/:id/approve`, `/reject` | pending only (409 otherwise); optional `{ note }` |
+| GET | `/leave/balances?year=YYYY`, `/leave/summary` | per employee and type; dashboard numbers (pending, on leave today) |
+| GET | `/attendance?month=YYYY-MM` | the month's register: a cell per employee and working day, plus summaries |
+| POST | `/attendance/mark` | `{ employeeIds, dates, status: present\|late\|absent\|clear, onlyEmpty? }` |
 | GET | `/payroll?period=YYYY-MM` | summary for all active employees; for a locked month it is the run's saved figures (`source: "locked"`) |
 | GET | `/payroll/:id?period=YYYY-MM` | one employee, defaults to the current month; `source` is `"locked"` (stored snapshot) or `"live"` (preview) |
 | GET | `/payroll/payslips?period=YYYY-MM` | every payslip of a month for the bulk PDF: locked run snapshot, or live draft preview (nothing saved) |
@@ -171,6 +179,33 @@ How it is enforced:
 - RLS is on with no policies, like every other table.
 
 Good to know: the run uses the salary in force at the **end** of the month from salary history, so a raise dated later in the same month is in the run but not in the "today" figure of a live preview. Run payroll when the month's data is final.
+
+## Leave and attendance
+
+The admin or HR person records everything on the employees' behalf (there is no employee self-service). Run `server/supabase/migrations/005_leave_attendance.sql` in the Supabase SQL editor first. It adds leave types, leave requests, the attendance register and a few columns on payroll runs. It is safe to re-run and does not change any stored payroll figure.
+
+**Leave** (sidebar): *Requests* (filter by status, employee and type; add, edit while pending, approve, reject with a note, delete), *Balances* (per employee and type for a year: used, pending, left) and *Leave types* (name, paid or unpaid, yearly allowance in working days or no limit). The migration creates Annual (20), Sick (12), Unpaid, Maternity (60) and Paternity (10) when the table is empty.
+
+- A request counts **working days** only: Monday to Friday, minus any dates in `PAYROLL_HOLIDAYS`.
+- Overlap check: a person cannot have two pending or approved requests on the same day (409). A rejected request frees its dates.
+- Balance check: a request that would exceed the type's yearly allowance is refused (400), counting approved and pending days, per calendar year. Approval re-checks it.
+- Only pending requests can be decided or edited. Approving or rejecting twice returns 409.
+
+**Attendance** (sidebar): a month grid (a cell per employee and working day: present, late, absent) or a day-by-day list that works well on a phone. Tap cells, or a name (whole row) or date (whole column), then pick a status; **Fill blank days as present** fills every unmarked past day without overwriting anything. Days of **approved leave appear as leave automatically** and cannot be marked by hand. Weekends, holidays, days before hire and future days cannot be marked. A month with a locked payroll run cannot be changed (409).
+
+**Pay impact.** For a month, `unpaid leave days + absent days` reduce pay:
+
+- daily rate = monthly salary / working days of that month, rounded to the cent (so the payslip arithmetic is exact), deduction = daily rate x days, never more than the salary.
+- Late counts as attended. Days not recorded cost nothing. Paid leave costs nothing. Pending and rejected requests cost nothing.
+- Gross pay = salary minus that deduction, and tax and percentage deductions apply to the reduced gross.
+- It appears as its own line, "Unpaid leave / absence deduction", on the payslip PDF, the employee page, the run page and in the CSV exports (with base pay and the day counts), and in the dashboard totals and the "Leave & Attendance" card.
+- It flows into payroll runs: the snapshot stores the days, daily rate and deduction on every line. **Locked runs never change**: later leave, attendance or setting changes do not touch them, and runs locked before migration 005 simply read as "no deduction".
+
+Settings in `server/.env` (all optional): `PAYROLL_ATTENDANCE_DEDUCTIONS=false` turns the deduction off; `PAYROLL_WORKING_DAYS_DIVISOR=22` divides by a fixed number instead of the month's actual working days; `PAYROLL_HOLIDAYS=2026-10-01,2026-12-25,2026-12-26` lists public holidays (not working days).
+
+Limitations: whole days only (no half days), one yearly allowance per type (no per-employee overrides or carry-over), leave can also be approved for a locked month (the response says so and the locked payslips stay as they are), and yearly figures are the month x 13 as before, so a month with a deduction also annualises it.
+
+The demo (read-only viewer) account can browse all of it; every write returns 403 and the controls are hidden. `npm run seed` also creates leave types, about 37 requests (approved, pending, rejected, two people away today, some unpaid leave last month) and three months of attendance.
 
 ## Branded payslips
 

@@ -24,6 +24,9 @@ export const slipFromPayroll = ({ employee, payroll }) => {
     hireDate: s ? s.hireDate : employee.hireDate,
     taxRate: s ? s.taxRate : employee.taxRate,
     gross: payroll.monthly.gross,
+    basePay: payroll.monthly.basePay ?? payroll.monthly.gross,
+    attendanceDeduction: payroll.monthly.attendanceDeduction ?? 0,
+    attendance: payroll.monthly.attendance,
     tax: payroll.monthly.tax,
     deductions: payroll.monthly.deductions,
     totalDeductions: payroll.monthly.totalDeductions,
@@ -42,6 +45,14 @@ export const slipFromRunLine = (run, line) => ({
   hireDate: line.hireDate,
   taxRate: line.taxRate,
   gross: line.gross,
+  basePay: Math.round((line.gross + (line.attendanceDeduction || 0)) * 100) / 100,
+  attendanceDeduction: line.attendanceDeduction || 0,
+  attendance: {
+    workingDays: line.workingDays || 0,
+    unpaidLeaveDays: line.unpaidLeaveDays || 0,
+    absentDays: line.absentDays || 0,
+    dailyRate: line.dailyRate || 0,
+  },
   tax: line.tax,
   deductions: line.deductions,
   totalDeductions: line.totalDeductions,
@@ -122,7 +133,24 @@ const drawSlip = (doc, slip, period, { logo, page }) => {
   };
 
   section("Earnings");
-  line("Gross salary", slip.gross);
+  if (slip.attendanceDeduction > 0) {
+    // Pay lost to unpaid leave and unexcused absence is its own line, so the gross pay can be checked by hand.
+    const a = slip.attendance || {};
+    const days = (a.unpaidLeaveDays || 0) + (a.absentDays || 0);
+    line("Basic salary", slip.basePay);
+    line("Unpaid leave / absence deduction", slip.attendanceDeduction, { negative: true });
+    doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(120);
+    doc.text(
+      `${days} ${days === 1 ? "day" : "days"} (${a.unpaidLeaveDays || 0} unpaid leave, ${a.absentDays || 0} absent) x ${money(a.dailyRate)} daily rate (salary / ${a.workingDays || 0} working days)`,
+      left + 10,
+      y - 3,
+      { maxWidth: width - 20 }
+    );
+    y += 12;
+    line("Gross pay", slip.gross, { bold: true });
+  } else {
+    line("Gross salary", slip.gross);
+  }
   y += 8;
 
   section("Deductions");

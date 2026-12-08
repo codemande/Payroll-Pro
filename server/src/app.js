@@ -6,6 +6,8 @@ import employeeRoutes from "./routes/employeeRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import positionRoutes from "./routes/positionRoutes.js";
 import payrollRoutes from "./routes/payrollRoutes.js";
+import leaveRoutes from "./routes/leaveRoutes.js";
+import attendanceRoutes from "./routes/attendanceRoutes.js";
 import deductionTypeRoute from "./routes/deductionTypeRoutes.js";
 
 const app = express();
@@ -35,6 +37,8 @@ app.use("/api/employees", employeeRoutes);
 app.use("/api/positions", positionRoutes);
 app.use("/api/payroll", payrollRoutes);
 app.use("/api/deduction-types", deductionTypeRoute);
+app.use("/api/leave", leaveRoutes);
+app.use("/api/attendance", attendanceRoutes);
 
 // Always answer errors as JSON (bad JSON bodies, etc.) instead of Express's HTML page
 // eslint-disable-next-line no-unused-vars

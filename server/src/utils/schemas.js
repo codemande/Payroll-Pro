@@ -52,3 +52,22 @@ export const salaryHistorySchema = {
   effectiveDate: { type: "date", label: "Effective date" },
   reason: { type: "string", label: "Reason", max: 500, nullable: true },
 };
+
+export const leaveTypeSchema = {
+  name: { type: "string", label: "Name", required: true, max: 100 },
+  isPaid: { type: "boolean", label: "Paid flag" },
+  defaultDays: { type: "number", label: "Yearly allowance", min: 0, max: 366, integer: true, nullable: true }, // empty = no limit
+  isActive: { type: "boolean", label: "Active status" },
+};
+
+export const leaveRequestSchema = {
+  employeeId: { type: "uuid", label: "Employee", required: true },
+  leaveTypeId: { type: "uuid", label: "Leave type", required: true },
+  startDate: { type: "date", label: "Start date", required: true, dateOnly: true },
+  endDate: { type: "date", label: "End date", required: true, dateOnly: true },
+  reason: { type: "string", label: "Reason", max: 500, nullable: true },
+};
+
+export const leaveDecisionSchema = {
+  note: { type: "string", label: "Note", max: 500, nullable: true },
+};
