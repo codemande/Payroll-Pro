@@ -1,0 +1,46 @@
+// Small pure helpers for the payroll runs screens (no React), so they can be unit tested.
+import { toCsv } from "./csv.js";
+
+export const currentPeriod = (now = new Date()) => now.toISOString().slice(0, 7);
+
+// Months with a run already, from the list the server returns -> Map(period -> run)
+export const runsByPeriod = (runs = []) => new Map(runs.map((r) => [r.period, r]));
+
+// "2026-06" is selectable when it is not in the future and has no run yet.
+export const periodProblem = (period, runs = [], now = new Date()) => {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period || "")) return "Choose a month.";
+  if (period > currentPeriod(now)) return "You cannot run payroll for a future month.";
+  const existing = runsByPeriod(runs).get(period);
+  if (existing) return `A payroll run for this month already exists (${existing.status}).`;
+  return "";
+};
+
+export const statusLabel = (status) => (status === "locked" ? "Locked" : "Draft");
+
+// CSV of one run: one row per employee plus a totals row. Money stays numeric.
+export const runToCsv = (run, lines) => {
+  const cols = [
+    { header: "Period", value: () => run.period },
+    { header: "Status", value: () => statusLabel(run.status) },
+    { header: "Employee #", value: (l) => l.employeeNumber },
+    { header: "Name", value: (l) => l.employeeName },
+    { header: "Position", value: (l) => l.positionTitle || "" },
+    { header: "Department", value: (l) => l.department || "" },
+    { header: "Gross", value: (l) => l.gross },
+    { header: "Tax rate %", value: (l) => l.taxRate },
+    { header: "Tax", value: (l) => l.tax },
+    { header: "Deductions", value: (l) => l.deductions.map((d) => `${d.name} ${d.percentage}%: ${d.amount}`).join("; ") },
+    { header: "Total deductions", value: (l) => l.totalDeductions },
+    { header: "Net pay", value: (l) => l.net },
+  ];
+  const total = {
+    employeeNumber: "TOTAL",
+    employeeName: `${run.employeeCount} employees`,
+    gross: run.totals.gross,
+    tax: run.totals.tax,
+    deductions: [],
+    totalDeductions: run.totals.totalDeductions,
+    net: run.totals.net,
+  };
+  return toCsv([...lines, total], cols);
+};

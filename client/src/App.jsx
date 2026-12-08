@@ -16,6 +16,8 @@ import EmployeesPage from "./pages/EmployeesPage";
 import EmployeeDetailPage from "./pages/EmployeeDetailPage";
 import PositionsPage from "./pages/PositionsPage";
 import DeductionsPage from "./pages/DeductionsPage";
+import PayrollRunsPage from "./pages/PayrollRunsPage";
+import PayrollRunDetailPage from "./pages/PayrollRunDetailPage";
 import NotFound from "./pages/NotFound";
 import "./styles/app.css";
 
@@ -98,6 +100,24 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <DeductionsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/payroll-runs"
+        element={
+          <ProtectedRoute>
+            <PayrollRunsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/payroll-runs/:id"
+        element={
+          <ProtectedRoute>
+            <PayrollRunDetailPage />
           </ProtectedRoute>
         }
       />

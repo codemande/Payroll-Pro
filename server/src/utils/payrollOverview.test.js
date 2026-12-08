@@ -19,7 +19,7 @@ test("lastMonths returns 12 months oldest first, crossing the year", () => {
 test("cost per month splits gross into net, tax and deductions", () => {
   const r = build({ employees: [emp({})], deductions: [ded({})] });
   const last = r.months.at(-1);
-  assert.deepEqual(last, { period: "2026-06", gross: 1000, tax: 100, deductions: 50, net: 850, headcount: 1 });
+  assert.deepEqual(last, { period: "2026-06", gross: 1000, tax: 100, deductions: 50, net: 850, headcount: 1, locked: false });
   assert.equal(last.net + last.tax + last.deductions, last.gross);
 });
 
@@ -98,4 +98,15 @@ test("no employees gives empty, well-formed output", () => {
   assert.ok(r.months.every((m) => m.gross === 0 && m.headcount === 0));
   assert.deepEqual(r.headcountByPosition, []);
   assert.deepEqual(r.deductionsBreakdown, { period: "2026-06", total: 0, items: [] });
+});
+
+test("a month with a locked run uses the run's saved figures, not live data", () => {
+  const lockedRuns = [
+    { period: "2026-05", employeeCount: 3, totals: { gross: 9000, tax: 900, totalDeductions: 450, net: 7650 } },
+  ];
+  const r = build({ employees: [emp({})], deductions: [ded({})], lockedRuns });
+  const by = Object.fromEntries(r.months.map((m) => [m.period, m]));
+  assert.deepEqual(by["2026-05"], { period: "2026-05", gross: 9000, tax: 900, deductions: 450, net: 7650, headcount: 3, locked: true });
+  assert.equal(by["2026-06"].locked, false);
+  assert.equal(by["2026-06"].gross, 1000); // other months stay live
 });

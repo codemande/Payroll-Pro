@@ -3,11 +3,20 @@ import auth from "../middleware/authMiddleware.js";
 import canView from "../middleware/viewerMiddleware.js";
 import admin from "../middleware/adminMiddleware.js";
 import { getEmployeePayroll, getPayrollSummary, getPayrollOverview } from "../controllers/payrollController.js";
+import { listRuns, getRun, createRun, recalculateRun, lockRun, deleteRun } from "../controllers/payrollRunController.js";
 
 const router = express.Router();
 
 router.get("/", auth, canView, getPayrollSummary);
-// must stay above "/:id" so "overview" is not read as an employee id
+
+// Payroll runs. These must stay above "/:id" so "runs" and "overview" are not read as an employee id.
+router.get("/runs", auth, canView, listRuns);
+router.post("/runs", auth, admin, createRun);
+router.get("/runs/:id", auth, canView, getRun);
+router.post("/runs/:id/recalculate", auth, admin, recalculateRun);
+router.post("/runs/:id/lock", auth, admin, lockRun);
+router.delete("/runs/:id", auth, admin, deleteRun);
+
 router.get("/overview", auth, canView, getPayrollOverview);
 router.get("/:id", auth, canView, getEmployeePayroll);
 

@@ -6,6 +6,9 @@ import { syncEmployeeSalary } from "../utils/salarySync.js";
 import { calculatePayroll } from "../utils/payrollCalculator.js";
 import { computePayroll } from "../utils/payrollMath.js";
 import { MONTHS_PER_YEAR } from "../config/payroll.js";
+import PayrollRun from "../models/PayrollRun.model.js";
+import { lineToPayroll } from "../utils/payrollRun.js";
+import { isUuid } from "../config/db.js";
 
 // "YYYY-MM" -> a date inside that month. Returns { error } for bad input, { value: now } when missing.
 const parsePeriod = (period) => {
@@ -17,10 +20,17 @@ const parsePeriod = (period) => {
 
 // GET /api/payroll/:id            -> payroll for the current month
 // GET /api/payroll/:id?period=YYYY-MM -> payroll for that month
+// If a LOCKED payroll run exists for that month, the answer is the stored snapshot (source: "locked"),
+// which never changes. Otherwise it is calculated live from today's data (source: "live", a preview).
 const getEmployeePayroll = async (req, res) => {
   try {
     const period = parsePeriod(req.query.period);
     if (period.error) return res.status(400).json({ message: period.error });
+
+    if (isUuid(req.params.id)) {
+      const locked = await PayrollRun.lockedLineFor(period.value.toISOString().slice(0, 7), req.params.id);
+      if (locked) return res.json(lineToPayroll(locked.run, locked.line));
+    }
 
     await syncEmployeeSalary(req.params.id);
     const employee = await Employee.findById(req.params.id);
@@ -29,11 +39,47 @@ const getEmployeePayroll = async (req, res) => {
       return res.status(404).json({ message: "Employee not found" });
     }
 
-    res.json(await calculatePayroll(employee, { asOf: period.value }));
+    res.json({ ...(await calculatePayroll(employee, { asOf: period.value })), source: "live" });
   } catch (error) {
     console.error("Payroll error:", error);
     res.status(500).json({ message: "Failed to calculate payroll" });
   }
+};
+
+// The payroll summary of a locked run, in the same shape as the live one.
+const lockedRunSummary = async (run) => {
+  const mpy = run.monthsPerYear;
+  const yearly = (v) => Math.round(Math.round(v * 100) * mpy) / 100;
+  const lines = await PayrollRun.lines(run.id);
+  return {
+    source: "locked",
+    runId: run.id,
+    period: run.period,
+    monthsPerYear: mpy,
+    rows: lines.map((l) => ({
+      employeeId: l.employeeId,
+      employeeNumber: l.employeeNumber,
+      name: l.employeeName,
+      position: l.positionTitle || "",
+      isActive: true,
+      gross: l.gross,
+      tax: l.tax,
+      totalDeductions: l.totalDeductions,
+      net: l.net,
+      yearlyGross: yearly(l.gross),
+      yearlyTax: yearly(l.tax),
+      yearlyNet: yearly(l.net),
+    })),
+    totals: {
+      gross: run.totals.gross,
+      tax: run.totals.tax,
+      totalDeductions: run.totals.totalDeductions,
+      net: run.totals.net,
+      yearlyGross: yearly(run.totals.gross),
+      yearlyTax: yearly(run.totals.tax),
+      yearlyNet: yearly(run.totals.net),
+    },
+  };
 };
 
 // GET /api/payroll?period=YYYY-MM[&includeInactive=true]
@@ -42,6 +88,10 @@ const getPayrollSummary = async (req, res) => {
   try {
     const period = parsePeriod(req.query.period);
     if (period.error) return res.status(400).json({ message: period.error });
+
+    // A locked payroll run for this month wins over live calculation, so exports of past months never change.
+    const lockedRun = await PayrollRun.findLockedByPeriod(period.value.toISOString().slice(0, 7));
+    if (lockedRun) return res.json(await lockedRunSummary(lockedRun));
 
     const [employees, allDeductions] = await Promise.all([Employee.find(), EmployeeDeduction.findAllActive()]);
 
@@ -81,6 +131,7 @@ const getPayrollSummary = async (req, res) => {
     const sum = (key) => Math.round(rows.reduce((t, r) => t + Math.round(r[key] * 100), 0)) / 100;
 
     res.json({
+      source: "live",
       period: period.value.toISOString().slice(0, 7),
       monthsPerYear: MONTHS_PER_YEAR,
       rows,
@@ -112,13 +163,16 @@ const getPayrollOverview = async (req, res) => {
       }
     }
 
-    const [employees, deductions, salaryHistory] = await Promise.all([
+    const [employees, deductions, salaryHistory, lockedRuns] = await Promise.all([
       Employee.find(),
       EmployeeDeduction.findAllActive(),
       SalaryHistory.findAll(),
+      PayrollRun.listLocked(),
     ]);
 
-    res.json(buildPayrollOverview({ employees, deductions, salaryHistory, months, monthsPerYear: MONTHS_PER_YEAR }));
+    res.json(
+      buildPayrollOverview({ employees, deductions, salaryHistory, lockedRuns, months, monthsPerYear: MONTHS_PER_YEAR })
+    );
   } catch (error) {
     console.error("Payroll overview error:", error);
     res.status(500).json({ message: "Failed to load the payroll overview" });

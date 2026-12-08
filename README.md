@@ -14,7 +14,8 @@ Built as a free-to-run portfolio project (Supabase free tier + open-source libra
 - Salary history: the employee's current salary always follows the latest effective record
 - Payroll calculated on the server in whole cents (tax, deductions in effect for the month, 13-month year)
 - PDF payslip per employee and month, CSV export of employees and of the payroll summary
-- Dashboard with headcount, payroll and tax totals
+- Payroll runs: run payroll for a month, review the draft, then lock it. A locked run keeps every payslip figure forever (see Payroll runs below)
+- Dashboard with headcount, payroll and tax totals, and charts that use locked run figures for locked months
 
 ## Tech stack
 
@@ -44,6 +45,8 @@ client/  React app  ->  axios (cookie)  ->  server/  Express API  ->  Supabase (
 2. Open **SQL Editor** and run, in order:
    1. `server/supabase/migrations/001_init_schema.sql`
    2. `server/supabase/migrations/002_grants.sql` (safe to run even though 001 already includes the grants)
+   3. `server/supabase/migrations/003_viewer_role.sql` (read-only demo role)
+   4. `server/supabase/migrations/004_payroll_runs.sql` (payroll runs; **required** for the Payroll Runs page)
 3. In **Project Settings -> API** copy the **Project URL**.
 4. In **Project Settings -> API Keys** reveal the **secret / service_role** key. It is for the server only; never put it in `client/` or commit it.
 
@@ -88,9 +91,9 @@ Open `http://localhost:5173/register` (also linked from the login page) and crea
 | `server/` | `npm start` | start |
 | `server/` | `npm run seed` | add demo data (see Demo data above) |
 | `server/` | `npm run create-demo-user` | create the read-only demo account (see Read-only demo login) |
-| `server/` | `npm test` | run the unit and API guard tests (no database needed) |
+| `server/` | `npm test` | run the unit and API tests, including payroll runs against an in-memory fake Supabase (no database needed) |
 | `client/` | `npm run dev` | Vite dev server |
-| `client/` | `npm test` | run the form-validation and CSV tests |
+| `client/` | `npm test` | run the form-validation, CSV, chart and payroll-run helper tests |
 | `client/` | `npm run build` | production build |
 | `client/` | `npm run lint` | ESLint |
 
@@ -141,8 +144,32 @@ All routes are under `/api`. Everything except login, logout, demo login and fir
 | PUT | `/employees/:id/salary-history/:historyId` | |
 | GET, POST | `/positions`; PUT, DELETE `/positions/:id` | DELETE blocked while employees use it |
 | GET, POST | `/deduction-types`; PUT, DELETE `/deduction-types/:id` | DELETE blocked while in use |
-| GET | `/payroll?period=YYYY-MM` | summary for all active employees |
-| GET | `/payroll/:id?period=YYYY-MM` | one employee, defaults to the current month |
+| GET | `/payroll?period=YYYY-MM` | summary for all active employees; for a locked month it is the run's saved figures (`source: "locked"`) |
+| GET | `/payroll/:id?period=YYYY-MM` | one employee, defaults to the current month; `source` is `"locked"` (stored snapshot) or `"live"` (preview) |
+| GET | `/payroll/runs`; GET `/payroll/runs/:id` | list of runs; one run with every payslip line (viewer allowed) |
+| POST | `/payroll/runs` | `{ period: "YYYY-MM" }` creates a draft; 409 if that month already has a run; 400 for a future month |
+| POST | `/payroll/runs/:id/recalculate` | draft only (409 if locked) |
+| POST | `/payroll/runs/:id/lock` | draft -> locked, permanent (409 if already locked) |
+| DELETE | `/payroll/runs/:id` | draft only (409 if locked) |
+
+## Payroll runs
+
+**Payroll Runs** in the sidebar. An admin picks a month and clicks **Run payroll**:
+
+1. **Draft.** The server calculates every active employee's payslip with the same maths as the live payslip (whole cents, deductions in effect that month, salary in force at the end of the month) and saves it as a snapshot: employee name, number, position, department, tax rate, gross, each deduction, tax and net. Inactive employees, and people hired after the month, are left out and counted on the run. A draft can be **recalculated** (refreshed with today's data) or **deleted**.
+2. **Lock.** After a confirm dialog that says it is permanent, the run becomes read-only. Nothing can recalculate, edit or delete it.
+3. **Payslips never change.** For a locked month, payslips (employee page and the run page), the payroll summary and the dashboard chart read the saved snapshot, so later edits to salaries, deductions, tax rates, positions or even deleting the employee do not touch them. Months without a locked run stay live and are labelled **Draft preview** (the PDF says "DRAFT PREVIEW - NOT FINAL").
+4. **History and exports.** The list shows every month with status and totals. A run page has per-employee lines, CSV export, one PDF with all payslips, and a PDF per employee.
+
+How it is enforced:
+
+- One run per month: a unique index on `period` plus a check in the API (409).
+- **Locked means immutable in the database itself**: triggers in `004_payroll_runs.sql` reject any update or delete of a locked run or its lines, so it holds even if the API had a bug. The API also answers 409 up front.
+- Run lines are plain copies with no foreign keys to employees, positions or users, so deleting those later cannot alter or remove a payslip.
+- Only admins can create, recalculate, lock or delete (the read-only demo viewer gets 403 and the buttons are hidden); the viewer can look at runs and download payslips and CSV.
+- RLS is on with no policies, like every other table.
+
+Good to know: the run uses the salary in force at the **end** of the month from salary history, so a raise dated later in the same month is in the run but not in the "today" figure of a live preview. Run payroll when the month's data is final.
 
 ## Validation
 

@@ -80,6 +80,12 @@ const PROTECTED = [
   ["GET", "/api/payroll"],
   ["GET", "/api/payroll/overview"],
   ["GET", "/api/payroll/00000000-0000-0000-0000-000000000000"],
+  ["GET", "/api/payroll/runs"],
+  ["POST", "/api/payroll/runs"],
+  ["GET", "/api/payroll/runs/00000000-0000-0000-0000-000000000000"],
+  ["POST", "/api/payroll/runs/00000000-0000-0000-0000-000000000000/recalculate"],
+  ["POST", "/api/payroll/runs/00000000-0000-0000-0000-000000000000/lock"],
+  ["DELETE", "/api/payroll/runs/00000000-0000-0000-0000-000000000000"],
 ];
 
 for (const [method, path] of PROTECTED) {
@@ -130,6 +136,7 @@ for (const path of [
   "/api/deduction-types",
   "/api/payroll",
   "/api/payroll/overview",
+  "/api/payroll/runs",
 ]) {
   test(`viewer: GET ${path} is allowed (not 401/403)`, async () => {
     const res = await call("GET", path, { cookie: cookieFor(VIEWER_ID) });

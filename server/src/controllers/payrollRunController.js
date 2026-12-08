@@ -1,0 +1,129 @@
+import Employee from "../models/Employee.model.js";
+import EmployeeDeduction from "../models/EmployeeDeduction.model.js";
+import SalaryHistory from "../models/SalaryHistory.model.js";
+import PayrollRun from "../models/PayrollRun.model.js";
+import User from "../models/User.model.js";
+import { isUuid } from "../config/db.js";
+import { MONTHS_PER_YEAR } from "../config/payroll.js";
+import { buildRunSnapshot, parseRunPeriod } from "../utils/payrollRun.js";
+import { sendDbError } from "../utils/httpErrors.js";
+
+const LOCKED_MESSAGE = "This payroll run is locked. Locked runs can never be changed or deleted.";
+
+// The database also refuses writes to a locked run (trigger, error code P0001); show that as a 409 too.
+const fail = (res, error, fallback) => {
+  if (error?.code === "P0001") return res.status(409).json({ message: LOCKED_MESSAGE, code: "RUN_LOCKED" });
+  return sendDbError(res, error, fallback, "A payroll run for that month");
+};
+
+const whoIs = async (reqUser) => {
+  const user = await User.findById(reqUser.id).catch(() => null);
+  return { id: reqUser.id, email: user?.email ?? null };
+};
+
+const takeSnapshot = async (asOf) => {
+  const [employees, deductions, salaryHistory] = await Promise.all([
+    Employee.find(),
+    EmployeeDeduction.findAllActive(),
+    SalaryHistory.findAll(),
+  ]);
+  return buildRunSnapshot({ employees, deductions, salaryHistory, asOf, monthsPerYear: MONTHS_PER_YEAR });
+};
+
+// GET /api/payroll/runs
+const listRuns = async (req, res) => {
+  try {
+    res.json(await PayrollRun.list());
+  } catch (error) {
+    fail(res, error, "Failed to load payroll runs");
+  }
+};
+
+// GET /api/payroll/runs/:id -> the run plus every payslip line
+const getRun = async (req, res) => {
+  try {
+    const run = await PayrollRun.findById(req.params.id);
+    if (!run) return res.status(404).json({ message: "Payroll run not found" });
+    res.json({ ...run, lines: await PayrollRun.lines(run.id) });
+  } catch (error) {
+    fail(res, error, "Failed to load the payroll run");
+  }
+};
+
+// POST /api/payroll/runs { period: "YYYY-MM" } -> creates a DRAFT run (one per month)
+const createRun = async (req, res) => {
+  try {
+    const period = parseRunPeriod(req.body?.period);
+    if (period.error) return res.status(400).json({ message: period.error });
+    const key = period.value.toISOString().slice(0, 7);
+
+    const existing = await PayrollRun.findByPeriod(key);
+    if (existing) {
+      return res.status(409).json({
+        message: `A payroll run for ${key} already exists (${existing.status}).`,
+        code: "RUN_EXISTS",
+        runId: existing.id,
+      });
+    }
+
+    const snapshot = await takeSnapshot(period.value);
+    if (snapshot.lines.length === 0) {
+      return res.status(400).json({ message: `There are no active employees to pay for ${key}.` });
+    }
+
+    const run = await PayrollRun.create({ period: key, snapshot, monthsPerYear: MONTHS_PER_YEAR, user: await whoIs(req.user) });
+    res.status(201).json({ ...run, lines: await PayrollRun.lines(run.id) });
+  } catch (error) {
+    fail(res, error, "Failed to create the payroll run");
+  }
+};
+
+// POST /api/payroll/runs/:id/recalculate -> draft only: refresh the snapshot with today's data
+const recalculateRun = async (req, res) => {
+  try {
+    const run = await PayrollRun.findById(req.params.id);
+    if (!run) return res.status(404).json({ message: "Payroll run not found" });
+    if (run.status !== "draft") return res.status(409).json({ message: LOCKED_MESSAGE, code: "RUN_LOCKED" });
+
+    const [y, m] = run.period.split("-").map(Number);
+    const snapshot = await takeSnapshot(new Date(Date.UTC(y, m - 1, 15)));
+    if (snapshot.lines.length === 0) {
+      return res.status(400).json({ message: `There are no active employees to pay for ${run.period}.` });
+    }
+    const updated = await PayrollRun.recalculate(run.id, { snapshot, monthsPerYear: MONTHS_PER_YEAR });
+    if (!updated) return res.status(409).json({ message: LOCKED_MESSAGE, code: "RUN_LOCKED" });
+    res.json({ ...updated, lines: await PayrollRun.lines(updated.id) });
+  } catch (error) {
+    fail(res, error, "Failed to recalculate the payroll run");
+  }
+};
+
+// POST /api/payroll/runs/:id/lock -> draft -> locked, permanently
+const lockRun = async (req, res) => {
+  try {
+    if (!isUuid(req.params.id)) return res.status(404).json({ message: "Payroll run not found" });
+    const locked = await PayrollRun.lock(req.params.id, await whoIs(req.user));
+    if (!locked) {
+      const run = await PayrollRun.findById(req.params.id);
+      if (!run) return res.status(404).json({ message: "Payroll run not found" });
+      return res.status(409).json({ message: "This payroll run is already locked.", code: "RUN_LOCKED" });
+    }
+    res.json({ ...locked, lines: await PayrollRun.lines(locked.id) });
+  } catch (error) {
+    fail(res, error, "Failed to lock the payroll run");
+  }
+};
+
+// DELETE /api/payroll/runs/:id -> draft only
+const deleteRun = async (req, res) => {
+  try {
+    if (await PayrollRun.removeDraft(req.params.id)) return res.json({ message: "Draft payroll run deleted" });
+    const run = await PayrollRun.findById(req.params.id);
+    if (!run) return res.status(404).json({ message: "Payroll run not found" });
+    return res.status(409).json({ message: LOCKED_MESSAGE, code: "RUN_LOCKED" });
+  } catch (error) {
+    fail(res, error, "Failed to delete the payroll run");
+  }
+};
+
+export { listRuns, getRun, createRun, recalculateRun, lockRun, deleteRun };

@@ -7,6 +7,7 @@ import {
   Users,
   Briefcase,
   Receipt,
+  CalendarCheck,
   LogOut,
   ChevronRight,
   Menu,
@@ -23,6 +24,7 @@ const navItems = [
   { label: "Employees", icon: Users, path: "/employees" },
   { label: "Positions", icon: Briefcase, path: "/positions" },
   { label: "Deductions", icon: Receipt, path: "/deductions" },
+  { label: "Payroll Runs", icon: CalendarCheck, path: "/payroll-runs" },
 ];
 
 export default function AppLayout({ children }) {

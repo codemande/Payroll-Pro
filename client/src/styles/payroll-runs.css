@@ -1,0 +1,100 @@
+/* Payroll runs list and detail */
+.run-link {
+  color: var(--foreground);
+  text-decoration: none;
+}
+.run-link:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.run-hint {
+  margin-top: 1rem;
+}
+
+.run-problem {
+  color: var(--destructive-text);
+}
+
+.run-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  font-size: 0.875rem;
+  color: var(--foreground);
+}
+.run-banner svg {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+}
+.run-banner-locked {
+  background-color: hsla(var(--success-hsl), 0.12);
+  border-color: hsla(var(--success-hsl), 0.4);
+}
+.run-banner-locked svg {
+  color: var(--success-text);
+}
+.run-banner-draft {
+  background-color: hsla(var(--accent-hsl), 0.14);
+  border-color: hsla(var(--accent-hsl), 0.45);
+}
+.run-banner-draft svg {
+  color: var(--accent-text);
+}
+
+.run-stats {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 560px) {
+  .run-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px) {
+  .run-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.run-stat.card-content {
+  padding: 1.1rem 1.25rem;
+}
+.run-stat-value {
+  margin-top: 0.25rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.run-toolbar {
+  margin-top: 1.25rem;
+}
+.run-search {
+  position: relative;
+  flex: 1 1 16rem;
+  max-width: 24rem;
+}
+.run-search svg {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  transform: translateY(-50%);
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.run-search .input-field {
+  padding-left: 2.25rem;
+}
+@media (max-width: 639px) {
+  .run-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+}

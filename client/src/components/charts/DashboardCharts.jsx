@@ -91,13 +91,13 @@ function MonthlyCostChart({ months }) {
   return (
     <ChartCard
       title="Payroll cost per month"
-      description="Gross pay for the last 12 months, split into net pay, tax and deductions"
+      description="Gross pay for the last 12 months, split into net pay, tax and deductions. Months with a locked payroll run show its saved figures; other months are estimates."
       className="chart-wide"
       legend={series}
       table={
         <table className="chart-table">
           <thead>
-            <tr><th>Month</th><th>Gross</th><th>Net pay</th><th>Tax</th><th>Deductions</th><th>Employees</th></tr>
+            <tr><th>Month</th><th>Gross</th><th>Net pay</th><th>Tax</th><th>Deductions</th><th>Employees</th><th>Source</th></tr>
           </thead>
           <tbody>
             {months.map((m) => (
@@ -108,6 +108,7 @@ function MonthlyCostChart({ months }) {
                 <td>{money(m.tax, 2)}</td>
                 <td>{money(m.deductions, 2)}</td>
                 <td>{m.headcount}</td>
+                <td>{m.locked ? "Locked run" : "Estimate"}</td>
               </tr>
             ))}
           </tbody>
@@ -129,6 +130,7 @@ function MonthlyCostChart({ months }) {
                     ...[...series].reverse().map((s) => ({ label: s.label, value: money(p[s.key], 2), color: s.color })),
                     { label: "Gross total", value: money(p.gross, 2) },
                     { label: "Employees paid", value: p.headcount },
+                    { label: "Source", value: p.locked ? "Locked run" : "Estimate" },
                   ]}
                 />
               }

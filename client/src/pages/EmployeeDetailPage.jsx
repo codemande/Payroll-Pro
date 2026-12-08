@@ -87,6 +87,13 @@ export default function EmployeeDetailPage() {
     },
   });
 
+  // Is the chosen payslip month locked (final) or only a live preview? Asked from the server.
+  const { data: slipPayroll } = useQuery({
+    queryKey: ["payroll", id, payslipMonth],
+    enabled: /^\d{4}-(0[1-9]|1[0-2])$/.test(payslipMonth),
+    queryFn: async () => (await api.get(`/payroll/${id}`, { params: { period: payslipMonth } })).data,
+  });
+
   const handlePayslip = async () => {
     setPayslipBusy(true);
     try {
@@ -243,6 +250,18 @@ export default function EmployeeDetailPage() {
           <Button variant="outline" size="sm" onClick={handlePayslip} disabled={!payslipMonth} loading={payslipBusy}>
             {!payslipBusy && <Download size={14} />} {payslipBusy ? "Creating..." : "Download payslip"}
           </Button>
+          {slipPayroll && (
+            <span
+              className={`badge badge-lg ${slipPayroll.source === "locked" ? "badge-success" : "badge-accent"}`}
+              title={
+                slipPayroll.source === "locked"
+                  ? "From the locked payroll run for this month. It never changes."
+                  : "No locked payroll run for this month yet, so this is calculated live and can change."
+              }
+            >
+              {slipPayroll.source === "locked" ? "Final (locked run)" : "Draft preview"}
+            </span>
+          )}
           <span className={`badge badge-lg ${employee.isActive ? "badge-success" : "badge-danger"}`}>
             {employee.isActive ? "Active" : "Inactive"}
           </span>
@@ -253,6 +272,7 @@ export default function EmployeeDetailPage() {
         <Card>
           <CardHeader className="card-header-row">
             <CardTitle>Monthly Breakdown</CardTitle>
+            {payroll.source === "locked" && <span className="badge badge-success">Locked run</span>}
           </CardHeader>
           <CardContent className="detail-list">
             <Row label="Gross Salary" value={monthlySalary} />

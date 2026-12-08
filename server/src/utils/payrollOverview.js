@@ -25,10 +25,13 @@ export const salaryInMonth = (history, monthEnd, fallback) => {
 
 // employees: active or not (only active ones are counted). deductions: active employee deductions.
 // salaryHistory: every salary history record.
+// lockedRuns: locked payroll runs ({ period, employeeCount, totals }). A month with a locked run shows the
+// run's saved figures (marked `locked: true`) instead of a live estimate.
 export const buildPayrollOverview = ({
   employees,
   deductions = [],
   salaryHistory = [],
+  lockedRuns = [],
   now = new Date(),
   months = 12,
   monthsPerYear,
@@ -48,7 +51,20 @@ export const buildPayrollOverview = ({
 
   // Payroll cost per month. An employee is on the payroll from their hire date. Deactivation dates are not
   // stored, so past months use today's active employees.
+  const lockedBy = new Map(lockedRuns.map((r) => [r.period, r]));
   const monthRows = lastMonths(now, months).map((asOf) => {
+    const locked = lockedBy.get(periodOf(asOf));
+    if (locked) {
+      return {
+        period: locked.period,
+        gross: locked.totals.gross,
+        tax: locked.totals.tax,
+        deductions: locked.totals.totalDeductions,
+        net: locked.totals.net,
+        headcount: locked.employeeCount,
+        locked: true,
+      };
+    }
     const { end } = monthBounds(asOf);
     let gross = 0, tax = 0, ded = 0, net = 0, headcount = 0;
     for (const e of active) {
@@ -73,6 +89,7 @@ export const buildPayrollOverview = ({
       deductions: fromCents(ded),
       net: fromCents(net),
       headcount,
+      locked: false,
     };
   });
 
