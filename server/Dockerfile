@@ -3,13 +3,13 @@
 # docker-compose.yml starts the fake-database demo server (src/demoServer.js) instead, with DEMO_FAKE_DATABASE=true.
 
 # ---- production dependencies only ----
-FROM node:22-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 # ---- runtime ----
-FROM node:22-alpine
+FROM node:26-alpine
 WORKDIR /app
 
 # Not NODE_ENV=production here: that makes the login cookie "Secure", which browsers drop on http://localhost.
