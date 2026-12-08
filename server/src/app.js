@@ -16,6 +16,7 @@ import userRoutes from "./routes/userRoutes.js";
 import deductionTypeRoute from "./routes/deductionTypeRoutes.js";
 import { apiLimiter } from "./utils/rateLimit.js";
 import { allowedOrigins, originGuard, noStore } from "./middleware/security.js";
+import { docsEnabled, docsHelmet, docsRouter, isDocsPath, DOCS_PATH } from "./docs/swagger.js";
 
 const app = express();
 
@@ -26,13 +27,14 @@ app.set("trust proxy", trust !== undefined && trust !== "" ? (/^\d+$/.test(trust
 
 // Security headers. This server only answers JSON, so the Content-Security-Policy forbids loading anything;
 // "cross-origin" resource policy lets the app on another domain (Vercel) read the answers and downloads.
-app.use(
-  helmet({
-    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] } },
-    crossOriginResourcePolicy: { policy: "cross-origin" },
-    referrerPolicy: { policy: "no-referrer" },
-  })
-);
+const apiHelmet = helmet({
+  contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] } },
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  referrerPolicy: { policy: "no-referrer" },
+});
+// The API docs page (Swagger UI) is the one exception: it must load its own scripts and styles. Only /api/docs gets the looser policy.
+const docsOn = docsEnabled();
+app.use((req, res, next) => (docsOn && isDocsPath(req.path) ? docsHelmet(req, res, next) : apiHelmet(req, res, next)));
 
 app.use(cors({
   origin: (origin, cb) => cb(null, !origin || allowedOrigins().includes(origin.replace(/\/+$/, ""))),
@@ -59,6 +61,7 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 // Register API routes
+if (docsOn) app.use(DOCS_PATH, docsRouter()); // interactive docs, see docs/swagger.js (API_DOCS=off disables)
 app.use("/api/auth", authRoutes);
 app.use("/api/employees", employeeRoutes);
 app.use("/api/positions", positionRoutes);

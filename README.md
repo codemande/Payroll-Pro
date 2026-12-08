@@ -60,6 +60,7 @@ The API runs on a free Render instance that sleeps when idle, so the first reque
 - **Payroll runs that lock.** Create a draft for a month, recalculate or delete it while it is a draft, then lock it. A locked run is a permanent snapshot, enforced by database triggers.
 - Branded PDF payslips per employee, plus one bulk PDF with a payslip per page. Unlocked months are stamped "DRAFT PREVIEW".
 - CSV export of employees, the payroll summary and run lines.
+- **Interactive API docs.** Swagger UI at `/api/docs` and the raw OpenAPI document at `/api/docs/openapi.json`, kept in step with the real routes by a test (see [API overview](#interactive-api-docs-swagger-ui)).
 
 **People**
 - Employees: add, edit, deactivate or reactivate, delete (inactive only).
@@ -106,16 +107,16 @@ All images use the fictional seed data (`npm run seed`).
 | ![Attendance register](docs/screenshots/attendance.png)<br>**Attendance** month grid | ![Employee portal](docs/screenshots/portal.png)<br>**Employee portal** |
 | ![Tax rules](docs/screenshots/tax-rules.png)<br>**Tax rules** with a live "try a salary" calculator | ![Login page](docs/screenshots/login.png)<br>**Login** with the two demo buttons |
 | <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="240" /><br>**Mobile** layout | ![Audit log](docs/screenshots/audit-log.png)<br>**Audit log** with filters and before/after values |
-| ![Users](docs/screenshots/users.png)<br>**Users** (administrators only): invite, change role, deactivate | |
+| ![Users](docs/screenshots/users.png)<br>**Users** (administrators only): invite, change role, deactivate | ![API docs](docs/screenshots/api-docs.png)<br>**API docs** (Swagger UI) served by the API at `/api/docs` |
 
 ## Tech stack
 
 | Layer | Tools |
 |---|---|
 | Client | React 19, Vite 8, React Router 7, TanStack Query, axios, Radix UI primitives, Recharts, jsPDF, papaparse and read-excel-file (CSV and .xlsx import), sonner, next-themes, lucide-react |
-| Server | Node.js, Express 5, supabase-js, jsonwebtoken, bcryptjs, cookie-parser, cors |
+| Server | Node.js, Express 5, supabase-js, jsonwebtoken, bcryptjs, cookie-parser, cors, helmet, express-rate-limit, swagger-ui-express (API docs) |
 | Database | Supabase (Postgres), Row Level Security on, SQL migrations |
-| Tests | Built-in `node:test`, no extra packages |
+| Tests | Built-in `node:test`, Playwright for the browser tests, `@apidevtools/swagger-parser` (dev only) to validate the OpenAPI document |
 | Hosting | Vercel (client), Render (server), Supabase (database), all on free tiers |
 
 ## Architecture
@@ -253,6 +254,7 @@ cp client/.env.example client/.env
 | `JWT_SECRET` | yes | Long random string that signs login cookies. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `CLIENT_URL` | yes | Origin of the React app, used for CORS and the cross-site request check. `http://localhost:5173` locally. Several origins can be separated by commas |
 | `PORT` | no | Default `8000` |
+| `API_DOCS` | no | `off` switches the public API docs page (`/api/docs`) off completely. Default on |
 | `NODE_ENV` | no | `development` locally, `production` when deployed (switches cookies to `SameSite=None; Secure`) |
 | `MFA_ENCRYPTION_KEY` | recommended | 32 random bytes as 64 hex characters (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). Encrypts two-factor secrets before they are stored. If empty, a key is derived from `JWT_SECRET`, which works but ties the two together. Set it once and keep it: changing it makes existing two-factor setups unreadable |
 | `RATE_LIMIT_ENABLED` | no | Default on (off only under `NODE_ENV=test`). `false` turns every rate limit off |
@@ -340,6 +342,26 @@ All routes are under `/api` and exchange JSON. Authentication is the httpOnly `t
 | `employee` | Only `/api/me/*`, and only their own data |
 
 Every staff route also answers `403 ACCOUNT_DISABLED` for a deactivated login, and `403 PASSWORD_CHANGE_REQUIRED` until a new user has replaced their temporary password.
+
+### Interactive API docs (Swagger UI)
+
+Every route is described in an OpenAPI 3 document and shown with Swagger UI by the API itself:
+
+| URL | What |
+|---|---|
+| `/api/docs` | Swagger UI: every endpoint with its request body, answers, error codes, sign-in requirement and allowed roles (`x-roles`) |
+| `/api/docs/openapi.json` | The raw OpenAPI document, for Postman, Insomnia or code generators |
+
+Locally that is `http://localhost:8000/api/docs`; deployed, it is the same path on your API host (the Render URL, not the Vercel one).
+
+![API docs](docs/screenshots/api-docs.png)
+
+- **One hand-written file.** The whole description lives in `server/src/docs/openapi.js`. List endpoints take their sort and filter names straight from `utils/listSpecs.js`, and the allowed roles from `utils/permissions.js`, so those cannot drift.
+- **It cannot go stale quietly.** `docs.api.test.js` reads the routes the Express app really registered and fails when a route is missing from the document (or documented but not real), when a route's sign-in requirement or role guard (`canView`, `canWrite`, ...) differs from what the document says, when a rate-limited route has no `429`, or when the document is not valid OpenAPI (checked with `@apidevtools/swagger-parser`, including every `$ref`).
+- **Public, read-only, no data.** The page describes the API but exposes no records, so it is available in production too (handy for a portfolio). Set `API_DOCS=off` to remove it. "Try it out" is limited to `GET` requests: they still need the visitor's own sign-in cookie, and write requests are not sent from the docs page because the cross-site request check only accepts changes that come from the real app.
+- **Its own Content-Security-Policy.** Swagger UI needs scripts and styles, so only `/api/docs` gets a policy that allows this server's own files (no CDN, no inline scripts, no framing). Every other path keeps the strict JSON-only policy, and rate limits and the `no-store` header apply to the docs path as well.
+
+To add or change an endpoint, edit its entry in `server/src/docs/openapi.js` and run `npm test` in `server/`: the test names exactly what is missing or out of date.
 
 ### Auth
 
@@ -562,6 +584,7 @@ A run uses the salary in force at the **end** of the month, so run payroll once 
   - **Secrets are protected.** The authenticator secret is encrypted with AES-256-GCM (key from `MFA_ENCRYPTION_KEY`) before it is stored and is shown only while setting up. Backup codes are stored as keyed hashes and shown only once. No API returns a secret or code, and nothing secret is written to the audit log or console.
   - **Lost phone.** An administrator can turn 2FA off for a user from the Users page (audited); that person then signs in with the password and sets it up again. If the only administrator loses their device and codes, run `npm run disable-2fa -- their@email` in `server/` with `server/.env` set up.
   - The code is plain RFC 6238 (SHA-1, 6 digits, 30 seconds, one step of clock drift allowed) written with `node:crypto`, and is tested against the RFC's published vectors.
+- **API docs page.** `/api/docs` is public but contains no data. Its looser Content-Security-Policy (own scripts and styles only) applies to that path alone, "Try it out" is `GET` only, and `API_DOCS=off` removes it. A test checks that the strict policy stays on the rest of the API and that data routes still answer `401` without a sign-in.
 - **Limits of this setup.** Rate-limit counters reset when the server restarts and are not shared between several server instances (fine for one Render instance). Existing sessions are not cut when a password is reset or 2FA is turned off: they end when the cookie expires (one day).
 
 ## Testing
@@ -570,14 +593,14 @@ There are three layers. Each one runs without Supabase, secrets or the internet.
 
 | Layer | Where | Command | Tests |
 |---|---|---|---|
-| Server unit and API tests | `server/` | `npm test` | 556 |
+| Server unit and API tests | `server/` | `npm test` | 571 |
 | Client helper tests | `client/` | `npm test` | 95 |
 | End-to-end browser tests (Playwright) | `e2e/` | `npm test` | 41 |
 
 Counts are from the last run on 8 December 2026; the numbers will grow as tests are added.
 
 ```bash
-cd server && npm test     # payroll maths, tax rules, security helpers, role table, every API route
+cd server && npm test     # payroll maths, tax rules, security helpers, role table, every API route, API docs vs real routes
 cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal, sign-in security)
 cd e2e && npm test        # a real browser against the real app (see below)
 ```
@@ -667,6 +690,7 @@ Environment variables:
 | `MFA_ENCRYPTION_KEY` | 64 hex characters, only needed if people will use two-factor sign-in (see the variable table above) |
 | `TRUST_PROXY` | optional, defaults to `1` in production, which is right for Render |
 | `CLIENT_URL` | the exact origin of the Vercel app, for example `https://payroll-pro-lilac.vercel.app`, with no trailing slash |
+| `API_DOCS` | optional, `off` hides the public API docs at `/api/docs` |
 | `PAYROLL_*`, `DEMO_*` | optional, as described above |
 
 Render supplies `PORT` itself.
@@ -721,6 +745,7 @@ Payroll-Pro/
 │   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js, disable-2fa.js
 │   ├── supabase/migrations/     001 to 010 SQL files
 │   └── src/
+│       ├── docs/                openapi.js (the API description) and swagger.js (serves /api/docs)
 │       ├── routes/              URL to controller wiring and role guards
 │       ├── controllers/         request handling
 │       ├── models/              data access (supabase-js)
