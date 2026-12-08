@@ -32,6 +32,8 @@ export function AuthProvider({ children }) {
   };
 
   useEffect(() => {
+    // Initial session check on mount: fetchUser awaits the network before it sets state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchUser();
   }, []);
 

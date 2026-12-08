@@ -29,6 +29,6 @@ export const readImportFile = async (file) => {
     return { sheets: [{ name: file.name, matrix: await readCsvText(await file.text()) }] };
   } catch (error) {
     console.error("Could not read the import file:", error);
-    throw new Error(isExcel(file.name) ? "That file could not be read. Is it a real .xlsx workbook (not password protected)? You can also save it as CSV." : "That file could not be read as CSV.");
+    throw new Error(isExcel(file.name) ? "That file could not be read. Is it a real .xlsx workbook (not password protected)? You can also save it as CSV." : "That file could not be read as CSV.", { cause: error });
   }
 };
