@@ -58,9 +58,7 @@ export default function RegisterPage() {
       <ThemeToggle className="login-theme-toggle" />
       <div className="login-container animate-fade-in">
         <div className="login-header">
-          <div className="login-logo">
-            <Lock className="login-logo-icon" size={28} />
-          </div>
+          <img src="/payroll-logo-trimmed.svg" alt="PayrollPro logo" className="login-logo" width="118" height="140" />
           <h1 className="login-title font-display">PayrollPro</h1>
           <p className="login-subtitle">Create the first admin account</p>
         </div>

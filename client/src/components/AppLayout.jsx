@@ -63,7 +63,7 @@ export default function AppLayout({ children }) {
           <Menu size={20} />
         </Button>
         <Link to="/" className="mobile-topbar-brand">
-          <img src="/payroll-logo-transparent.svg" alt="" className="mobile-topbar-logo" />
+          <img src="/payroll-logo-trimmed.svg" alt="" className="mobile-topbar-logo" />
           <span className="font-display">PayrollPro</span>
         </Link>
         <ThemeToggle className="mobile-topbar-btn" />
@@ -74,7 +74,7 @@ export default function AppLayout({ children }) {
       {/* Sidebar (fixed on desktop, slide-in drawer on phones) */}
       <aside id="app-sidebar" className={`sidebar${menuOpen ? " open" : ""}`} aria-label="Main navigation">
         <div className="sidebar-header">
-          <img src="/payroll-logo-transparent.svg" alt="" className="sidebar-logo" />
+          <img src="/payroll-logo-trimmed.svg" alt="" className="sidebar-logo" />
           <span className="sidebar-logo-text font-display">PayrollPro</span>
           <Button
             variant="ghost"

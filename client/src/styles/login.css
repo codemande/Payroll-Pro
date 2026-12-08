@@ -36,19 +36,11 @@
 }
 
 .login-logo {
+  display: block;
+  height: 5rem;
+  width: auto;
   margin: 0 auto 1rem;
-  display: flex;
-  height: 3.5rem;
-  width: 3.5rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-lg);
-  background-color: var(--accent);
-  box-shadow: 0 8px 24px -8px hsla(var(--accent-hsl), 0.6);
-}
-
-.login-logo-icon {
-  color: var(--accent-foreground);
+  filter: drop-shadow(0 6px 18px hsla(var(--accent-hsl), 0.35));
 }
 
 .login-title {
