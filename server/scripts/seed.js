@@ -6,8 +6,9 @@
 //
 // Flags: --yes (skip the confirmation question), --allow-production (needed when NODE_ENV=production)
 //
-// What counts as "demo data": employees numbered SEED-xxxx (their deductions and salary history go with
-// them), plus the demo positions and deduction types listed below, but only when nothing else uses them.
+// What counts as "demo data": employees numbered EMP-1001 to EMP-10xx whose email ends in @example.com
+// (their deductions and salary history go with them), the older SEED-xxxx employees from the first version
+// of this script, plus the demo positions and deduction types listed below, but only when nothing else uses them.
 // Users, profiles and roles (your admin account) are never read or changed.
 import "dotenv/config";
 import readline from "node:readline/promises";
@@ -32,7 +33,9 @@ for (const a of args) {
 }
 
 // ---------- fixed demo content ----------
-const SEED_PREFIX = "SEED-";
+const LEGACY_PREFIX = "SEED-"; // employee numbers made by the first version of this script
+const DEMO_EMAIL_DOMAIN = "@example.com"; // every demo employee has an email on this domain
+const employeeNumber = (i) => `EMP-${1000 + i}`; // EMP-1001, EMP-1002, ...
 
 const POSITIONS = [
   { title: "Chief Executive Officer", department: "Executive", range: [1800000, 2600000] },
@@ -130,11 +133,19 @@ const confirmTarget = async () => {
 };
 
 // ---------- clean ----------
+// Removes employees made by the first version of this script (numbered SEED-xxxx).
+const removeLegacy = async () =>
+  unwrap(await supabase.from("employees").delete().like("employee_number", `${LEGACY_PREFIX}%`).select("id")).length;
+
 const clean = async () => {
   // Deleting an employee also deletes their deductions and salary history (ON DELETE CASCADE).
-  const removedEmployees = unwrap(
-    await supabase.from("employees").delete().like("employee_number", `${SEED_PREFIX}%`).select("id")
-  ).length;
+  // An employee is only removed if its number is on the demo list AND its email is a demo email,
+  // so a real employee who happens to have the number EMP-1001 is left alone.
+  const numbers = Array.from({ length: EMPLOYEE_COUNT }, (_, i) => employeeNumber(i + 1));
+  const removedEmployees =
+    unwrap(
+      await supabase.from("employees").delete().in("employee_number", numbers).ilike("email", `%${DEMO_EMAIL_DOMAIN}`).select("id")
+    ).length + (await removeLegacy());
 
   // Positions and deduction types are only removed if nothing else still uses them.
   let removedPositions = 0;
@@ -247,6 +258,8 @@ const buildEmployees = (positions) => {
 };
 
 const seed = async () => {
+  const legacy = await removeLegacy();
+  if (legacy) console.log(`Removed ${legacy} older SEED-xxxx demo employees so they are not duplicated.`);
   const positions = await ensurePositions();
   const types = await ensureDeductionTypes();
   const employees = buildEmployees(positions);
@@ -263,7 +276,11 @@ const seed = async () => {
 
   let rowsDeductions = 0, rowsHistory = 0;
   for (const e of employees) {
-    const number = `${SEED_PREFIX}${String(e.index).padStart(4, "0")}`;
+    const number = employeeNumber(e.index);
+    const existing = unwrap(await supabase.from("employees").select("email").eq("employee_number", number).maybeSingle());
+    if (existing && !String(existing.email || "").toLowerCase().endsWith(DEMO_EMAIL_DOMAIN)) {
+      throw new Error(`Employee number ${number} already belongs to a real employee. Nothing more was changed; remove or renumber that employee first.`);
+    }
     const current = pickCurrentSalary(e.history.map((h) => ({ ...h })), now) ?? e.history[0].newSalary;
     const body = must(
       employeeSchema,
@@ -271,7 +288,7 @@ const seed = async () => {
         employeeNumber: number,
         firstName: e.first,
         lastName: e.last,
-        email: `${e.first}.${e.last}@example.com`.toLowerCase(),
+        email: `${e.first}.${e.last}${DEMO_EMAIL_DOMAIN}`.toLowerCase(),
         phone: e.phone,
         position: positions[e.title].id,
         hireDate: iso(e.hire),

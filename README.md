@@ -107,7 +107,8 @@ npm run seed -- --clean      # delete the demo data only
 
 - It uses the service-role key from `server/.env`, prints which Supabase project it will touch, and asks you to type `yes` (or pass `--yes`). If your deployed site uses the same project, it will show the demo data too.
 - It refuses to run when `NODE_ENV=production` unless you add `--allow-production`.
-- Demo employees are numbered `SEED-0001` and up. `--reset` and `--clean` remove those employees (with their deductions and salary history) and the demo positions and deduction types, but only if nothing else uses them. Your admin account and your own data are never touched.
+- Demo employees are numbered `EMP-1001` to `EMP-1034` and have `@example.com` emails. `--reset` and `--clean` remove only employees that match both (with their deductions and salary history), plus the demo positions and deduction types if nothing else uses them. If a real employee already has one of those numbers, the seed stops instead of overwriting them. Your admin account and your own data are never touched.
+- If you ran the first version of the script (employees numbered `SEED-0001` and up), just run `npm run seed -- --reset` (or `--clean`). Every run also removes those old `SEED-` employees, so nothing is duplicated.
 - The data goes through the same validation rules as the API (`utils/schemas.js`). Deductions are percentages only, because that is what the app supports.
 
 ## Read-only demo login
