@@ -24,6 +24,14 @@ updates:
     groups:
       e2e-dependencies:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /lighthouse
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      lighthouse-dependencies:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /server
     schedule:

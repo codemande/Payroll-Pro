@@ -10,6 +10,7 @@ import { Lock, Mail, AlertCircle, Eye, UserRound, ShieldCheck, ArrowLeft } from 
 import { validateCode } from "../lib/security";
 
 import ThemeToggle from "../components/ThemeToggle";
+import { SkipLink, MAIN_ID } from "../components/PageEffects";
 import "../styles/login.css";
 
 export default function LoginPage() {
@@ -95,12 +96,14 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="login-page">
+    <>
+      <SkipLink />
+      <main id={MAIN_ID} tabIndex={-1} className="login-page">
       <ThemeToggle className="login-theme-toggle" />
       <div className="login-container animate-fade-in">
         {/* Header */}
         <div className="login-header">
-          <img src="/payroll-logo-trimmed.svg" alt="PayrollPro logo" className="login-logo" width="118" height="140" />
+          <img src="/payroll-logo-trimmed.svg" alt="PayrollPro logo" className="login-logo" width="118" height="140" fetchPriority="high" />
           <h1 className="login-title font-display">PayrollPro</h1>
           <p className="login-subtitle">
             Payroll management for your team
@@ -230,6 +233,7 @@ export default function LoginPage() {
           First time here? <Link to="/register" className="login-link">Create the first admin account</Link>
         </p>
       </div>
-    </div>
+    </main>
+    </>
   );
 }

@@ -281,3 +281,29 @@
   text-transform: uppercase;
   color: var(--sidebar-muted);
 }
+
+/* ---------- Accessibility helpers ---------- */
+/* "Skip to main content": invisible until a keyboard user tabs to it */
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--shadow-md);
+  transform: translateY(-200%);
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: none;
+}
+
+/* The page content is focused after navigating (so screen readers announce the new page); it is not a control, so no ring */
+#main-content:focus {
+  outline: none;
+}

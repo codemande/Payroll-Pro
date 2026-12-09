@@ -316,11 +316,10 @@ export default function PayrollRunDetailPage() {
                         variant="ghost"
                         size="sm"
                         className="icon-action"
-                        aria-label={`Download payslip for ${l.employeeName}`}
                         disabled={pdfBusy}
                         onClick={() => pdf([l])}
                       >
-                        <FileDown size={16} /> PDF
+                        <FileDown size={16} /> PDF<span className="sr-only"> payslip for {l.employeeName}</span>
                       </Button>
                     </div>
                   </td>

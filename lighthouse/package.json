@@ -1,0 +1,15 @@
+{
+  "name": "payroll-pro-lighthouse",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Runs Lighthouse (performance, accessibility, best practices, SEO) against a production build of Payroll Pro on the in-memory fake database. Free, no accounts, no network.",
+  "scripts": {
+    "lighthouse": "node run.mjs"
+  },
+  "dependencies": {
+    "chrome-launcher": "^1.2.0",
+    "lighthouse": "^13.0.0",
+    "playwright-core": "^1.65.2"
+  }
+}

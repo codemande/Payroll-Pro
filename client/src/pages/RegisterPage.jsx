@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader } from "../components/ui/card";
 import { Lock, Mail, User, AlertCircle } from "lucide-react";
 
 import ThemeToggle from "../components/ThemeToggle";
+import { SkipLink, MAIN_ID } from "../components/PageEffects";
 import "../styles/login.css";
 
 export default function RegisterPage() {
@@ -54,7 +55,9 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="login-page">
+    <>
+      <SkipLink />
+      <main id={MAIN_ID} tabIndex={-1} className="login-page">
       <ThemeToggle className="login-theme-toggle" />
       <div className="login-container animate-fade-in">
         <div className="login-header">
@@ -138,6 +141,7 @@ export default function RegisterPage() {
           Already have an account? <Link to="/login" className="login-link">Sign in</Link>
         </p>
       </div>
-    </div>
+    </main>
+    </>
   );
 }

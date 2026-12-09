@@ -34,13 +34,14 @@
 10. [API overview](#api-overview)
 11. [Payroll calculation rules](#payroll-calculation-rules)
 12. [Security notes](#security-notes)
-13. [Testing](#testing)
-14. [Deployment](#deployment)
-15. [Branded payslips](#branded-payslips)
-16. [Project structure](#project-structure)
-17. [Roadmap and known limitations](#roadmap-and-known-limitations)
-18. [What I learned](#what-i-learned)
-19. [License](#license)
+13. [Accessibility and performance](#accessibility-and-performance)
+14. [Testing](#testing)
+15. [Deployment](#deployment)
+16. [Branded payslips](#branded-payslips)
+17. [Project structure](#project-structure)
+18. [Roadmap and known limitations](#roadmap-and-known-limitations)
+19. [What I learned](#what-i-learned)
+20. [License](#license)
 
 ## Live demo
 
@@ -91,6 +92,7 @@ The API runs on a free Render instance that sleeps when idle, so the first reque
 - Search, filters, sorting and pagination on every list, with the state kept in the URL.
 - Admin bulk actions (deactivate, approve, delete) that report what was skipped and why.
 - Dark mode, and tables that become stacked cards on small screens.
+- **Accessible and fast:** Lighthouse accessibility, best practices and SEO all score 100 on the pages measured, with automated accessibility checks (axe) in the test suite and a one-command Lighthouse run. See [Accessibility and performance](#accessibility-and-performance).
 - First-run `/register` page that creates the first admin and then closes.
 - **Security hardening:** security headers, rate limiting, optional two-factor sign-in with an authenticator app, and password change and admin reset without email. See [Security notes](#security-notes).
 - **Roles and users:** `admin`, `hr`, `viewer` (read-only) and `employee` (portal). Administrators invite staff from a Users page, change roles, deactivate and reactivate logins and reset passwords. See [Roles and permissions](#roles-and-permissions).
@@ -398,6 +400,8 @@ If the live site and your local setup share one Supabase project, they also shar
 | `server/`, `client/` | `npm run test:coverage` | Tests plus a coverage table (built into Node) |
 | `e2e/` | `npm test` | Playwright end-to-end tests (start the fake-database API and the built client automatically) |
 | `e2e/` | `npm run test:headed` / `test:ui` / `report` | Watch the browser, interactive runner, open the last HTML report |
+| `e2e/` | `npm run test:a11y` | Only the accessibility checks (axe, keyboard, titles) |
+| `lighthouse/` | `npm run lighthouse` | Lighthouse scores for 10 pages in light and dark mode on a production build (see [Accessibility and performance](#accessibility-and-performance)) |
 
 ## API overview
 
@@ -632,7 +636,7 @@ A run uses the salary in force at the **end** of the month, so run payroll once 
 - **Database.** Row Level Security is on for every table with no policies, so the public Supabase keys read nothing. The service-role key is only in `server/.env` and the server refuses to start if given a public key.
 - **No secrets in the client.** Only `VITE_API_URL` and the optional branding values are exposed to the browser.
 - **Demo accounts** can only be signed in through their buttons, only when the account has the matching demo role, and they can never reach an admin account.
-- **Security headers.** The API sends [helmet](https://helmetjs.github.io/)'s defaults plus a Content-Security-Policy that allows nothing (it only answers JSON), `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, HSTS, and `Cache-Control: no-store` on every `/api` response so payroll data is never cached. The cross-origin resource policy is `cross-origin` so the Vercel app can read answers. The client ships `client/vercel.json` with its own headers (CSP, `X-Frame-Options`, `Permissions-Policy` and more) and the single-page-app rewrite. Its CSP allows API calls to `https://*.onrender.com`: if your API is on another domain, edit `connect-src` there.
+- **Security headers.** The API sends [helmet](https://helmetjs.github.io/)'s defaults plus a Content-Security-Policy that allows nothing (it only answers JSON), `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, HSTS, and `Cache-Control: no-store` on every `/api` response so payroll data is never cached. The cross-origin resource policy is `cross-origin` so the Vercel app can read answers. The client ships `client/vercel.json` with its own headers (CSP, `X-Frame-Options`, `Permissions-Policy` and more) and the single-page-app rewrite. Its CSP allows only the app's own files (the fonts are bundled, so no Google Fonts host is allowed) and API calls to `https://*.onrender.com`: if your API is on another domain, edit `connect-src` there.
 - **Rate limiting** (`express-rate-limit`, counters in memory, per visitor address with `trust proxy` set for Render). Limits are strict where guessing is possible and gentle elsewhere. Every refusal is a JSON `429` with a plain message ("Too many failed sign-in attempts. Please wait 9 minutes and try again.") that the sign-in form and toasts show as written.
 
   | What | Limit |
@@ -656,6 +660,71 @@ A run uses the salary in force at the **end** of the month, so run payroll once 
 - **API docs page.** `/api/docs` is public but contains no data. Its looser Content-Security-Policy (own scripts and styles only) applies to that path alone, "Try it out" is `GET` only, and `API_DOCS=off` removes it. A test checks that the strict policy stays on the rest of the API and that data routes still answer `401` without a sign-in.
 - **Limits of this setup.** Rate-limit counters reset when the server restarts and are not shared between several server instances (fine for one Render instance). Existing sessions are not cut when a password is reset or 2FA is turned off: they end when the cookie expires (one day).
 
+## Accessibility and performance
+
+The app was audited with [Lighthouse](https://developer.chrome.com/docs/lighthouse) and [axe](https://github.com/dequelabs/axe-core), the engine Lighthouse's accessibility checks are built on. Both are free, and the results below are real measurements from 9 December 2026.
+
+### Lighthouse scores
+
+Each cell is the score before → after (0 to 100, higher is better), the median of three runs, taken on 10 pages in light and dark mode. Accessibility, best practices and SEO scored the same in both themes.
+
+| Page | Performance (light) | Performance (dark) | Accessibility | Best practices | SEO | LCP in seconds (light) | Transfer in KB (light) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Sign in | 93 → **98** | 93 → **98** | 98 → **100** | 96 → **100** | 92 → **100** | 3.1 → **2.1** | 333 → **252** |
+| Dashboard | 76 → **81** | 74 → **83** | 95 → **100** | 100 → **100** | 92 → **100** | 4.0 → **3.0** | 464 → **397** |
+| Employees | 81 → **83** | 80 → **82** | 100 → **100** | 100 → **100** | 92 → **100** | 3.9 → **3.9** | 338 → **317** |
+| Employee detail | 82 → **79** | 81 → **80** | 98 → **100** | 100 → **100** | 92 → **100** | 4.0 → **3.9** | 343 → **327** |
+| Payroll runs | 80 → **85** | 79 → **83** | 100 → **100** | 100 → **100** | 92 → **100** | 3.9 → **3.6** | 336 → **313** |
+| Payroll run detail | 84 → **83** | 85 → **86** | 100 → **100** | 100 → **100** | 92 → **100** | 3.7 → **3.7** | 341 → **324** |
+| Leave | 79 → **81** | 82 → **84** | 98 → **100** | 100 → **100** | 92 → **100** | 4.0 → **3.7** | 339 → **315** |
+| Tax rules | 89 → **91** | 90 → **93** | 98 → **100** | 100 → **100** | 92 → **100** | 3.6 → **3.2** | 334 → **299** |
+| Audit log | 80 → **86** | 81 → **86** | 100 → **100** | 100 → **100** | 92 → **100** | 3.9 → **3.4** | 342 → **301** |
+| Portal: payslips | 89 → **94** | 89 → **94** | 100 → **100** | 100 → **100** | 92 → **100** | 3.6 → **3.0** | 335 → **269** |
+| **Average of all 20 runs** | 83 → **86** | | 99 → **100** | 100 → **100** | 92 → **100** | | |
+
+How to read this honestly:
+
+- **These are local lab numbers.** They come from a production build served on a laptop-class machine, talking to the real Express API on the in-memory fake database, with Lighthouse's default simulated "mobile on slow 4G" throttling. They are good for comparing one version of the app with another on the same machine. They are not what visitors of the live site see: there, speed also depends on Vercel, the free Render server (which sleeps when idle, so the first request after a quiet period can take up to a minute) and Supabase. Scores also move by a few points from run to run, which is why each row is a median of three. A change of one to three points in one row is noise. Employee detail (light) went from 82 to 79 and is within that noise.
+- **What improved clearly:** the sign-in page (performance 93 to 98, largest contentful paint 3.1 s to 2.1 s, 81 KB less to download), the dashboard, the audit log and the portal. Every page now scores 100 for accessibility, best practices and SEO.
+- **What did not:** pages that load data after signing in still take about 3.5 to 4 seconds to show their main content under this throttling, because the browser has to download and run about 150 KB (compressed) of React code before it can draw anything. The dashboard is held back by its chart library (about 120 KB compressed, loaded after the page). Going further would mean moving to server-side rendering or a lighter UI stack, which is out of scope for this project.
+- **The "before" run** used the same method on the previous version of the code, so it can only be reproduced by checking out the commit before this change and running the script below on it.
+- Not measured: the live Vercel and Render site, real phones on real networks, and Lighthouse's experimental audits. Lighthouse cannot tell whether a page makes sense to a screen reader user; see the limits below.
+
+Reproduce the numbers (about 25 minutes for the full set; `LH_RUNS=1` is quicker):
+
+```bash
+cd server && npm install && cd ../client && npm install && cd ../e2e && npm install
+cd ../lighthouse && npm install
+npm run lighthouse
+```
+
+The script builds the client, starts the real API on the fake database, serves the build with gzip and long-lived caching for hashed files (as nginx and Vercel do), signs in, and prints a table of medians. It needs Google Chrome installed; set `CHROME_PATH` to use another browser. Options (environment variables): `LH_RUNS=3`, `LH_THEMES=light,dark`, `LH_PAGES=login,dashboard`, `LH_SKIP_BUILD=1`, `LH_LABEL=name`. Results are written to `lighthouse/results/` (git-ignored).
+
+### What was changed
+
+Accessibility:
+
+- A **skip to main content** link on every page, a single `<main>` landmark on every page (the sign-in, register and not-found pages had none), and one `<h1>` per page with headings that do not skip levels.
+- **Page titles** per route ("Employees | PayrollPro"), and keyboard focus moves to the page content after navigating, so a screen reader announces the new page instead of staying on the menu link that was clicked.
+- Buttons and links whose visible text did not match their accessible name were fixed (the attendance register's day and employee buttons, the payslip PDF buttons), links inside text are underlined, and the small weekday labels in the register no longer fade below the contrast limit.
+- Already in place and now locked in by tests: labelled form fields, focus trapping and focus return in dialogs (Radix), a visible focus ring in both themes, text alternatives for every chart (a data table next to it), the stacked-card tables on phones, and reduced-motion support.
+
+Performance and SEO:
+
+- **Pages are loaded on demand.** Every screen is its own small download, started in parallel with the "who is signed in?" request. The first download shrank from 796 KB (235 KB compressed) to 196 KB (64 KB) plus a 258 KB (82 KB) React file that rarely changes, so returning visitors keep it cached across releases. The PDF and chart libraries were already loaded on demand.
+- **Fonts are bundled** (Inter and Playfair Display, variable fonts, via the `@fontsource-variable` packages) instead of loaded from Google Fonts: no render-blocking request to another site, no third-party cache warning, and a tighter Content-Security-Policy (the Google hosts were removed from `vercel.json` and the Docker nginx headers). The two Latin font files are preloaded.
+- A new browser no longer asks the server "who am I?" when it has never signed in. That removes a pointless `401` (and the console error), and the sign-in page now appears at once even while the free Render server is waking up. A small marker in the browser's local storage (not the session, not a secret) remembers that someone signed in before. One side effect: people who were already signed in when this was released see the sign-in page once.
+- Logo images have their size set (no layout shift), the sign-in logo is loaded with high priority, `robots.txt` was added (the SPA fallback used to answer with the app's HTML, which Lighthouse flags as an invalid robots file), the theme colour follows light and dark mode, and a `<noscript>` message was added.
+- Caching: `client/vercel.json` now marks `/assets/*` (content-hashed files) as cacheable for a year and `immutable`, and the Docker nginx config already did. The existing security headers were kept, and only tightened.
+
+### Automated checks that keep it fixed
+
+`e2e/tests/a11y.spec.js` runs axe (WCAG 2.0, 2.1 and 2.2 level A and AA rules plus axe's best practices) in light and dark mode on the sign-in, register and not-found pages, every administrator page with data on screen (including a locked run and each leave tab), all five portal pages, an open dialog and an open drop-down list. It also checks the skip link, page titles, focus after navigating, focus trapping and return in dialogs, the visible focus ring, one `h1` and one `main` per page, and reduced motion. It runs with the rest of the end-to-end suite (`cd e2e && npm test`, or only these with `npm run test:a11y`) and in CI.
+
+### Limits
+
+Automated tools cannot find every accessibility problem (commonly quoted figures are between a third and a half), so a perfect score is not proof that the app is easy to use with assistive technology. What was **not** done: a manual test with a screen reader (VoiceOver, NVDA), a keyboard-only pass on every dialog, text-zoom and high-contrast checks, and the PDF payslips (they are generated with jsPDF and are not tagged PDFs, so a screen reader cannot read them in a meaningful order). The Swagger page (`/api/docs`) is third-party UI and was not audited. The drop-down list scan skips one rule ("content must sit in a landmark") because pop-up lists are drawn outside the page landmarks by design.
+
 ## Testing
 
 There are three layers. Each one runs without Supabase, secrets or the internet.
@@ -663,14 +732,14 @@ There are three layers. Each one runs without Supabase, secrets or the internet.
 | Layer | Where | Command | Tests |
 |---|---|---|---|
 | Server unit and API tests | `server/` | `npm test` | 577 |
-| Client helper tests | `client/` | `npm test` | 95 |
-| End-to-end browser tests (Playwright) | `e2e/` | `npm test` | 41 |
+| Client helper tests | `client/` | `npm test` | 103 |
+| End-to-end browser tests (Playwright), including 17 accessibility checks | `e2e/` | `npm test` | 58 |
 
-Counts are from the last run on 8 December 2026; the numbers will grow as tests are added.
+Counts are from the last run on 9 December 2026; the numbers will grow as tests are added.
 
 ```bash
 cd server && npm test     # payroll maths, tax rules, security helpers, role table, every API route, API docs vs real routes
-cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal, sign-in security)
+cd client && npm test     # helper tests (validation, CSV, charts, lists, payroll runs, portal, sign-in security, page titles)
 cd e2e && npm test        # a real browser against the real app (see below)
 ```
 
@@ -714,7 +783,7 @@ npm run test:ui        # Playwright's interactive runner
 npm run report         # open the HTML report of the last run
 ```
 
-Journeys covered: sign in and out, wrong password, protected pages; HR restrictions (no audit log, users page or tax rule edits, cannot lock a run, and the server refuses it too); the read-only demo; adding, searching, editing and deactivating employees; running payroll for a month, deleting a draft, locking a run and checking it can never change, downloading a payslip PDF; a leave request made by an employee, approved or rejected by staff and seen again by the employee; the employee portal (only own payslips, only locked months, no admin pages); inviting a user with a temporary password and forcing a new one; and two-factor sign-in with an authenticator code and a one-time backup code.
+Journeys covered (plus the accessibility checks described in [Accessibility and performance](#accessibility-and-performance)): sign in and out, wrong password, protected pages; HR restrictions (no audit log, users page or tax rule edits, cannot lock a run, and the server refuses it too); the read-only demo; adding, searching, editing and deactivating employees; running payroll for a month, deleting a draft, locking a run and checking it can never change, downloading a payslip PDF; a leave request made by an employee, approved or rejected by staff and seen again by the employee; the employee portal (only own payslips, only locked months, no admin pages); inviting a user with a temporary password and forcing a new one; and two-factor sign-in with an authenticator code and a one-time backup code.
 
 What this does not prove: the tests never touch a real Supabase project, so the SQL migrations, row-level security and the Render and Vercel setup are not exercised. Use the live site (or a staging Supabase project) for that.
 
@@ -802,7 +871,7 @@ To use your own logo and name:
 Payroll-Pro/
 ├── client/                      React + Vite app
 │   ├── Dockerfile, docker/      image build and nginx config (serves the app, forwards /api)
-│   ├── public/                  logos and static files
+│   ├── public/                  logos, robots.txt and static files
 │   └── src/
 │       ├── pages/               admin pages (+ pages/portal for employees)
 │       ├── components/          layout, charts, leave, audit, import steps, list toolkit, portal, ui primitives
@@ -814,7 +883,8 @@ Payroll-Pro/
 ├── docker/                      smoke-test.sh (builds and checks the Docker demo)
 ├── docker-compose.yml           demo mode: web (nginx) + api (fake in-memory database)
 ├── docker-compose.live.yml      real mode override: uses server/.env and your Supabase
-├── e2e/                         Playwright tests: tests/, harness/ (fake-database API and seed data), support/
+├── e2e/                         Playwright tests: tests/ (incl. a11y.spec.js), harness/ (fake-database API and seed data), support/
+├── lighthouse/                  `npm run lighthouse`: builds the client, serves it and scores 10 pages (results/ is git-ignored)
 ├── server/                      Express API (Dockerfile builds its image)
 │   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js, disable-2fa.js
 │   ├── supabase/migrations/     001 to 010 SQL files

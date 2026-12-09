@@ -1,0 +1,4 @@
+# PayrollPro is a login-protected app. There is nothing here for search engines except the sign-in page.
+User-agent: *
+Allow: /
+Disallow: /api/

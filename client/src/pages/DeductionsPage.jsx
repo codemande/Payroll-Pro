@@ -214,7 +214,7 @@ export default function DeductionsPage() {
                   <div className="select-card-head">
                     {selection && <RowCheckbox checked={selection.isSelected(dt)} onChange={() => selection.toggle(dt)} label={`Select ${dt.name}`} />}
                     <div>
-                      <h3 className="item-card-title">{dt.name}</h3>
+                      <h2 className="item-card-title">{dt.name}</h2>
                       {dt.description && (
                         <p className="item-card-text">{dt.description}</p>
                       )}

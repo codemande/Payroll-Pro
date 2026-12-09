@@ -1,7 +1,9 @@
 /* Payroll runs list and detail */
 .run-link {
   color: var(--foreground);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: hsla(var(--foreground-hsl), 0.35);
+  text-underline-offset: 3px;
 }
 .run-link:hover {
   color: var(--accent-text);

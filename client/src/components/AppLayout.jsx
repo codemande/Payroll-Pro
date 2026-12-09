@@ -24,6 +24,7 @@ import {
 
 import { Button } from "../components/ui/button";
 import ThemeToggle from "./ThemeToggle";
+import { SkipLink, MAIN_ID } from "./PageEffects";
 import { roleLabel, visibleNav, isStaff, mustChangeStaffPassword } from "../lib/permissions";
 import "../styles/layout.css";
 import "../styles/users.css";
@@ -70,6 +71,7 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
 
   return (
     <div className="layout-container">
+      <SkipLink />
       {/* Top bar (phones and tablets) */}
       <header className="mobile-topbar">
         <Button
@@ -84,7 +86,7 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
           <Menu size={20} />
         </Button>
         <Link to={home} className="mobile-topbar-brand">
-          <img src="/payroll-logo-trimmed.svg" alt="" className="mobile-topbar-logo" />
+          <img src="/payroll-logo-trimmed.svg" alt="" className="mobile-topbar-logo" width="30" height="36" />
           <span className="font-display">PayrollPro</span>
         </Link>
         <ThemeToggle className="mobile-topbar-btn" />
@@ -95,7 +97,7 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
       {/* Sidebar (fixed on desktop, slide-in drawer on phones) */}
       <aside id="app-sidebar" className={`sidebar${menuOpen ? " open" : ""}`} aria-label={menuLabel}>
         <div className="sidebar-header">
-          <img src="/payroll-logo-trimmed.svg" alt="" className="sidebar-logo" />
+          <img src="/payroll-logo-trimmed.svg" alt="" className="sidebar-logo" width="30" height="36" />
           <span className="sidebar-logo-text font-display">PayrollPro</span>
           <Button
             variant="ghost"
@@ -155,7 +157,7 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
         </div>
       </aside>
 
-      <main className="main-content">
+      <main id={MAIN_ID} tabIndex={-1} className="main-content">
         {banner}
         {!banner && isReadOnly && (
           <div className="demo-banner" role="status">

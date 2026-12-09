@@ -264,7 +264,7 @@ button.reg-head:hover {
 
 .reg-head small {
   font-size: 0.6875rem;
-  opacity: 0.8;
+  color: var(--muted-foreground);
 }
 
 .reg-off {

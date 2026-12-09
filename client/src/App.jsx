@@ -10,37 +10,101 @@ import { Button } from "./components/ui/button";
 import { ShieldOff } from "lucide-react";
 import { homePathFor } from "./lib/portal";
 import { mustChangeStaffPassword, STAFF_ROLES } from "./lib/permissions";
+import { sessionHint } from "./lib/sessionHint";
 import { toast } from "sonner";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 
 import AppLayout from "./components/AppLayout";
+import PageEffects from "./components/PageEffects";
 import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import DashboardPage from "./pages/DashboardPage";
-import EmployeesPage from "./pages/EmployeesPage";
-import EmployeeDetailPage from "./pages/EmployeeDetailPage";
-import ImportEmployeesPage from "./pages/ImportEmployeesPage";
-import PositionsPage from "./pages/PositionsPage";
-import DeductionsPage from "./pages/DeductionsPage";
-import TaxRulesPage from "./pages/TaxRulesPage";
-import LeavePage from "./pages/LeavePage";
-import AttendancePage from "./pages/AttendancePage";
-import PayrollRunsPage from "./pages/PayrollRunsPage";
-import PayrollRunDetailPage from "./pages/PayrollRunDetailPage";
-import AuditLogPage from "./pages/AuditLogPage";
-import UsersPage from "./pages/UsersPage";
-import AccountPage from "./pages/AccountPage";
-import SecurityPage from "./pages/SecurityPage";
 import EmptyState from "./components/EmptyState";
 import PortalLayout from "./components/portal/PortalLayout";
-import PortalOverviewPage from "./pages/portal/PortalOverviewPage";
-import PortalPayslipsPage from "./pages/portal/PortalPayslipsPage";
-import PortalLeavePage from "./pages/portal/PortalLeavePage";
-import PortalAttendancePage from "./pages/portal/PortalAttendancePage";
-import PortalProfilePage from "./pages/portal/PortalProfilePage";
-import PortalPasswordPage from "./pages/portal/PortalPasswordPage";
-import NotFound from "./pages/NotFound";
 import "./styles/app.css";
+
+// Each page is its own download, fetched when first visited, so the first screen stays small and fast.
+const pageLoaders = {
+  RegisterPage: () => import("./pages/RegisterPage"),
+  DashboardPage: () => import("./pages/DashboardPage"),
+  EmployeesPage: () => import("./pages/EmployeesPage"),
+  EmployeeDetailPage: () => import("./pages/EmployeeDetailPage"),
+  ImportEmployeesPage: () => import("./pages/ImportEmployeesPage"),
+  PositionsPage: () => import("./pages/PositionsPage"),
+  DeductionsPage: () => import("./pages/DeductionsPage"),
+  TaxRulesPage: () => import("./pages/TaxRulesPage"),
+  LeavePage: () => import("./pages/LeavePage"),
+  AttendancePage: () => import("./pages/AttendancePage"),
+  PayrollRunsPage: () => import("./pages/PayrollRunsPage"),
+  PayrollRunDetailPage: () => import("./pages/PayrollRunDetailPage"),
+  AuditLogPage: () => import("./pages/AuditLogPage"),
+  UsersPage: () => import("./pages/UsersPage"),
+  AccountPage: () => import("./pages/AccountPage"),
+  SecurityPage: () => import("./pages/SecurityPage"),
+  PortalOverviewPage: () => import("./pages/portal/PortalOverviewPage"),
+  PortalPayslipsPage: () => import("./pages/portal/PortalPayslipsPage"),
+  PortalLeavePage: () => import("./pages/portal/PortalLeavePage"),
+  PortalAttendancePage: () => import("./pages/portal/PortalAttendancePage"),
+  PortalProfilePage: () => import("./pages/portal/PortalProfilePage"),
+  PortalPasswordPage: () => import("./pages/portal/PortalPasswordPage"),
+  NotFound: () => import("./pages/NotFound"),
+};
+const RegisterPage = lazy(pageLoaders.RegisterPage);
+const DashboardPage = lazy(pageLoaders.DashboardPage);
+const EmployeesPage = lazy(pageLoaders.EmployeesPage);
+const EmployeeDetailPage = lazy(pageLoaders.EmployeeDetailPage);
+const ImportEmployeesPage = lazy(pageLoaders.ImportEmployeesPage);
+const PositionsPage = lazy(pageLoaders.PositionsPage);
+const DeductionsPage = lazy(pageLoaders.DeductionsPage);
+const TaxRulesPage = lazy(pageLoaders.TaxRulesPage);
+const LeavePage = lazy(pageLoaders.LeavePage);
+const AttendancePage = lazy(pageLoaders.AttendancePage);
+const PayrollRunsPage = lazy(pageLoaders.PayrollRunsPage);
+const PayrollRunDetailPage = lazy(pageLoaders.PayrollRunDetailPage);
+const AuditLogPage = lazy(pageLoaders.AuditLogPage);
+const UsersPage = lazy(pageLoaders.UsersPage);
+const AccountPage = lazy(pageLoaders.AccountPage);
+const SecurityPage = lazy(pageLoaders.SecurityPage);
+const PortalOverviewPage = lazy(pageLoaders.PortalOverviewPage);
+const PortalPayslipsPage = lazy(pageLoaders.PortalPayslipsPage);
+const PortalLeavePage = lazy(pageLoaders.PortalLeavePage);
+const PortalAttendancePage = lazy(pageLoaders.PortalAttendancePage);
+const PortalProfilePage = lazy(pageLoaders.PortalProfilePage);
+const PortalPasswordPage = lazy(pageLoaders.PortalPasswordPage);
+const NotFound = lazy(pageLoaders.NotFound);
+
+// Start downloading the page for this address right away, in parallel with the "who is signed in?" request, instead of
+// only after that request has finished. (Same function object as the one lazy() uses, so the page is downloaded once.)
+const PRELOAD_BY_PATH = {
+  "/": "DashboardPage",
+  "/employees": "EmployeesPage",
+  "/employees/import": "ImportEmployeesPage",
+  "/positions": "PositionsPage",
+  "/deductions": "DeductionsPage",
+  "/tax-rules": "TaxRulesPage",
+  "/leave": "LeavePage",
+  "/attendance": "AttendancePage",
+  "/payroll-runs": "PayrollRunsPage",
+  "/audit-log": "AuditLogPage",
+  "/users": "UsersPage",
+  "/account": "AccountPage",
+  "/security": "SecurityPage",
+  "/register": "RegisterPage",
+  "/portal": "PortalOverviewPage",
+  "/portal/payslips": "PortalPayslipsPage",
+  "/portal/leave": "PortalLeavePage",
+  "/portal/attendance": "PortalAttendancePage",
+  "/portal/profile": "PortalProfilePage",
+  "/portal/change-password": "PortalPasswordPage",
+};
+const PRELOAD_BY_PATTERN = [
+  [/^\/employees\/[^/]+\/?$/, "EmployeeDetailPage"],
+  [/^\/payroll-runs\/[^/]+\/?$/, "PayrollRunDetailPage"],
+];
+function preloadPage(pathname) {
+  const clean = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const name = PRELOAD_BY_PATH[clean] || PRELOAD_BY_PATTERN.find(([re]) => re.test(clean))?.[1];
+  if (name) pageLoaders[name]().catch(() => {}); // a failed download is retried by React when the page is rendered
+}
+if (typeof window !== "undefined" && sessionHint.has()) preloadPage(window.location.pathname);
 
 // Do not retry requests the server refused on purpose (retrying a 429 only makes the wait longer)
 const queryClient = new QueryClient({
@@ -92,7 +156,11 @@ function ProtectedRoute({ children, permission, allowTempPassword = false }) {
       </AppLayout>
     );
 
-  return <AppLayout>{children}</AppLayout>;
+  return (
+    <AppLayout>
+      <Suspense fallback={<LoadingState label="Loading page..." />}>{children}</Suspense>
+    </AppLayout>
+  );
 }
 
 // Employee portal pages: employees only. Admins and the demo viewer are sent back to the admin app.
@@ -106,7 +174,11 @@ function PortalRoute({ children, passwordPage = false }) {
   if (mustChangePassword && !passwordPage) return <Navigate to="/portal/change-password" replace />;
   if (!mustChangePassword && passwordPage) return <Navigate to="/portal" replace />;
 
-  return <PortalLayout>{children}</PortalLayout>;
+  return (
+    <PortalLayout>
+      <Suspense fallback={<LoadingState label="Loading page..." />}>{children}</Suspense>
+    </PortalLayout>
+  );
 }
 
 function AppRoutes() {
@@ -115,161 +187,166 @@ function AppRoutes() {
   if (loading) return <LoadingState page label="Loading PayrollPro..." />;
 
   return (
-    <Routes>
-      <Route
-        path="/login"
-        element={user ? <Navigate to={homePathFor(user)} replace /> : <LoginPage />}
-      />
+    <>
+      <PageEffects />
+      <Suspense fallback={<LoadingState page label="Loading PayrollPro..." />}>
+        <Routes>
+          <Route
+            path="/login"
+            element={user ? <Navigate to={homePathFor(user)} replace /> : <LoginPage />}
+          />
 
-      <Route
-        path="/register"
-        element={user ? <Navigate to={homePathFor(user)} replace /> : <RegisterPage />}
-      />
+          <Route
+            path="/register"
+            element={user ? <Navigate to={homePathFor(user)} replace /> : <RegisterPage />}
+          />
 
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <DashboardPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/employees"
-        element={
-          <ProtectedRoute>
-            <EmployeesPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/employees"
+            element={
+              <ProtectedRoute>
+                <EmployeesPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/employees/import"
-        element={
-          <ProtectedRoute permission="write">
-            <ImportEmployeesPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/employees/import"
+            element={
+              <ProtectedRoute permission="write">
+                <ImportEmployeesPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/employees/:id"
-        element={
-          <ProtectedRoute>
-            <EmployeeDetailPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/employees/:id"
+            element={
+              <ProtectedRoute>
+                <EmployeeDetailPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/positions"
-        element={
-          <ProtectedRoute>
-            <PositionsPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/positions"
+            element={
+              <ProtectedRoute>
+                <PositionsPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/deductions"
-        element={
-          <ProtectedRoute>
-            <DeductionsPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/deductions"
+            element={
+              <ProtectedRoute>
+                <DeductionsPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/tax-rules"
-        element={
-          <ProtectedRoute>
-            <TaxRulesPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/tax-rules"
+            element={
+              <ProtectedRoute>
+                <TaxRulesPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/leave"
-        element={
-          <ProtectedRoute>
-            <LeavePage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/leave"
+            element={
+              <ProtectedRoute>
+                <LeavePage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/attendance"
-        element={
-          <ProtectedRoute>
-            <AttendancePage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/attendance"
+            element={
+              <ProtectedRoute>
+                <AttendancePage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/payroll-runs"
-        element={
-          <ProtectedRoute>
-            <PayrollRunsPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/payroll-runs"
+            element={
+              <ProtectedRoute>
+                <PayrollRunsPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/payroll-runs/:id"
-        element={
-          <ProtectedRoute>
-            <PayrollRunDetailPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/payroll-runs/:id"
+            element={
+              <ProtectedRoute>
+                <PayrollRunDetailPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/audit-log"
-        element={
-          <ProtectedRoute permission="viewAuditLog">
-            <AuditLogPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/audit-log"
+            element={
+              <ProtectedRoute permission="viewAuditLog">
+                <AuditLogPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/users"
-        element={
-          <ProtectedRoute permission="manageUsers">
-            <UsersPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/users"
+            element={
+              <ProtectedRoute permission="manageUsers">
+                <UsersPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/account"
-        element={
-          <ProtectedRoute allowTempPassword>
-            <AccountPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/account"
+            element={
+              <ProtectedRoute allowTempPassword>
+                <AccountPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route
-        path="/security"
-        element={
-          <ProtectedRoute>
-            <SecurityPage />
-          </ProtectedRoute>
-        }
-      />
+          <Route
+            path="/security"
+            element={
+              <ProtectedRoute>
+                <SecurityPage />
+              </ProtectedRoute>
+            }
+          />
 
-      <Route path="/portal" element={<PortalRoute><PortalOverviewPage /></PortalRoute>} />
-      <Route path="/portal/payslips" element={<PortalRoute><PortalPayslipsPage /></PortalRoute>} />
-      <Route path="/portal/leave" element={<PortalRoute><PortalLeavePage /></PortalRoute>} />
-      <Route path="/portal/attendance" element={<PortalRoute><PortalAttendancePage /></PortalRoute>} />
-      <Route path="/portal/profile" element={<PortalRoute><PortalProfilePage /></PortalRoute>} />
-      <Route path="/portal/change-password" element={<PortalRoute passwordPage><PortalPasswordPage /></PortalRoute>} />
+          <Route path="/portal" element={<PortalRoute><PortalOverviewPage /></PortalRoute>} />
+          <Route path="/portal/payslips" element={<PortalRoute><PortalPayslipsPage /></PortalRoute>} />
+          <Route path="/portal/leave" element={<PortalRoute><PortalLeavePage /></PortalRoute>} />
+          <Route path="/portal/attendance" element={<PortalRoute><PortalAttendancePage /></PortalRoute>} />
+          <Route path="/portal/profile" element={<PortalRoute><PortalProfilePage /></PortalRoute>} />
+          <Route path="/portal/change-password" element={<PortalRoute passwordPage><PortalPasswordPage /></PortalRoute>} />
 
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
+    </>
   );
 }
 

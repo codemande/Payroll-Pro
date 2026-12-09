@@ -91,7 +91,7 @@ export default function LeaveTypesTab({ addOpen, setAddOpen }) {
               <CardContent className="item-card">
                 <div className="item-card-top">
                   <div>
-                    <h3 className="item-card-title">{t.name}</h3>
+                    <h2 className="item-card-title">{t.name}</h2>
                     <p className="item-card-text">{t.isPaid ? "Paid leave: no effect on pay" : "Unpaid leave: reduces that month's pay"}</p>
                   </div>
                   <span className={`badge ${t.isActive ? "badge-success" : ""}`}>{t.isActive ? "Active" : "Inactive"}</span>

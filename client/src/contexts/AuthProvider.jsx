@@ -3,13 +3,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AuthContext } from "./authContext";
 import * as authService from "../services/authService";
 import { can as userCan, isStaff as userIsStaff } from "../lib/permissions";
+import { sessionHint as hint } from "../lib/sessionHint";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isReadOnly, setIsReadOnly] = useState(false); // read-only "viewer" account (the public demo)
   const [isEmployee, setIsEmployee] = useState(false); // employee self-service portal account
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(hint.has); // nothing to wait for when this browser has never signed in
   const queryClient = useQueryClient();
 
   const fetchUser = async () => {
@@ -19,8 +20,11 @@ export function AuthProvider({ children }) {
       setIsAdmin(data.user?.role === "admin");
       setIsReadOnly(data.user?.role === "viewer");
       setIsEmployee(data.user?.role === "employee");
+      if (data.user) hint.set();
       return data.user || null;
-    } catch {
+    } catch (err) {
+      // Only forget the marker when the server really said "not signed in" (a network error must not sign anyone out)
+      if (err?.response?.status === 401) hint.clear();
       setUser(null);
       setIsAdmin(false);
       setIsReadOnly(false);
@@ -33,6 +37,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     // Initial session check on mount: fetchUser awaits the network before it sets state.
+    if (!hint.has()) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchUser();
   }, []);
@@ -45,6 +50,7 @@ export function AuthProvider({ children }) {
       setIsReadOnly(false);
       setIsEmployee(false);
       queryClient.clear();
+      hint.clear();
     };
     window.addEventListener("auth:expired", onExpired);
     return () => window.removeEventListener("auth:expired", onExpired);
@@ -118,6 +124,7 @@ export function AuthProvider({ children }) {
   const signOut = async () => {
     try {
       await authService.logout();
+      hint.clear();
       setUser(null);
       setIsAdmin(false);
       setIsReadOnly(false);

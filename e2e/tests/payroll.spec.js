@@ -98,7 +98,7 @@ test.describe("payroll runs", () => {
 
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: "Download payslip for Ben Carter" }).click(),
+      page.getByRole("button", { name: "PDF payslip for Ben Carter" }).click(),
     ]);
     expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
   });

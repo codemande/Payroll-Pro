@@ -251,9 +251,10 @@ export default function AttendancePage() {
                         const Head = canEdit && keys.length ? "button" : "div";
                         return (
                           <th key={d.date} className={d.working ? "" : "reg-off"} title={d.holiday ? `${fmtDate(d.date)}: public holiday` : fmtDate(d.date)}>
-                            <Head className="reg-head" {...(Head === "button" ? { type: "button", onClick: () => toggle(keys), "aria-label": `Select ${fmtDate(d.date)} for everyone` } : {})}>
-                              <small>{WEEKDAY_SHORT[d.weekday].slice(0, 2)}</small>
+                            <Head className="reg-head" {...(Head === "button" ? { type: "button", onClick: () => toggle(keys) } : {})}>
+                              <small>{WEEKDAY_SHORT[d.weekday].slice(0, 2)}</small>{" "}
                               <span>{Number(d.date.slice(8))}</span>
+                              {Head === "button" && <span className="sr-only">. Select {fmtDate(d.date)} for everyone</span>}
                             </Head>
                           </th>
                         );
@@ -272,10 +273,11 @@ export default function AttendancePage() {
                       return (
                         <tr key={row.employeeId}>
                           <td className="col-name">
-                            <Name className="reg-name" {...(Name === "button" ? { type: "button", onClick: () => toggle(keys), "aria-label": `Select all days for ${row.name}` } : {})}>
+                            <Name className="reg-name" {...(Name === "button" ? { type: "button", onClick: () => toggle(keys) } : {})}>
                               <span className="cell-main">{row.name}</span>
                               <span className="cell-sub">#{row.employeeNumber}</span>
                               {impact && <span className="att-impact">{impact}</span>}
+                              {Name === "button" && <span className="sr-only">. Select all days for {row.name}</span>}
                             </Name>
                           </td>
                           {days.map((d) => {

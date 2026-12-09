@@ -198,7 +198,7 @@ export default function PositionsPage() {
               <CardContent className="item-card">
                 <div className="select-card-head">
                   {selection && <RowCheckbox checked={selection.isSelected(pos)} onChange={() => selection.toggle(pos)} label={`Select ${pos.title}`} />}
-                  <h3 className="item-card-title">{pos.title}</h3>
+                  <h2 className="item-card-title">{pos.title}</h2>
                 </div>
                 <p className="item-card-text">
                   {pos.department}

@@ -28,7 +28,11 @@ export default defineConfig({
     video: "off",
     acceptDownloads: true,
     // Optional: use a Chrome/Chromium you already have instead of the one `playwright install` downloads
-    launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {},
+    launchOptions: {
+      ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
+      // Only for locked-down containers (running as root): PW_NO_SANDBOX=1
+      ...(process.env.PW_NO_SANDBOX ? { args: ["--no-sandbox"] } : {}),
+    },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } }],
   webServer: [
