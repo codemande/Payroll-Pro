@@ -3,6 +3,7 @@ import { register, login, verifyTwoFactorLogin, demoLogin, demoEmployeeLogin, ge
 import { staffSecurityAccess, status as twoFactorStatus, setup as twoFactorSetup, enable as twoFactorEnable, disable as twoFactorDisable, regenerateBackupCodes } from "../controllers/twoFactorController.js";
 import { loginLimiter, loginAccountLimiter, demoLimiter, registerLimiter, passwordLimiter, mfaVerifyLimiter, mfaManageLimiter } from "../utils/rateLimit.js";
 import authMiddleware from "../middleware/authMiddleware.js";
+import companyContext from "../middleware/company.js";
 import { adminOnly } from "../middleware/access.js";
 import User from "../models/User.model.js";
 
@@ -16,7 +17,7 @@ const bootstrapOrAdmin = async (req, res, next) => {
   } catch (error) {
     return res.status(500).json({ message: "Server error" });
   }
-  authMiddleware(req, res, (err) => (err ? next(err) : adminOnly(req, res, next)));
+  authMiddleware(req, res, (err) => (err ? next(err) : companyContext(req, res, (err2) => (err2 ? next(err2) : adminOnly(req, res, next)))));
 };
 
 router.post("/register", registerLimiter, bootstrapOrAdmin, register);

@@ -168,6 +168,7 @@ export default function UsersPage() {
               onInvited={(res) => {
                 setInviteOpen(false);
                 refresh();
+                if (res.existingLogin) return toast.success(`${res.user.fullName || res.user.email} already had a login: they now also have access to this company. Nothing else changed for them.`);
                 toast.success(`${res.user.fullName || res.user.email} invited`);
                 setSecret({ email: res.user.email, name: res.user.fullName, password: res.temporaryPassword, invited: true });
               }}

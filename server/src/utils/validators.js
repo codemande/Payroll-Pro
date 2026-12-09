@@ -1,3 +1,7 @@
+import { currentCompany } from "../config/companyContext.js";
+
+const currentDecimals = () => currentCompany()?.decimals ?? 2;
+
 // Small hand-written request validator (no dependency). Every failure becomes a readable message
 // that the client shows as-is in a toast.
 
@@ -9,7 +13,7 @@ const NUMBER_RE = /^-?\d+(\.\d+)?$/;
 export const MONEY_MAX = 999999999999.99; // numeric(14,2)
 
 const isEmpty = (v) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
-const decimals = (n) => (String(n).split(".")[1] || "").length;
+const decimalPlaces = (n) => (String(n).split(".")[1] || "").length;
 
 // Each rule: { type, label, required?, nullable? (empty clears the value), min?, max?, maxDecimals?, integer?, email?, oneOf?, dateOnly? }
 // Returns { value: {...cleaned} } or { error: "message" }. partial = update: only validate fields that are present.
@@ -53,8 +57,10 @@ export const validate = (body, rules, { partial = false } = {}) => {
         if (rule.min !== undefined && n < rule.min) return { error: `${label} must be ${rule.min} or more` };
         if (rule.max !== undefined && n > rule.max) return { error: `${label} must be ${rule.max} or less` };
         if (rule.integer && !Number.isInteger(n)) return { error: `${label} must be a whole number` };
-        if (rule.maxDecimals !== undefined && decimals(n) > rule.maxDecimals) {
-          return { error: `${label} can have at most ${rule.maxDecimals} decimal places` };
+        // currency amounts allow as many decimals as the company's currency has (JPY 0, USD 2, KWD 3)
+        const maxDecimals = rule.currency ? currentDecimals() : rule.maxDecimals;
+        if (maxDecimals !== undefined && decimalPlaces(n) > maxDecimals) {
+          return { error: maxDecimals === 0 ? `${label} must be a whole number (this company's currency has no decimals)` : `${label} can have at most ${maxDecimals} decimal places` };
         }
         value[field] = n;
         break;

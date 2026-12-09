@@ -1,8 +1,11 @@
 // Pure payroll-run maths (no database): turns employees + deductions into the snapshot lines of a run.
 // It reuses computePayroll, so a run's numbers are exactly what the live payslip would show.
-import { computePayroll, monthBounds, toCentsAmount } from "./payrollMath.js";
+import { computePayroll, monthBounds, toCentsAmount, fromCentsAmount } from "./payrollMath.js";
 import { salaryInMonth } from "./payrollOverview.js";
 import { snapshotRules } from "./taxRules.js";
+import { currencyDecimals } from "./currency.js";
+
+const decimalsOf = (currency) => (currency ? currencyDecimals(currency) : 2);
 
 export const PERIOD_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
@@ -16,12 +19,11 @@ export const parseRunPeriod = (period, now = new Date()) => {
   return { value };
 };
 
-const fromCents = (c) => c / 100;
 
 // employees: all employees. deductions: active employee deductions. salaryHistory: all salary records.
 // Returns { lines, totals, skippedInactive, skippedNotHired }.
 // rules: the tax rule set in force for the month (or null). It is saved on the run so the run keeps its own copy.
-export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [], asOf, monthsPerYear, attendanceLookup, rules = null }) => {
+export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [], asOf, monthsPerYear, attendanceLookup, rules = null, decimals = 2 }) => {
   const { end } = monthBounds(asOf);
   const period = asOf.toISOString().slice(0, 7);
 
@@ -58,6 +60,7 @@ export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [
       monthsPerYear,
       attendance: attendanceLookup?.(e.id, period),
       rules,
+      decimals,
     });
     lines.push({
       employeeId: e.id,
@@ -83,12 +86,12 @@ export const buildRunSnapshot = ({ employees, deductions = [], salaryHistory = [
     });
   }
 
-  return { lines, totals: sumLines(lines), skippedInactive, skippedNotHired, rules: snapshotRules(rules) };
+  return { lines, totals: sumLines(lines, decimals), skippedInactive, skippedNotHired, rules: snapshotRules(rules) };
 };
 
 // Exact totals (summed in cents).
-export const sumLines = (lines) => {
-  const sum = (key) => fromCents(lines.reduce((t, l) => t + toCentsAmount(l[key] ?? 0), 0));
+export const sumLines = (lines, decimals = 2) => {
+  const sum = (key) => fromCentsAmount(lines.reduce((t, l) => t + toCentsAmount(l[key] ?? 0, decimals), 0), decimals);
   return { gross: sum("gross"), tax: sum("tax"), totalDeductions: sum("totalDeductions"), net: sum("net"), attendanceDeduction: sum("attendanceDeduction"), employer: sum("employerTotal") };
 };
 
@@ -96,13 +99,16 @@ export const sumLines = (lines) => {
 // shows a locked payslip with the same code as a live one.
 export const lineToPayroll = (run, line) => {
   const mpy = run.monthsPerYear;
-  const cents = (v) => toCentsAmount(v);
+  const decimals = decimalsOf(run.currency);
+  const fromCents = (c) => fromCentsAmount(c, decimals);
+  const cents = (v) => toCentsAmount(v, decimals);
   const yearly = (v) => fromCents(cents(v) * mpy);
   const { start, end } = monthBounds(new Date(Date.UTC(Number(run.period.slice(0, 4)), Number(run.period.slice(5, 7)) - 1, 15)));
   return {
     source: "locked",
     runId: run.id,
     runStatus: run.status,
+    currency: run.currency ?? null,
     lockedAt: run.lockedAt,
     period: { start: start.toISOString(), end: end.toISOString() },
     monthsPerYear: mpy,

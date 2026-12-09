@@ -1,4 +1,5 @@
 import { supabase, unwrap, isUuid, fetchAll } from "../config/db.js";
+import { currentCompany } from "../config/companyContext.js";
 
 const num = (v) => (v === null || v === undefined ? v : Number(v));
 
@@ -9,6 +10,9 @@ const toRun = (r) =>
     period: r.period,
     status: r.status,
     monthsPerYear: r.months_per_year,
+    // the currency the figures are in, and (once locked) the exchange rates saved with the run: { NGN: 1540 }
+    currency: r.currency ?? currentCompany()?.currency ?? "USD",
+    fxRates: r.fx_rates ?? null,
     employeeCount: r.employee_count,
     totals: {
       gross: num(r.total_gross),
@@ -175,6 +179,7 @@ const PayrollRun = {
   async create({ period, snapshot, monthsPerYear, user }) {
     const row = {
       ...runRow(period, "draft", { ...snapshot, employeeCount: snapshot.lines.length, monthsPerYear }),
+      currency: currentCompany()?.currency ?? "USD",
       created_by: user?.id ?? null,
       created_by_email: user?.email ?? null,
     };
@@ -207,7 +212,8 @@ const PayrollRun = {
   },
 
   // draft -> locked. Returns null when the run is missing or not a draft.
-  async lock(id, user) {
+  // fxRates: the company's exchange rates at this moment, copied onto the run for good ({ NGN: 1540 } or null).
+  async lock(id, user, fxRates = null) {
     if (!isUuid(id)) return null;
     const row = unwrap(
       await supabase
@@ -217,6 +223,7 @@ const PayrollRun = {
           locked_at: new Date().toISOString(),
           locked_by: user?.id ?? null,
           locked_by_email: user?.email ?? null,
+          fx_rates: fxRates && Object.keys(fxRates).length ? fxRates : null,
         })
         .eq("id", id)
         .eq("status", "draft")

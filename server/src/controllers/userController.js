@@ -59,8 +59,24 @@ export const inviteUser = async (req, res) => {
     if (parsed.error) return res.status(400).json({ message: parsed.error });
     const { fullName, email, role } = parsed.value;
 
-    if (await User.findByEmail(email)) {
-      return res.status(409).json({ message: "That email is already used by another login. Use a different email.", code: "EMAIL_TAKEN" });
+    const existing = await User.findByEmail(email);
+    if (existing) {
+      // A login that already exists can be added to THIS company (one login, several companies). Not the demo logins,
+      // not employee portal logins, and not someone who is already here.
+      const roleHere = await Role.roleOf(existing.id);
+      const everywhere = await Role.membershipsOf(existing.id);
+      if (roleHere || email === DEMO_EMAIL || everywhere.some((m) => !STAFF_ROLES.includes(m.role)) || !everywhere.length) {
+        return res.status(409).json({ message: "That email is already used by another login. Use a different email.", code: "EMAIL_TAKEN" });
+      }
+      await Role.create({ userId: existing.id, role });
+      const profile = await Profile.findByUser(existing.id);
+      await recordAudit(req, {
+        action: "user.invite", entityType: "user", entityId: existing.id, entityLabel: existing.email,
+        summary: `Added the existing login ${existing.email} to this company as ${roleName(role)}`,
+        changes: { email: { to: existing.email }, role: { to: role } }, metadata: { existingLogin: true },
+      });
+      const fresh = (await StaffAccount.list()).find((u) => u.id === existing.id);
+      return noStore(res).status(201).json({ user: present(fresh ?? { id: existing.id, email: existing.email, fullName: profile?.fullName ?? fullName, role, isActive: true, mustChangePassword: false }, req.user.id), existingLogin: true });
     }
 
     const inviter = await User.findById(req.user.id);
@@ -91,17 +107,13 @@ export const inviteUser = async (req, res) => {
 
 // Loads the staff login named in the URL, or answers the request and returns null.
 const loadTarget = async (req, res) => {
-  const user = await User.findById(req.params.id);
-  const role = user ? await Role.roleOf(user.id) : null;
-  if (!user || !STAFF_ROLES.includes(role)) {
+  // Only logins that belong to the CURRENT company can be found here (the list is scoped by the roles table).
+  const member = (await StaffAccount.list()).find((u) => u.id === req.params.id);
+  if (!member) {
     res.status(404).json({ message: "No staff login with that id." });
     return null;
   }
-  const [profile, staff] = await Promise.all([Profile.findByUser(user.id), StaffAccount.findByUser(user.id)]);
-  return {
-    id: user.id, email: user.email, role, fullName: profile?.fullName ?? null,
-    isActive: staff ? staff.isActive : true, mustChangePassword: staff ? staff.mustChangePassword : false,
-  };
+  return { id: member.id, email: member.email, role: member.role, fullName: member.fullName ?? null, isActive: member.isActive, mustChangePassword: member.mustChangePassword };
 };
 
 const refuseIfProtected = (req, res, target, what) => {
@@ -139,7 +151,11 @@ export const updateUser = async (req, res) => {
 
     try {
       if (changesRole) await Role.setStaffRole(target.id, role);
-      if (changesActive) await StaffAccount.upsert(target.id, { isActive });
+      if (changesActive) {
+        await Role.setActive(target.id, isActive); // in THIS company only
+        const legacy = await StaffAccount.findByUser(target.id);
+        if (legacy && !legacy.isActive) await StaffAccount.upsert(target.id, { isActive: true }); // clears an old whole-login switch, so the company switch is the one that counts
+      }
     } catch (error) {
       if (error?.code === "P0001") return lastAdminReply(res); // the database guard (two admins acting at the same moment)
       throw error;

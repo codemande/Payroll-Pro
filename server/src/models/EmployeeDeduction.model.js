@@ -1,4 +1,4 @@
-import { supabase, unwrap, fetchAll } from "../config/db.js";
+import { supabase, unwrap, fetchAll, assertOwned } from "../config/db.js";
 import { toDeductionType } from "./DeductionType.model.js";
 
 const SELECT = "*, deduction_type:deduction_types(*)";
@@ -19,6 +19,8 @@ const toEmployeeDeduction = (r) =>
 
 const EmployeeDeduction = {
   async create({ employeeId, deductionType, percentage, startDate, endDate }) {
+    await assertOwned("employees", employeeId, "That employee");
+    await assertOwned("deduction_types", deductionType, "That deduction type");
     const row = { employee_id: employeeId, deduction_type_id: deductionType, percentage: Number(percentage) };
     if (startDate) row.start_date = startDate;
     if (endDate) row.end_date = endDate;

@@ -224,7 +224,9 @@ test("the database layer also refuses to change a locked run (defence in depth)"
   await call("POST", `/api/payroll/runs/${run.id}/lock`, { as: ADMIN });
   const { default: PayrollRun } = await import("./models/PayrollRun.model.js");
   // The model refuses too (returns null for a non-draft), and a raw write to the database is rejected by the trigger.
-  assert.equal(await PayrollRun.recalculate(run.id, { snapshot: { lines: [], totals: {} }, monthsPerYear: 13 }), null);
+  const { runWithCompany } = await import("./config/companyContext.js");
+  const { DEFAULT_COMPANY_ID } = await import("./testSupport/fakeSupabase.js");
+  assert.equal(await runWithCompany(DEFAULT_COMPANY_ID, () => PayrollRun.recalculate(run.id, { snapshot: { lines: [], totals: {} }, monthsPerYear: 13 })), null);
   const patch = await fetch("https://test.supabase.co/rest/v1/payroll_run_lines?run_id=eq." + run.id, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },

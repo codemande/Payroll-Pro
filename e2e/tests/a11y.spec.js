@@ -25,10 +25,11 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("the administrator pages", async ({ page, db }) => {
+      test.setTimeout(90_000); // 17 pages, each scanned with axe
       const run = await db.lockRun(period(1));
       await signIn(page, ACCOUNTS.admin);
       await loaded(page);
-      const paths = ["/", "/employees", `/employees/${EMPLOYEE_ID}`, "/employees/import", "/positions", "/deductions", "/tax-rules", "/leave", "/attendance", "/payroll-runs", `/payroll-runs/${run.id}`, "/audit-log", "/users", "/account", "/security", "/notifications"];
+      const paths = ["/", "/employees", `/employees/${EMPLOYEE_ID}`, "/employees/import", "/positions", "/deductions", "/tax-rules", "/leave", "/attendance", "/payroll-runs", `/payroll-runs/${run.id}`, "/audit-log", "/users", "/companies", "/account", "/security", "/notifications"];
       for (const path of paths) {
         await page.goto(path);
         await loaded(page);

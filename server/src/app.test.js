@@ -17,6 +17,7 @@ const ADMIN_ID = "22222222-2222-2222-2222-222222222222";
 const NOBODY_ID = "33333333-3333-3333-3333-333333333333";
 const EMPTY = "00000000-0000-0000-0000-000000000000";
 const ROLES = { [VIEWER_ID]: "viewer", [ADMIN_ID]: "admin" };
+const COMPANY = { id: "c0c0c0c0-0000-4000-8000-000000000001", name: "Company 1", currency: "USD", locale: "en-US", is_active: true };
 const realFetch = globalThis.fetch;
 const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 globalThis.fetch = async (input, init) => {
@@ -25,7 +26,10 @@ globalThis.fetch = async (input, init) => {
   if (url.includes("/rest/v1/roles")) {
     const m = /user_id=eq\.([0-9a-f-]+)/.exec(url);
     const role = m && ROLES[m[1]];
-    return json(role ? [{ role, id: m[1] }] : []);
+    return json(role ? [{ role, id: m[1], company_id: COMPANY.id }] : []);
+  }
+  if (url.includes("/rest/v1/companies")) {
+    return json([COMPANY]);
   }
   if (url.includes("/rest/v1/users")) {
     // the demo email belongs to the viewer; any other user lookup finds the admin

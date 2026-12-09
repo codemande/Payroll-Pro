@@ -2,12 +2,15 @@
 // built on the server from the stored line of a LOCKED payroll run. No dependencies (see pdf.js).
 import { PdfDocument, wrap } from "./pdf.js";
 import { companyName } from "./config.js";
+import { formatMoneyPdf, currencyDecimals } from "../utils/currency.js";
+import { currentCompany } from "../config/companyContext.js";
 
 const NAVY = [13, 26, 51];
 const GOLD = [245, 166, 35];
 const GREY = [110, 110, 110];
 
-export const money = (v) => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Amounts are written in the run's currency (see utils/currency.js): "$1,234.50", "¥1,235", "NGN 1,234.50"
+export const money = (v, currency = "USD", locale = "en-US") => formatMoneyPdf(v, currency, locale);
 export const monthLabel = (period) => {
   const [y, m] = period.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -37,6 +40,10 @@ export const payslipFileName = (line, period) => `payslip-${String(`${line.emplo
 // run: the locked run (period, rules, lockedAt). line: one stored payroll line. Returns a Buffer.
 export const buildPayslipPdf = ({ run, line, company = companyName() }) => {
   const doc = new PdfDocument().addPage();
+  const currency = run.currency || currentCompany()?.currency || "USD";
+  const locale = currentCompany()?.locale || "en-US";
+  const money = (v) => formatMoneyPdf(v, currency, locale);
+  const scale = 10 ** currencyDecimals(currency);
   const left = 50;
   const right = 545;
   const width = right - left;
@@ -83,7 +90,7 @@ export const buildPayslipPdf = ({ run, line, company = companyName() }) => {
   section("Earnings");
   if (attendanceDeduction > 0) {
     const days = Number(line.unpaidLeaveDays || 0) + Number(line.absentDays || 0);
-    row("Basic salary", Math.round((Number(line.gross) + attendanceDeduction) * 100) / 100);
+    row("Basic salary", Math.round((Number(line.gross) + attendanceDeduction) * scale) / scale);
     row("Unpaid leave / absence deduction", attendanceDeduction, { negative: true });
     const note = `${days} ${days === 1 ? "day" : "days"} (${line.unpaidLeaveDays || 0} unpaid leave, ${line.absentDays || 0} absent) x ${money(line.dailyRate)} daily rate (salary / ${line.workingDays || 0} working days)`;
     for (const part of wrap(note, 8.5, width - 20)) {

@@ -12,13 +12,16 @@
 //
 // Money is worked out in integer cents so every payslip adds up exactly.
 
+import { currentCompany } from "../config/companyContext.js";
+
 export const TAX_METHODS = ["none", "employee_rate", "flat", "progressive"];
 export const CONTRIBUTION_TYPES = ["percentage", "fixed"];
 export const MAX_BRACKETS = 20;
 export const MAX_CONTRIBUTIONS = 20;
 const MONEY_MAX = 999999999999.99;
 
-const toCents = (v) => Math.round(Number(v || 0) * 100);
+// `decimals` = the currency's decimals (2 for USD / NGN, 0 for JPY): the "cents" below are 1/10^decimals of a unit.
+const toCents = (v, decimals = 2) => Math.round(Number(v || 0) * 10 ** decimals);
 const percentOf = (cents, pct) => Math.round((cents * Math.round(Number(pct || 0) * 100)) / 10000);
 const decimals = (n) => (String(n).split(".")[1] || "").length;
 
@@ -38,7 +41,7 @@ const num = (raw, label, { min = 0, max = MONEY_MAX, maxDecimals = 2, nullable =
 
 // Validates and cleans a rule set from a request body. partial = update: only fields present are checked,
 // but the final combination is checked by the caller with validateRuleSet on the merged object.
-export const validateRuleSet = (body) => {
+export const validateRuleSet = (body, { decimals = currentCompany()?.decimals ?? 2 } = {}) => {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return { error: "Request body must be a JSON object" };
 
   const name = typeof body.name === "string" ? body.name.trim() : "";
@@ -59,9 +62,10 @@ export const validateRuleSet = (body) => {
   const taxMethod = body.taxMethod ?? "none";
   if (!TAX_METHODS.includes(taxMethod)) return { error: `Tax method must be one of: ${TAX_METHODS.join(", ")}` };
 
-  const flat = num(body.flatRate ?? 0, "Flat rate", { max: 100 });
+  const flat = num(body.flatRate ?? 0, "Flat rate", { max: 100 }); // a percentage: always up to 2 decimals
+  const money = { maxDecimals: decimals };
   if (flat.error) return flat;
-  const allowance = num(body.annualAllowance ?? 0, "Tax-free allowance");
+  const allowance = num(body.annualAllowance ?? 0, "Tax-free allowance", money);
   if (allowance.error) return allowance;
 
   // ----- brackets -----
@@ -73,11 +77,11 @@ export const validateRuleSet = (body) => {
     for (let i = 0; i < body.brackets.length; i++) {
       const b = body.brackets[i] || {};
       const where = `Tax band ${i + 1}`;
-      const from = num(b.from ?? prevTo, `${where}: from`);
+      const from = num(b.from ?? prevTo, `${where}: from`, money);
       if (from.error) return from;
       if (from.value !== prevTo) return { error: `${where} must start where band ${i} ends (${prevTo}), with no gap or overlap` };
       const last = i === body.brackets.length - 1;
-      const to = num(b.to, `${where}: up to`, { nullable: true });
+      const to = num(b.to, `${where}: up to`, { nullable: true, ...money });
       if (to.error) return to;
       if (last && to.value !== null) return { error: "The last tax band must have no upper limit (\"and above\")" };
       if (!last && to.value === null) return { error: `${where} needs an upper limit (only the last band is open-ended)` };
@@ -105,12 +109,12 @@ export const validateRuleSet = (body) => {
     seen.add(cname.toLowerCase());
     const type = c.type ?? "percentage";
     if (!CONTRIBUTION_TYPES.includes(type)) return { error: `${where}: type must be percentage or fixed` };
-    const limit = type === "percentage" ? { max: 100 } : {};
+    const limit = type === "percentage" ? { max: 100 } : money;
     const emp = num(c.employeeValue ?? 0, `${cname}: employee share`, limit);
     if (emp.error) return emp;
     const er = num(c.employerValue ?? 0, `${cname}: employer share`, limit);
     if (er.error) return er;
-    const cap = num(c.baseCap, `${cname}: monthly cap`, { nullable: true, min: 0.01 });
+    const cap = num(c.baseCap, `${cname}: monthly cap`, { nullable: true, min: decimals === 0 ? 1 : 0.01, ...money });
     if (cap.error) return cap;
     if (type === "fixed" && cap.value !== null) return { error: `${cname}: a monthly cap only applies to percentage deductions` };
     if (c.reducesTaxableIncome !== undefined && typeof c.reducesTaxableIncome !== "boolean") {
@@ -160,15 +164,15 @@ export const resolveRules = (ruleSets, asOf) => {
 
 // Statutory deductions for one month of gross pay (cents). Returns the employee lines (deducted from pay),
 // the employer lines (an extra cost, not deducted) and the part of the employee share that reduces taxable income.
-export const computeContributions = (grossCents, rules) => {
+export const computeContributions = (grossCents, rules, decimals = 2) => {
   const employee = [];
   const employer = [];
   let relief = 0;
   for (const c of rules?.contributions || []) {
-    const base = c.type === "percentage" && c.baseCap != null ? Math.min(grossCents, toCents(c.baseCap)) : grossCents;
+    const base = c.type === "percentage" && c.baseCap != null ? Math.min(grossCents, toCents(c.baseCap, decimals)) : grossCents;
     const amount = (value) => {
       if (grossCents <= 0) return 0;
-      return c.type === "percentage" ? percentOf(base, value) : toCents(value);
+      return c.type === "percentage" ? percentOf(base, value) : toCents(value, decimals);
     };
     const e = Math.min(amount(c.employeeValue), Math.max(grossCents, 0)); // never more than the pay itself
     const r = amount(c.employerValue);
@@ -181,26 +185,26 @@ export const computeContributions = (grossCents, rules) => {
 
 // Income tax for one month (cents) from the monthly taxable income. Annual figures are monthly x monthsPerYear,
 // the tax is worked out on the year and split back into months.
-export const computeIncomeTax = ({ taxableCents, monthsPerYear, rules, employeeRate = 0 }) => {
+export const computeIncomeTax = ({ taxableCents, monthsPerYear, rules, employeeRate = 0, decimals = 2 }) => {
   const method = rules ? rules.taxMethod : "employee_rate";
   const base = { method, taxableMonthly: taxableCents, annualTaxable: 0, annualTax: 0, cents: 0 };
   if (method === "none" || taxableCents <= 0) return base;
   if (method === "employee_rate") return { ...base, cents: percentOf(taxableCents, employeeRate), rate: Number(employeeRate) };
   if (method === "flat") base.rate = Number(rules.flatRate);
 
-  const annualTaxable = Math.max(0, taxableCents * monthsPerYear - toCents(rules.annualAllowance));
+  const annualTaxable = Math.max(0, taxableCents * monthsPerYear - toCents(rules.annualAllowance, decimals));
   let annualTax = 0;
   const bands = [];
   if (method === "flat") {
     annualTax = percentOf(annualTaxable, rules.flatRate);
   } else {
     for (const b of rules.brackets) {
-      const from = toCents(b.from);
-      const top = b.to === null || b.to === undefined ? Infinity : toCents(b.to);
+      const from = toCents(b.from, decimals);
+      const top = b.to === null || b.to === undefined ? Infinity : toCents(b.to, decimals);
       const portion = Math.max(0, Math.min(annualTaxable, top) - from);
       const amount = percentOf(portion, b.rate);
       annualTax += amount;
-      if (portion > 0) bands.push({ from: b.from, to: b.to ?? null, rate: Number(b.rate), taxed: portion / 100, tax: amount / 100 });
+      if (portion > 0) bands.push({ from: b.from, to: b.to ?? null, rate: Number(b.rate), taxed: portion / 10 ** decimals, tax: amount / 10 ** decimals });
     }
   }
   return { ...base, method, annualTaxable, annualTax, cents: Math.round(annualTax / monthsPerYear), bands };

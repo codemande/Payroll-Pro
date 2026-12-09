@@ -714,6 +714,64 @@ route("/notifications/{id}/read", "post", "notificationsWrite", {
   params: [idParam("Notification")], responses: ok("The notification, with the new unread count", { allOf: [ref("Notification"), obj({ unread: { type: "integer" } })] }),
 });
 
+// ---- Companies
+route("/companies", "get", "signedIn", {
+  tag: "Companies", operationId: "listCompanies", summary: "My companies",
+  description: "Every company this login belongs to, with its role there. Does not need `X-Company-Id`.",
+  responses: ok("The companies", obj({ companies: arrayOf(ref("Company")) }, ["companies"])),
+});
+route("/companies", "post", "signedIn", {
+  tag: "Companies", operationId: "createCompany", summary: "Create a company",
+  description: "Only an administrator (of any company) can start another one; the creator becomes its administrator. The company gets the starter leave types. 403 ADMIN_REQUIRED, or DEMO_READ_ONLY for the demo viewer.",
+  body: jsonBody(ref("CompanyInput")), responses: ok("Created", obj({ company: ref("Company") }, ["company"]), "201"), rateLimited: true, errors: [403],
+});
+route("/companies/currencies", "get", "signedIn", {
+  tag: "Companies", operationId: "listCurrencies", summary: "Supported currencies",
+  description: "Every ISO 4217 code the server accepts, with its number of decimals (JPY 0, USD 2, ...).",
+  responses: ok("The currencies", obj({ currencies: arrayOf(obj({ code: str({ example: "NGN" }), decimals: { type: "integer", example: 2 } }, ["code", "decimals"])) }, ["currencies"])),
+});
+route("/companies/overview", "get", "signedIn", {
+  tag: "Companies", operationId: "companiesOverview", summary: "All-companies overview",
+  description: "One line per company the login can see, and totals in ONE reporting currency. Converted with the exchange rates typed in by administrators (no live service). A locked run converts with the rates saved on that run, so past months never change; drafts use the current rates. Does not need `X-Company-Id`.",
+  query: [
+    { name: "currency", in: "query", description: "Reporting currency (default: the first company's)", schema: str({ example: "USD" }) },
+    { name: "period", in: "query", description: "Month as YYYY-MM (default: the latest run)", schema: str({ pattern: "^\\d{4}-(0[1-9]|1[0-2])$" }) },
+  ],
+  responses: ok("The overview", ref("CompaniesOverview")), errors: [400, 403],
+});
+route("/companies/{id}", "get", "signedIn", {
+  tag: "Companies", operationId: "getCompany", summary: "Get one company",
+  description: "403 COMPANY_FORBIDDEN when the login is not a member.",
+  params: [idParam("Company")], responses: ok("The company", obj({ company: ref("Company") }, ["company"])), errors: [403],
+});
+route("/companies/{id}", "put", "adminOnly", {
+  tag: "Companies", operationId: "updateCompany", summary: "Edit a company",
+  description: "The currency can only change while the company has no payroll runs (409 CURRENCY_LOCKED), and the new decimals must fit the existing salaries (409 SALARY_DECIMALS).",
+  params: [idParam("Company")], body: jsonBody(ref("CompanyInput")), responses: ok("Saved", obj({ company: ref("Company") }, ["company"])), errors: [409],
+});
+route("/companies/{id}/exchange-rates", "get", "canView", {
+  tag: "Companies", operationId: "getExchangeRates", summary: "Exchange rates",
+  description: "Rates typed in by an administrator: 1 unit of the company currency = `rate` units of the other currency.",
+  params: [idParam("Company")], responses: ok("The rates", ref("ExchangeRates")),
+});
+route("/companies/{id}/exchange-rates", "put", "adminOnly", {
+  tag: "Companies", operationId: "updateExchangeRates", summary: "Replace the exchange rates",
+  description: "Locking a payroll run copies the current rates onto that run for combined reports.",
+  params: [idParam("Company")], body: jsonBody(obj({ rates: { ...arrayOf(obj({ currency: str({ example: "USD" }), rate: { type: "number", exclusiveMinimum: true, minimum: 0 } }, ["currency", "rate"])), maxItems: 50 } }, ["rates"])),
+  responses: ok("Saved", ref("ExchangeRates")),
+});
+
+// The active company is chosen per request with this header on every company-scoped route
+const COMPANY_HEADER_PARAM = { $ref: "#/components/parameters/CompanyId" };
+const NOT_COMPANY_SCOPED = (path) => path.startsWith("/auth/") || path.startsWith("/companies");
+for (const [path, item] of Object.entries(paths)) {
+  if (NOT_COMPANY_SCOPED(path)) continue;
+  for (const operation of Object.values(item)) {
+    operation.parameters = [COMPANY_HEADER_PARAM, ...(operation.parameters ?? [])];
+    operation.responses[403] = operation.responses[403] ?? resp("ForbiddenView");
+  }
+}
+
 // Shared by the three audit endpoints
 function auditQueryParams(paged = true) {
   return [
@@ -807,10 +865,34 @@ const schemas = {
     Object.fromEntries(["view", "write", "editTaxRules", "lockPayroll", "viewAuditLog", "manageUsers"].map((k) => [k, { type: "boolean" }])),
     [], { description: "What this login may do. The server enforces it on every request; the app uses it only to hide or disable controls." }
   ),
+  Company: obj({
+    id: uuid(), name: str(), legalName: nullable(str()), country: nullable(str()), address: nullable(str()),
+    currency: str({ description: "ISO 4217 base currency", example: "NGN" }), locale: str({ example: "en-NG" }),
+    decimals: { type: "integer", description: "Decimals of the currency (JPY 0, USD 2)" }, isActive: { type: "boolean" },
+    role: nullable(str({ enum: ["admin", "hr", "viewer", "employee"] })), membershipActive: nullable({ type: "boolean" }), permissions: nullable(ref("Permissions")),
+  }, ["id", "name", "currency", "locale"]),
+  CompanyInput: obj({
+    name: str({ maxLength: 100 }), legalName: nullable(str({ maxLength: 150 })), country: nullable(str({ maxLength: 100 })), address: nullable(str({ maxLength: 300 })),
+    currency: str({ minLength: 3, maxLength: 3, example: "USD", description: "Required when creating" }), locale: str({ example: "en-US" }),
+  }, ["name"]),
+  ExchangeRates: obj({
+    currency: str(), note: str(),
+    rates: arrayOf(obj({ currency: str(), rate: { type: "number" }, updatedAt: nullable(dateTime()), updatedBy: nullable(str()) }, ["currency", "rate"])),
+  }, ["currency", "rates"]),
+  CompaniesOverview: obj({
+    currency: str(), period: str(), totals: freeform("gross, tax, totalDeductions, net, employer in the reporting currency"),
+    activeEmployees: { type: "integer" }, missingRates: arrayOf(uuid()), note: str(),
+    companies: arrayOf(obj({
+      id: uuid(), name: str(), currency: str(), locale: str(), role: str(), activeEmployees: { type: "integer" },
+      run: nullable(freeform("The run of that period in the company's own currency")), rate: nullable({ type: "number" }),
+      rateSource: str({ enum: ["same", "locked", "current", "missing"] }), converted: nullable(freeform("Totals in the reporting currency")),
+    })),
+  }, ["currency", "period", "companies", "totals"]),
   CurrentUser: obj({
     id: uuid(), email: str(), role: str({ enum: [...STAFF, "employee", "user"] }), permissions: ref("Permissions"),
     fullName: nullable(str()), twoFactorEnabled: { type: "boolean" }, mustChangePassword: { type: "boolean" },
     isDemo: { type: "boolean" }, employee: freeform("Employee portal logins only: id, number and name"),
+    company: nullable(ref("Company")), companies: arrayOf(ref("Company")),
   }),
 
   Position: obj({ id: uuid(), title: str(), department: nullable(str()), employeeCount: { type: "integer" }, createdAt: dateTime(), updatedAt: dateTime() }),
@@ -945,11 +1027,18 @@ const spec = {
     { name: "Employee portal accounts", description: "Managing an employee's own login (staff side)" },
     { name: "Employee portal", description: "Self-service for signed-in employees" },
     { name: "Email", description: "Emailing payslips (Brevo, or the fake demo sender) and the send log" },
+    { name: "Companies", description: "Companies, base currency and exchange rates. The active company is sent as the X-Company-Id header." },
     { name: "Notifications", description: "Each login's own bell: leave requests, approvals, locked runs, new payslips, and email settings" },
   ],
   paths,
   components: {
     securitySchemes: { cookieAuth: { type: "apiKey", in: "cookie", name: "token", description: "HTTP-only cookie set by the sign-in routes" } },
+    parameters: {
+      CompanyId: {
+        name: "X-Company-Id", in: "header", required: false, schema: uuid(),
+        description: "The active company. Needed when the login belongs to several companies (400 COMPANY_REQUIRED without it); 403 COMPANY_FORBIDDEN when the login is not a member. With a single company it can be left out.",
+      },
+    },
     responses,
     schemas,
   },

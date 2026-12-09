@@ -181,11 +181,11 @@ export default function PayrollRunDetailPage() {
 
   const stats = [
     { label: "Employees paid", value: run.employeeCount },
-    { label: "Gross pay", value: money(run.totals.gross, 2) },
-    { label: "Tax and deductions", value: money(run.totals.tax + run.totals.totalDeductions, 2) },
-    ...(run.totals.attendanceDeduction > 0 ? [{ label: "Unpaid leave / absence", value: `-${money(run.totals.attendanceDeduction, 2)}` }] : []),
-    { label: "Net pay", value: money(run.totals.net, 2) },
-    ...(run.totals.employer > 0 ? [{ label: "Employer contributions", value: money(run.totals.employer, 2) }] : []),
+    { label: "Gross pay", value: money(run.totals.gross, 2, run.currency) },
+    { label: "Tax and deductions", value: money(run.totals.tax + run.totals.totalDeductions, 2, run.currency) },
+    ...(run.totals.attendanceDeduction > 0 ? [{ label: "Unpaid leave / absence", value: `-${money(run.totals.attendanceDeduction, 2, run.currency)}` }] : []),
+    { label: "Net pay", value: money(run.totals.net, 2, run.currency) },
+    ...(run.totals.employer > 0 ? [{ label: "Employer contributions", value: money(run.totals.employer, 2, run.currency) }] : []),
   ];
   const skipped = [
     run.skippedInactive > 0 && `${run.skippedInactive} inactive ${run.skippedInactive === 1 ? "employee was" : "employees were"} left out`,
@@ -300,19 +300,19 @@ export default function PayrollRunDetailPage() {
                     </div>
                   </td>
                   <td data-label="Position">{l.positionTitle || <span className="text-muted">—</span>}</td>
-                  <td data-label="Gross" className="text-right tabular">{money(l.gross, 2)}</td>
+                  <td data-label="Gross" className="text-right tabular">{money(l.gross, 2, run.currency)}</td>
                   <td
                     data-label="Unpaid leave / absence"
                     className="text-right tabular"
-                    title={l.attendanceDeduction > 0 ? `${l.unpaidLeaveDays} unpaid leave + ${l.absentDays} absent days x ${money(l.dailyRate, 2)} daily rate` : "No unpaid leave or absences"}
+                    title={l.attendanceDeduction > 0 ? `${l.unpaidLeaveDays} unpaid leave + ${l.absentDays} absent days x ${money(l.dailyRate, 2, run.currency)} daily rate` : "No unpaid leave or absences"}
                   >
-                    {l.attendanceDeduction > 0 ? `-${money(l.attendanceDeduction, 2)}` : <span className="text-muted">—</span>}
+                    {l.attendanceDeduction > 0 ? `-${money(l.attendanceDeduction, 2, run.currency)}` : <span className="text-muted">—</span>}
                   </td>
-                  <td data-label="Tax" className="text-right tabular" title={taxLabel({ taxDetail: l.taxDetail, taxRate: l.taxRate, tax: l.tax })}>{money(l.tax, 2)}</td>
-                  <td data-label="Deductions" className="text-right tabular" title={l.deductions.map((d) => `${deductionLabel(d)}: ${money(d.amount, 2)}`).join(", ")}>
-                    {money(l.totalDeductions, 2)}
+                  <td data-label="Tax" className="text-right tabular" title={taxLabel({ taxDetail: l.taxDetail, taxRate: l.taxRate, tax: l.tax })}>{money(l.tax, 2, run.currency)}</td>
+                  <td data-label="Deductions" className="text-right tabular" title={l.deductions.map((d) => `${deductionLabel(d)}: ${money(d.amount, 2, run.currency)}`).join(", ")}>
+                    {money(l.totalDeductions, 2, run.currency)}
                   </td>
-                  <td data-label="Net pay" className="text-right font-medium tabular">{money(l.net, 2)}</td>
+                  <td data-label="Net pay" className="text-right font-medium tabular">{money(l.net, 2, run.currency)}</td>
                   <td className="text-center cell-actions">
                     <div className="row-actions">
                       <Button
@@ -348,7 +348,7 @@ export default function PayrollRunDetailPage() {
         open={confirm === "lock"}
         onOpenChange={(open) => !open && !lock.isPending && setConfirm(null)}
         title={`Lock payroll for ${month}?`}
-        description={`This is permanent. Locking freezes ${run.employeeCount} payslips (${money(run.totals.net, 2)} net pay). A locked run can never be edited, recalculated or deleted, and payslips for ${month} will always show these figures.`}
+        description={`This is permanent. Locking freezes ${run.employeeCount} payslips (${money(run.totals.net, 2, run.currency)} net pay). A locked run can never be edited, recalculated or deleted, and payslips for ${month} will always show these figures.`}
         confirmLabel="Lock permanently"
         pending={lock.isPending}
         onConfirm={() => lock.mutate()}

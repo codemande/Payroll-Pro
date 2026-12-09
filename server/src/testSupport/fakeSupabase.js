@@ -3,7 +3,31 @@
 // `return=representation`, single-object responses and unique indexes.
 // It also mimics the payroll-run database triggers (a locked run and its lines cannot be changed),
 // so tests can show the API and the "database" agree. The real triggers live in migration 004.
+//
+// COMPANIES: like the real database after migration 012, every business row has a company_id. To keep older fixtures
+// (written before companies existed) working, a row WITHOUT company_id counts as belonging to the default company
+// "Company 1" (DEFAULT_COMPANY_ID), which is exactly what migration 012 does to existing data. If `tables.companies`
+// does not exist, the default company is answered for reads of that table. Tests about several companies put their
+// own companies and company_id values in the tables. The same-company triggers of migration 012 are mimicked too.
 import { randomUUID } from "node:crypto";
+import { COMPANY_TABLES } from "../config/companyContext.js";
+
+export const DEFAULT_COMPANY_ID = "c0c0c0c0-0000-4000-8000-000000000001";
+export const DEFAULT_COMPANY = { id: DEFAULT_COMPANY_ID, name: "Company 1", legal_name: null, country: null, currency: "USD", locale: "en-US", address: null, is_active: true, created_at: "2020-01-01T00:00:00Z", updated_at: "2020-01-01T00:00:00Z" };
+
+// Mimics migration 012's enforce_same_company triggers: [table, column, referenced table]
+const SAME_COMPANY = [
+  ["employees", "position_id", "positions"],
+  ["employee_deductions", "employee_id", "employees"],
+  ["employee_deductions", "deduction_type_id", "deduction_types"],
+  ["salary_history", "employee_id", "employees"],
+  ["leave_requests", "employee_id", "employees"],
+  ["leave_requests", "leave_type_id", "leave_types"],
+  ["attendance_records", "employee_id", "employees"],
+  ["employee_accounts", "employee_id", "employees"],
+  ["payroll_run_lines", "run_id", "payroll_runs"],
+];
+const rowVal = (row, key) => (key === "company_id" ? row.company_id ?? DEFAULT_COMPANY_ID : row[key]);
 
 export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } = {}) => {
   const realFetch = globalThis.fetch;
@@ -17,18 +41,18 @@ export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } 
     for (const [key, val] of params) {
       if (["select", "order", "limit", "offset", "columns", "on_conflict", "or"].includes(key)) continue;
       const m = /^eq\.(.*)$/.exec(val);
-      if (m && String(row[key]) !== decodeURIComponent(m[1])) return false;
+      if (m && String(rowVal(row, key)) !== decodeURIComponent(m[1])) return false;
       const ne = /^neq\.(.*)$/.exec(val);
-      if (ne && String(row[key]) === decodeURIComponent(ne[1])) return false;
+      if (ne && String(rowVal(row, key)) === decodeURIComponent(ne[1])) return false;
       const is = /^is\.(null|true|false)$/.exec(val);
       if (is) {
-        const v = row[key];
+        const v = rowVal(row, key);
         if (is[1] === "null" ? !(v === null || v === undefined) : v !== (is[1] === "true")) return false;
       }
       const c = /^(gte|lte|gt|lt)\.(.*)$/.exec(val);
       if (c) {
         const v = decodeURIComponent(c[2]);
-        const x = String(row[key]);
+        const x = String(rowVal(row, key));
         if (c[1] === "gte" && !(x >= v)) return false;
         if (c[1] === "lte" && !(x <= v)) return false;
         if (c[1] === "gt" && !(x > v)) return false;
@@ -40,7 +64,7 @@ export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } 
         if (!re.test(String(row[key] ?? ""))) return false;
       }
       const inn = /^in\.\((.*)\)$/.exec(val);
-      if (inn && !inn[1].split(",").map((x) => decodeURIComponent(x).replace(/^"|"$/g, "")).includes(String(row[key]))) return false;
+      if (inn && !inn[1].split(",").map((x) => decodeURIComponent(x).replace(/^"|"$/g, "")).includes(String(rowVal(row, key)))) return false;
     }
     return true;
   };
@@ -70,6 +94,16 @@ export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } 
     return null;
   };
 
+  // migration 012: a row can only point at rows of its own company
+  const crossCompany = (table, row) => {
+    for (const [t, col, ref] of SAME_COMPANY) {
+      if (t !== table || row[col] === null || row[col] === undefined) continue;
+      const target = (tables[ref] || []).find((x) => x.id === row[col]);
+      if (target && rowVal(target, "company_id") !== rowVal(row, "company_id")) return `Cross-company reference refused: ${col} does not belong to this company`;
+    }
+    return null;
+  };
+
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input?.url ?? input));
     if (url.origin !== "https://test.supabase.co") return realFetch(input, init);
@@ -82,7 +116,7 @@ export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } 
     const wantsObject = (headers.get("accept") || "").includes("vnd.pgrst.object");
     const wantsRows = (headers.get("prefer") || "").includes("return=representation");
     // Reading a table nobody has written to must not create it (tests compare whole-database snapshots)
-    const rows = method === "GET" || method === "HEAD" ? (tables[table] ?? []) : (tables[table] ??= []);
+    const rows = method === "GET" || method === "HEAD" ? (tables[table] ?? (table === "companies" ? [DEFAULT_COMPANY] : [])) : (tables[table] ??= (table === "companies" ? [structuredClone(DEFAULT_COMPANY)] : []));
     const params = [...url.searchParams.entries()];
     calls.push({ method, table, url: url.href });
 
@@ -91,6 +125,7 @@ export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } 
     const embeds = [...(url.searchParams.get("select") || "").matchAll(/(\w+):(\w+)\(\*\)/g)];
     const withEmbeds = (r) => {
       const copy = structuredClone(r);
+      if (COMPANY_TABLES.has(table) && copy.company_id === undefined) copy.company_id = DEFAULT_COMPANY_ID; // what migration 012 would have stored
       for (const [, alias, other] of embeds) {
         if (copy[alias] === undefined) copy[alias] = structuredClone((tables[other] || []).find((x) => x.id === r[`${other.replace(/s$/, "")}_id`]) ?? null);
       }
@@ -133,7 +168,7 @@ export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } 
       const cols = url.searchParams.get("on_conflict").split(",");
       const out = [];
       for (const b of Array.isArray(body) ? body : [body]) {
-        const hit = rows.find((r) => cols.every((c) => r[c] === b[c]));
+        const hit = rows.find((r) => cols.every((c) => rowVal(r, c) === rowVal(b, c)));
         if (hit) {
           Object.assign(hit, b, { updated_at: new Date().toISOString() });
           out.push(hit);
@@ -156,12 +191,14 @@ export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } 
       }));
       for (const item of items) {
         for (const cols of unique[table] || []) {
-          if (rows.some((r) => cols.every((c) => r[c] === item[c]))) {
+          if (rows.some((r) => cols.every((c) => rowVal(r, c) === rowVal(item, c)))) {
             return dbError(409, "23505", `duplicate key value violates unique constraint on ${table}`);
           }
         }
         const blocked = table === "payroll_run_lines" && lockedGuard(table, item);
         if (blocked) return dbError(400, "P0001", blocked);
+        const cross = crossCompany(table, item);
+        if (cross) return dbError(409, "23503", cross);
       }
       rows.push(...items);
       return wantsRows ? sendRows(items.map(withEmbeds), 201) : respond(201);
@@ -177,6 +214,10 @@ export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } 
     }
 
     if (method === "PATCH") {
+      for (const t of targets) {
+        const cross = crossCompany(table, { ...t, ...body });
+        if (cross) return dbError(409, "23503", cross);
+      }
       for (const t of targets) Object.assign(t, body, { updated_at: new Date().toISOString() });
       return wantsRows ? sendRows(targets.map(withEmbeds)) : respond(204);
     }

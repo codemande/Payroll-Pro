@@ -115,9 +115,15 @@ test("the demo server boots with demo data and the documented logins work", { ti
 
     const admin = await login("admin@payrollpro.example", "Demo-Pass-123");
     assert.equal(admin.status, 200, output);
-    const employees = await fetch(`${base}/api/employees?limit=5`, { headers: { Cookie: cookieOf(admin) } }).then((r) => r.json());
+    const me = await fetch(`${base}/api/auth/me`, { headers: { Cookie: cookieOf(admin) } }).then((r) => r.json());
+    assert.equal(me.user.companies.length, 3, "three demo companies, in three currencies");
+    assert.deepEqual(me.user.companies.map((c) => c.currency).sort(), ["JPY", "NGN", "USD"]);
+    const companyId = me.user.companies[0].id;
+    const withCompany = (cookie) => ({ Cookie: cookie, "X-Company-Id": companyId });
+    assert.equal((await fetch(`${base}/api/employees`, { headers: { Cookie: cookieOf(admin) } })).status, 400, "several companies: the active one must be named");
+    const employees = await fetch(`${base}/api/employees?limit=5`, { headers: withCompany(cookieOf(admin)) }).then((r) => r.json());
     assert.ok((Array.isArray(employees) ? employees : employees.items).length > 0, "demo employees exist");
-    const runs = await fetch(`${base}/api/payroll/runs`, { headers: { Cookie: cookieOf(admin) } }).then((r) => r.json());
+    const runs = await fetch(`${base}/api/payroll/runs`, { headers: withCompany(cookieOf(admin)) }).then((r) => r.json());
     assert.ok(runs.length >= 1 && runs.every((r) => r.status === "locked"), "locked payroll runs exist");
 
     assert.equal((await login("hr@payrollpro.example", "Demo-Pass-123")).status, 200);
@@ -125,7 +131,7 @@ test("the demo server boots with demo data and the documented logins work", { ti
 
     const viewer = await fetch(`${base}/api/auth/demo`, { method: "POST" });
     assert.equal(viewer.status, 200);
-    const blockedWrite = await fetch(`${base}/api/positions`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookieOf(viewer) }, body: JSON.stringify({ title: "X", department: "Y" }) });
+    const blockedWrite = await fetch(`${base}/api/positions`, { method: "POST", headers: { "Content-Type": "application/json", ...withCompany(cookieOf(viewer)) }, body: JSON.stringify({ title: "X", department: "Y" }) });
     assert.equal(blockedWrite.status, 403);
 
     const employee = await fetch(`${base}/api/auth/demo-employee`, { method: "POST" });

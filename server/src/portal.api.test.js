@@ -197,7 +197,7 @@ test("the admin route list above covers every route in the routes folder", () =>
   const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "routes");
   let count = 0;
   for (const f of fs.readdirSync(dir)) {
-    if (["authRoutes.js", "meRoutes.js", "notificationRoutes.js"].includes(f)) continue; // notifications are for every login, employees included
+    if (["authRoutes.js", "meRoutes.js", "notificationRoutes.js", "companyRoutes.js"].includes(f)) continue; // notifications are for every login, employees included; companyRoutes work for any member (company.api.test.js covers them)
     count += (fs.readFileSync(path.join(dir, f), "utf8").match(/router\.(get|post|put|delete)\(/g) || []).length;
   }
   // /api/auth/register is listed on top of the route files; routes with a trailing "/:id" variant each appear once

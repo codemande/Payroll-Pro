@@ -1,4 +1,4 @@
-import { supabase, unwrap, isUuid, fetchAll } from "../config/db.js";
+import { supabase, rawSupabase, unwrap, isUuid, fetchAll } from "../config/db.js";
 
 export const toJob = (r) =>
   r && {
@@ -115,16 +115,23 @@ const EmailJob = {
     );
   },
 
-  // After a crash a job can be stuck in "sending". Put those back.
+  // After a crash a job can be stuck in "sending". Put those back (every company: this runs when the server starts).
   async recoverStuck(olderThanMs = 5 * 60 * 1000) {
     const cutoff = new Date(Date.now() - olderThanMs).toISOString();
-    const rows = unwrap(await supabase.from("email_jobs").update({ status: "queued", next_attempt_at: new Date().toISOString() }).eq("status", "sending").lte("updated_at", cutoff).select("id"));
+    const rows = unwrap(await rawSupabase.from("email_jobs").update({ status: "queued", next_attempt_at: new Date().toISOString() }).eq("status", "sending").lte("updated_at", cutoff).select("id"));
     return rows.length;
   },
 
   // Emails sent since `sinceIso` (the daily limit counts from midnight UTC)
   async sentSince(sinceIso) {
     const res = await supabase.from("email_jobs").select("id", { count: "exact", head: true }).eq("status", "sent").gte("sent_at", sinceIso);
+    if (res.error) throw res.error;
+    return res.count ?? 0;
+  },
+
+  // The mail account's daily limit is shared by all companies, so the worker counts across them.
+  async sentSinceAllCompanies(sinceIso) {
+    const res = await rawSupabase.from("email_jobs").select("id", { count: "exact", head: true }).eq("status", "sent").gte("sent_at", sinceIso);
     if (res.error) throw res.error;
     return res.count ?? 0;
   },

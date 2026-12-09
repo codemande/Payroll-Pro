@@ -18,8 +18,9 @@ export const periodProblem = (period, runs = [], now = new Date()) => {
 
 export const statusLabel = (status) => (status === "locked" ? "Locked" : "Draft");
 
-const cents = (v) => Math.round((Number(v) || 0) * 100);
-const sumOf = (lines, key) => lines.reduce((t, l) => t + cents(l[key]), 0) / 100;
+// Summed in thousandths (enough for every currency, KWD has 3 decimals) so there is no floating point noise
+const milli = (v) => Math.round((Number(v) || 0) * 1000);
+const sumOf = (lines, key) => lines.reduce((t, l) => t + milli(l[key]), 0) / 1000;
 
 // CSV of one run: one row per employee plus a totals row. Money stays numeric.
 // partial: true when `lines` is only some of the run's lines (selected rows). The totals row is then the total of
@@ -28,6 +29,7 @@ export const runToCsv = (run, lines, { partial = false } = {}) => {
   const cols = [
     { header: "Period", value: () => run.period },
     { header: "Status", value: () => statusLabel(run.status) },
+    { header: "Currency", value: () => run.currency || "" },
     { header: "Employee #", value: (l) => l.employeeNumber },
     { header: "Name", value: (l) => l.employeeName },
     { header: "Position", value: (l) => l.positionTitle || "" },

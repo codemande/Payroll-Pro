@@ -13,6 +13,11 @@ import { lineToPayroll } from "../utils/payrollRun.js";
 import { isUuid } from "../config/db.js";
 import { loadAttendanceLookup } from "../utils/attendanceLoader.js";
 import { lastMonths, periodOf } from "../utils/payrollOverview.js";
+import { currentCompany } from "../config/companyContext.js";
+import { currencyDecimals } from "../utils/currency.js";
+
+const companyCurrency = () => currentCompany()?.currency ?? "USD";
+const companyDecimals = () => currentCompany()?.decimals ?? 2;
 
 // "YYYY-MM" -> a date inside that month. Returns { error } for bad input, { value: now } when missing.
 const parsePeriod = (period) => {
@@ -43,7 +48,7 @@ const getEmployeePayroll = async (req, res) => {
       return res.status(404).json({ message: "Employee not found" });
     }
 
-    res.json({ ...(await calculatePayroll(employee, { asOf: period.value })), source: "live" });
+    res.json({ ...(await calculatePayroll(employee, { asOf: period.value })), source: "live", currency: companyCurrency() });
   } catch (error) {
     console.error("Payroll error:", error);
     res.status(500).json({ message: "Failed to calculate payroll" });
@@ -53,10 +58,13 @@ const getEmployeePayroll = async (req, res) => {
 // The payroll summary of a locked run, in the same shape as the live one.
 const lockedRunSummary = async (run) => {
   const mpy = run.monthsPerYear;
-  const yearly = (v) => Math.round(Math.round(v * 100) * mpy) / 100;
+  const decimals = currencyDecimals(run.currency);
+  const scale = 10 ** decimals;
+  const yearly = (v) => Math.round(Math.round(v * scale) * mpy) / scale;
   const lines = await PayrollRun.lines(run.id);
   return {
     source: "locked",
+    currency: run.currency,
     runId: run.id,
     period: run.period,
     rules: run.rules ? { id: run.rules.id, name: run.rules.name, taxMethod: run.rules.taxMethod } : null,
@@ -67,7 +75,7 @@ const lockedRunSummary = async (run) => {
       name: l.employeeName,
       position: l.positionTitle || "",
       isActive: true,
-      basePay: Math.round((Math.round(l.gross * 100) + Math.round(l.attendanceDeduction * 100))) / 100,
+      basePay: Math.round(Math.round(l.gross * scale) + Math.round(l.attendanceDeduction * scale)) / scale,
       attendanceDeduction: l.attendanceDeduction,
       unpaidLeaveDays: l.unpaidLeaveDays,
       absentDays: l.absentDays,
@@ -132,6 +140,7 @@ const getPayrollSummary = async (req, res) => {
           monthsPerYear: MONTHS_PER_YEAR,
           attendance: attendanceLookup(e.id, periodKey),
           rules,
+          decimals: companyDecimals(),
         });
         return {
           employeeId: e.id,
@@ -154,10 +163,12 @@ const getPayrollSummary = async (req, res) => {
         };
       });
 
-    const sum = (key) => Math.round(rows.reduce((t, r) => t + Math.round(r[key] * 100), 0)) / 100;
+    const scale = 10 ** companyDecimals();
+    const sum = (key) => Math.round(rows.reduce((t, r) => t + Math.round(r[key] * scale), 0)) / scale;
 
     res.json({
       source: "live",
+      currency: companyCurrency(),
       rules: rules ? { id: rules.id, name: rules.name, taxMethod: rules.taxMethod } : null,
       period: period.value.toISOString().slice(0, 7),
       monthsPerYear: MONTHS_PER_YEAR,
@@ -203,9 +214,10 @@ const getPayrollOverview = async (req, res) => {
       TaxRuleSet.list(),
     ]);
 
-    res.json(
-      buildPayrollOverview({ employees, deductions, salaryHistory, lockedRuns, now, months, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup, ruleSets })
-    );
+    res.json({
+      currency: companyCurrency(),
+      ...buildPayrollOverview({ employees, deductions, salaryHistory, lockedRuns, now, months, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup, ruleSets, decimals: companyDecimals() }),
+    });
   } catch (error) {
     console.error("Payroll overview error:", error);
     res.status(500).json({ message: "Failed to load the payroll overview" });

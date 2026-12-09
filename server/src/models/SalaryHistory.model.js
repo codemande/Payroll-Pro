@@ -1,4 +1,4 @@
-import { supabase, unwrap, isUuid, fetchAll } from "../config/db.js";
+import { supabase, unwrap, isUuid, fetchAll, assertOwned } from "../config/db.js";
 
 const toSalaryHistory = (r) =>
   r && {
@@ -24,6 +24,7 @@ const toRow = (b = {}) => {
 
 const SalaryHistory = {
   async create({ employeeId, ...body }) {
+    await assertOwned("employees", employeeId, "That employee");
     return toSalaryHistory(
       unwrap(await supabase.from("salary_history").insert({ employee_id: employeeId, ...toRow(body) }).select().single())
     );

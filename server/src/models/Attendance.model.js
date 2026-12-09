@@ -1,4 +1,4 @@
-import { supabase, unwrap, fetchAll } from "../config/db.js";
+import { supabase, unwrap, fetchAll, assertOwned } from "../config/db.js";
 
 export const toRecord = (r) => r && { id: r.id, employeeId: r.employee_id, date: r.work_date, status: r.status, note: r.note };
 
@@ -17,6 +17,7 @@ const Attendance = {
 
   // pairs: [{ employeeId, date }]. Sets one status for each (one mark per employee per day).
   async mark(pairs, status) {
+    for (const id of new Set(pairs.map((p) => p.employeeId))) await assertOwned("employees", id, "That employee");
     const rows = pairs.map((p) => ({ employee_id: p.employeeId, work_date: p.date, status }));
     for (let i = 0; i < rows.length; i += 500) {
       unwrap(await supabase.from("attendance_records").upsert(rows.slice(i, i + 500), { onConflict: "employee_id,work_date" }));

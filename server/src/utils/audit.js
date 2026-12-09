@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import AuditLog from "../models/AuditLog.model.js";
 import User from "../models/User.model.js";
 import Role from "../models/Role.model.js";
+import { currentCompanyId, currentCompany, runWithCompany } from "../config/companyContext.js";
 
 const SECRET_KEY = /pass(word)?|pwd|hash|token|secret|jwt|authorization|cookie|api[-_]?key|credential/i;
 const MAX_STRING = 500;
@@ -90,7 +91,8 @@ export const fieldList = (changes) =>
 
 export const employeeLabel = (e) => (e ? `${e.firstName} ${e.lastName}`.trim() + (e.employeeNumber ? ` (#${e.employeeNumber})` : "") : null);
 export const monthLabel = (period) => new Date(`${period}-15T00:00:00Z`).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-export const money = (n) => (n === null || n === undefined ? "?" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }));
+// Amounts in audit summaries are plain numbers; the decimals follow the company's currency (JPY 0, USD 2).
+export const money = (n) => (n === null || n === undefined ? "?" : Number(n).toLocaleString("en-US", { maximumFractionDigits: currentCompany()?.decimals ?? 2 }));
 
 /* ---------- who did it ---------- */
 export const whoIs = async (userId) => {
@@ -144,8 +146,11 @@ export const recordAudit = async (req, entry, { actor, throttleKey, throttleMs =
     if (throttleKey && throttled(throttleKey, throttleMs)) return;
     const who = actor ?? (await whoIs(req?.user?.id));
     const entries = list.map((e) => buildEntry(who, e));
-    if (entries.length === 1) await AuditLog.create(entries[0]);
-    else await AuditLog.createMany(entries);
+    const write = async () => (entries.length === 1 ? AuditLog.create(entries[0]) : AuditLog.createMany(entries));
+    if (currentCompanyId()) return await write(); // inside a request: the log of the current company
+    // Outside a company (signing in): the entry goes into the log of EVERY company the login belongs to,
+    // so each company's administrators can see that person's sign-ins.
+    for (const m of await Role.membershipsOf(who.actorId)) await runWithCompany(m.companyId, write);
   } catch (error) {
     logFailure(error);
   }

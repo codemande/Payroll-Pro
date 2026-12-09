@@ -14,6 +14,8 @@ import { parseListQuery, runList } from "../utils/listQuery.js";
 import { payrollRunSpec, payrollLineSpec } from "../utils/listSpecs.js";
 import { parseBulkRequest, selectTargets, bulkResult } from "../utils/bulk.js";
 import { recordAudit, monthLabel, money, newBatchId } from "../utils/audit.js";
+import ExchangeRate from "../models/ExchangeRate.model.js";
+import { currentCompany } from "../config/companyContext.js";
 import { notifyRunLocked } from "../utils/notify.js";
 
 const LOCKED_MESSAGE = "This payroll run is locked. Locked runs can never be changed or deleted.";
@@ -40,7 +42,7 @@ const takeSnapshot = async (asOf) => {
   ]);
   // The rule set in force for that month is copied onto the run, so later edits to the rules never change it.
   const rules = resolveRules(ruleSets, asOf);
-  return buildRunSnapshot({ employees, deductions, salaryHistory, asOf, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup, rules });
+  return buildRunSnapshot({ employees, deductions, salaryHistory, asOf, monthsPerYear: MONTHS_PER_YEAR, attendanceLookup, rules, decimals: currentCompany()?.decimals ?? 2 });
 };
 
 // GET /api/payroll/runs[?q=&status=&from=YYYY-MM&to=YYYY-MM&sort=&dir=&page=&pageSize=]
@@ -142,7 +144,8 @@ const recalculateRun = async (req, res) => {
 const lockRun = async (req, res) => {
   try {
     if (!isUuid(req.params.id)) return res.status(404).json({ message: "Payroll run not found" });
-    const locked = await PayrollRun.lock(req.params.id, await whoIs(req.user));
+    // The administrator's exchange rates are copied onto the run when it is locked, so later rate changes never alter it.
+    const locked = await PayrollRun.lock(req.params.id, await whoIs(req.user), await ExchangeRate.mapFor(req.company.id));
     if (!locked) {
       const run = await PayrollRun.findById(req.params.id);
       if (!run) return res.status(404).json({ message: "Payroll run not found" });

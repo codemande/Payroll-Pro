@@ -1,6 +1,7 @@
 import { MONEY_MAX } from "./validators.js";
 
-const money = (label, extra = {}) => ({ type: "number", label, min: 0, max: MONEY_MAX, maxDecimals: 2, ...extra });
+// currency: true = the decimals allowed are those of the current company's currency (see validators.js)
+const money = (label, extra = {}) => ({ type: "number", label, min: 0, max: MONEY_MAX, currency: true, ...extra });
 const percent = (label, extra = {}) => ({ type: "number", label, min: 0, max: 100, maxDecimals: 2, ...extra });
 
 export const registerSchema = {

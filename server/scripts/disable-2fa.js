@@ -21,5 +21,8 @@ const rows = unwrap(await supabase.from("user_mfa").delete().eq("user_id", user.
 console.log(rows.length ? `Two-factor sign-in is now OFF for ${email}. They can sign in with their password and set it up again.` : `${email} did not have two-factor sign-in turned on.`);
 
 const { recordAudit } = await import("../src/utils/audit.js");
-await recordAudit(null, { action: "user.disable_2fa", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `Two-factor sign-in turned off for ${user.email} from the server command line` }, { actor: { actorId: null, actorEmail: "server command line", actorRole: null } });
+const { runWithCompany } = await import("../src/config/companyContext.js");
+const { default: Role } = await import("../src/models/Role.model.js");
+// written into the log of every company the login belongs to
+for (const m of await Role.membershipsOf(user.id)) await runWithCompany(m.companyId, () => recordAudit(null, { action: "user.disable_2fa", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `Two-factor sign-in turned off for ${user.email} from the server command line` }, { actor: { actorId: null, actorEmail: "server command line", actorRole: null } }));
 process.exit(0);

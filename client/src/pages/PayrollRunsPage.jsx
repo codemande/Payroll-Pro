@@ -164,10 +164,10 @@ export default function PayrollRunsPage() {
                   </td>
                   <td data-label="Status" className="text-center"><StatusBadge status={run.status} /></td>
                   <td data-label="Employees" className="text-right tabular">{run.employeeCount}</td>
-                  <td data-label="Gross" className="text-right tabular">{money(run.totals.gross, 2)}</td>
-                  <td data-label="Tax" className="text-right tabular">{money(run.totals.tax, 2)}</td>
-                  <td data-label="Deductions" className="text-right tabular">{money(run.totals.totalDeductions, 2)}</td>
-                  <td data-label="Net pay" className="text-right font-medium tabular">{money(run.totals.net, 2)}</td>
+                  <td data-label="Gross" className="text-right tabular">{money(run.totals.gross, 2, run.currency)}</td>
+                  <td data-label="Tax" className="text-right tabular">{money(run.totals.tax, 2, run.currency)}</td>
+                  <td data-label="Deductions" className="text-right tabular">{money(run.totals.totalDeductions, 2, run.currency)}</td>
+                  <td data-label="Net pay" className="text-right font-medium tabular">{money(run.totals.net, 2, run.currency)}</td>
                   <td className="text-center cell-actions">
                     <div className="row-actions">
                       <Button asChild variant="ghost" size="sm" className="icon-action">

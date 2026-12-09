@@ -37,6 +37,7 @@ const pageLoaders = {
   PayrollRunDetailPage: () => import("./pages/PayrollRunDetailPage"),
   AuditLogPage: () => import("./pages/AuditLogPage"),
   UsersPage: () => import("./pages/UsersPage"),
+  CompaniesPage: () => import("./pages/CompaniesPage"),
   AccountPage: () => import("./pages/AccountPage"),
   SecurityPage: () => import("./pages/SecurityPage"),
   NotificationsPage: () => import("./pages/NotificationsPage"),
@@ -62,6 +63,7 @@ const PayrollRunsPage = lazy(pageLoaders.PayrollRunsPage);
 const PayrollRunDetailPage = lazy(pageLoaders.PayrollRunDetailPage);
 const AuditLogPage = lazy(pageLoaders.AuditLogPage);
 const UsersPage = lazy(pageLoaders.UsersPage);
+const CompaniesPage = lazy(pageLoaders.CompaniesPage);
 const AccountPage = lazy(pageLoaders.AccountPage);
 const SecurityPage = lazy(pageLoaders.SecurityPage);
 const NotificationsPage = lazy(pageLoaders.NotificationsPage);
@@ -87,6 +89,7 @@ const PRELOAD_BY_PATH = {
   "/payroll-runs": "PayrollRunsPage",
   "/audit-log": "AuditLogPage",
   "/users": "UsersPage",
+  "/companies": "CompaniesPage",
   "/account": "AccountPage",
   "/security": "SecurityPage",
   "/notifications": "NotificationsPage",
@@ -318,6 +321,15 @@ function AppRoutes() {
             element={
               <ProtectedRoute permission="manageUsers">
                 <UsersPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/companies"
+            element={
+              <ProtectedRoute>
+                <CompaniesPage />
               </ProtectedRoute>
             }
           />

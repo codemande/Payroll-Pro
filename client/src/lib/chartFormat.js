@@ -1,12 +1,13 @@
 // Small helpers for the dashboard charts (pure, no React) so they can be unit tested.
 
-// Same style as the rest of the app: "$" + locale number.
-export const money = (n, digits = 0) =>
-  `$${Number(n).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: Math.max(digits, 2) })}`;
+import { formatMoney, formatCompactMoney } from "./currency.js";
 
-// Short money for chart axes: $12K, $1.4M
-const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
-export const compactMoney = (n) => `$${compact.format(Number(n) || 0)}`;
+// Money in the ACTIVE COMPANY's currency (symbol, decimals and separators come from lib/currency.js). Pass a currency
+// code as the third argument to format an amount in another currency, e.g. a payroll run's own currency.
+export const money = (n, digits = 0, currency) => formatMoney(n, { digits, currency });
+
+// Short money for chart axes: $12K, ₦1.4M
+export const compactMoney = (n, currency) => formatCompactMoney(n, { currency });
 
 const monthDate = (period) => {
   const [y, m] = String(period).split("-").map(Number);

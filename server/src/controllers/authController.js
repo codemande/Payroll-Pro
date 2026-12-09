@@ -13,6 +13,18 @@ import { DEMO_READ_ONLY_MESSAGE } from "../middleware/access.js";
 import { recordAudit } from "../utils/audit.js";
 import TwoFactor from "../models/TwoFactor.model.js";
 import { checkSecondFactor, lockedReply } from "../utils/mfa.js";
+import Company from "../models/Company.model.js";
+import { resolveCompany, COMPANY_HEADER } from "../middleware/company.js";
+import { runWithCompany } from "../config/companyContext.js";
+import { presentCompany } from "./companyController.js";
+
+// Employee portal accounts belong to one company. Before sign-in is finished there is no company selected, so look
+// the account up inside the company the employee belongs to.
+const inEmployeeCompany = async (userId, fn) => {
+  const m = (await Role.membershipsOf(userId)).find((x) => x.role === "employee");
+  return m ? runWithCompany(m.companyId, fn) : null;
+};
+const portalAccountOf = (userId) => inEmployeeCompany(userId, async () => (await PortalAccount.findByUser(userId)));
 
 // Production: client and API are on different sites, so the cookie must be SameSite=None + Secure (HTTPS).
 // Development (http://localhost): browsers reject SameSite=None without Secure, so use Lax.
@@ -33,8 +45,10 @@ const mfaSecret = () => `${process.env.JWT_SECRET}:mfa-step`;
 // Opens the session: the signed login cookie plus the audit entry. Used by the password step (no 2FA) and the 2FA step.
 const openSession = async (res, { user, role, actor, via }) => {
   if (role === "employee") {
-    const account = await PortalAccount.findByUser(user.id);
-    if (account) await PortalAccount.update(account.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
+    await inEmployeeCompany(user.id, async () => {
+      const account = await PortalAccount.findByUser(user.id);
+      if (account) await PortalAccount.update(account.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
+    });
   }
   if (STAFF_ROLES.includes(role)) await StaffAccount.upsert(user.id, { lastLoginAt: new Date().toISOString() }).catch(() => {});
 
@@ -71,8 +85,12 @@ const register = async (req, res) => {
 
     await Profile.create({ userId: user.id, fullName });
 
-    if (isFirstUser || role === "admin") {
-      await Role.create({ userId: user.id, role: "admin" });
+    if (isFirstUser) {
+      // The very first login starts the first company (rename it and set its currency on the Company page).
+      const company = await Company.create({ name: "My Company", currency: "USD", locale: "en-US" });
+      await Role.create({ userId: user.id, role: "admin", companyId: company.id });
+    } else if (role === "admin") {
+      await Role.create({ userId: user.id, role: "admin" }); // into the company this admin is working in (X-Company-Id)
     }
 
     const newRole = isFirstUser || role === "admin" ? "admin" : null;
@@ -120,7 +138,7 @@ const login = async (req, res) => {
 
     // Employee portal logins can be disabled by an admin
     if (role === "employee") {
-      const account = await PortalAccount.findByUser(user.id);
+      const account = await portalAccountOf(user.id);
       if (!account || !account.isActive) {
         await recordAudit(null, { action: "auth.login_failed", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `Blocked sign-in: the portal login ${user.email} is disabled` }, { actor, throttleKey: `fail:${user.id}`, throttleMs: 5 * 60 * 1000 });
         return res.status(403).json({ message: "This portal account is disabled. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
@@ -130,7 +148,8 @@ const login = async (req, res) => {
     // Staff logins can be deactivated by an administrator
     if (STAFF_ROLES.includes(role)) {
       const staff = await StaffAccount.findByUser(user.id);
-      if (staff && !staff.isActive) {
+      const access = await Role.accessOf(user.id); // no company selected yet: active = an active membership somewhere
+      if ((staff && !staff.isActive) || !access.active) {
         await recordAudit(null, { action: "auth.login_failed", entityType: "user", entityId: user.id, entityLabel: user.email, summary: `Blocked sign-in: the login ${user.email} is deactivated` }, { actor, throttleKey: `fail:${user.id}`, throttleMs: 5 * 60 * 1000 });
         return res.status(403).json({ message: "This login has been deactivated. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
       }
@@ -174,7 +193,7 @@ const verifyTwoFactorLogin = async (req, res) => {
       return res.status(401).json({ message: "Your sign-in timed out. Please enter your email and password again.", code: "MFA_EXPIRED" });
     }
     const staff = await StaffAccount.findByUser(user.id);
-    if (staff && !staff.isActive) return res.status(403).json({ message: "This login has been deactivated. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
+    if ((staff && !staff.isActive) || !(await Role.accessOf(user.id)).active) return res.status(403).json({ message: "This login has been deactivated. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
 
     const actor = { actorId: user.id, actorEmail: user.email, actorRole: role };
     const result = await checkSecondFactor(mfa, code);
@@ -229,7 +248,7 @@ export const DEMO_EMPLOYEE_EMAIL = (process.env.DEMO_EMPLOYEE_EMAIL || "demo.emp
 const demoEmployeeLogin = async (req, res) => {
   try {
     const user = await User.findByEmail(DEMO_EMPLOYEE_EMAIL);
-    const account = user && (await Role.roleOf(user.id)) === "employee" ? await PortalAccount.findByUser(user.id) : null;
+    const account = user && (await Role.roleOf(user.id)) === "employee" ? await portalAccountOf(user.id) : null;
     if (!account || !account.isDemo || !account.isActive) {
       return res.status(404).json({ message: "The employee portal demo is not set up on this server." });
     }
@@ -250,42 +269,62 @@ const logout = (req, res) => {
   res.json({ message: "Logout successful" });
 };
 
-//Current User
+//Current User. Also tells the browser which companies this login belongs to and which one is active
+// (the X-Company-Id header, else the login's first active company), with the role and permissions THERE.
 const getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(401).json({ message: "User no longer exists" });
 
-    const { role, active, mustChangePassword } = await Role.accessOf(user.id);
-    if (STAFF_ROLES.includes(role) && !active) {
-      return res.status(403).json({ message: "This login has been deactivated. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
+    const memberships = await Role.membershipsOf(user.id);
+    const companies = await Company.findByIds(memberships.map((m) => m.companyId));
+    const requested = req.get(COMPANY_HEADER);
+    let chosen = null;
+    if (requested) {
+      chosen = memberships.find((m) => m.companyId === requested);
+      if (!chosen) return res.status(403).json({ message: "You do not have access to that company.", code: "COMPANY_FORBIDDEN" });
+    } else {
+      chosen = memberships.find((m) => m.isActive) ?? memberships[0] ?? null;
     }
+    const active = chosen && companies.find((c) => c.id === chosen.companyId);
+    const present = (c) => presentCompany(c, memberships.find((m) => m.companyId === c.id));
 
-    // Employee portal accounts also tell the client who they are and whether a password change is pending.
-    let portal = {};
-    if (role === "employee") {
-      const account = await PortalAccount.findByUser(user.id);
-      if (!account || !account.isActive) {
-        return res.status(403).json({ message: "This portal account is disabled. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
+    const reply = async () => {
+      const { role, active: isActive, mustChangePassword } = await Role.accessOf(user.id);
+      if (STAFF_ROLES.includes(role) && !isActive) {
+        return res.status(403).json({ message: "This login has been deactivated. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
       }
-      const employee = await Employee.findById(account.employeeId);
-      portal = {
-        mustChangePassword: account.mustChangePassword,
-        isDemo: account.isDemo,
-        employee: employee && { id: employee.id, employeeNumber: employee.employeeNumber, firstName: employee.firstName, lastName: employee.lastName },
-      };
-    }
 
-    res.json({
-      user: {
-        ...publicUser(user),
-        role: role || "user",
-        // what this login may do (see utils/permissions.js): the browser uses it to hide or disable controls
-        permissions: permissionsFor(role),
-        ...(STAFF_ROLES.includes(role) ? { twoFactorEnabled: Boolean((await TwoFactor.findByUser(user.id).catch(() => null))?.enabled), mustChangePassword, fullName: (await Profile.findByUser(user.id).catch(() => null))?.fullName ?? null } : {}),
-        ...portal,
-      },
-    });
+      // Employee portal accounts also tell the client who they are and whether a password change is pending.
+      let portal = {};
+      if (role === "employee") {
+        const account = await PortalAccount.findByUser(user.id);
+        if (!account || !account.isActive) {
+          return res.status(403).json({ message: "This portal account is disabled. Please contact your administrator.", code: "ACCOUNT_DISABLED" });
+        }
+        const employee = await Employee.findById(account.employeeId);
+        portal = {
+          mustChangePassword: account.mustChangePassword,
+          isDemo: account.isDemo,
+          employee: employee && { id: employee.id, employeeNumber: employee.employeeNumber, firstName: employee.firstName, lastName: employee.lastName },
+        };
+      }
+
+      res.json({
+        user: {
+          ...publicUser(user),
+          role: role || "user",
+          // what this login may do in the active company (see utils/permissions.js): the browser uses it to hide or disable controls
+          permissions: permissionsFor(role),
+          company: active ? present(active) : null,
+          companies: companies.map(present),
+          ...(STAFF_ROLES.includes(role) ? { twoFactorEnabled: Boolean((await TwoFactor.findByUser(user.id).catch(() => null))?.enabled), mustChangePassword, fullName: (await Profile.findByUser(user.id).catch(() => null))?.fullName ?? null } : {}),
+          ...portal,
+        },
+      });
+    };
+    if (active) return await runWithCompany(active.id, reply, active);
+    return await reply();
   } catch (error) {
     res.status(500).json({ message: "Error fetching user" });
   }

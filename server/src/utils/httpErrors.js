@@ -3,6 +3,7 @@ export const sendDbError = (res, error, fallback = "Request failed", uniqueHint 
   if (error?.code === "23505") {
     return res.status(409).json({ message: `${uniqueHint} already exists. Please use a different one.` });
   }
+  if (error?.code === "23503" && error.expose) return res.status(400).json({ message: error.message, code: "NOT_IN_COMPANY" });
   if (error?.code === "23503") {
     return res.status(409).json({ message: "This record is referenced by other data and cannot be changed that way." });
   }

@@ -1,10 +1,9 @@
 // Pure dashboard numbers (no database): payroll cost per month, headcount by position and the
 // deductions breakdown. Money is summed in integer cents, like the rest of the payroll maths.
-import { computePayroll, monthBounds, toCentsAmount } from "./payrollMath.js";
+import { computePayroll, monthBounds, toCentsAmount, fromCentsAmount } from "./payrollMath.js";
 import { pickCurrentSalary } from "./salaryHistoryMath.js";
 import { resolveRules } from "./taxRules.js";
 
-const fromCents = (c) => c / 100;
 
 // "YYYY-MM" for a date (UTC).
 export const periodOf = (date) => date.toISOString().slice(0, 7);
@@ -38,7 +37,10 @@ export const buildPayrollOverview = ({
   monthsPerYear,
   attendanceLookup,
   ruleSets = [],
+  decimals = 2,
 }) => {
+  const fromCents = (c) => fromCentsAmount(c, decimals);
+  const toCents = (v) => toCentsAmount(v, decimals);
   const active = employees.filter((e) => e.isActive !== false);
 
   const historyBy = new Map();
@@ -83,13 +85,14 @@ export const buildPayrollOverview = ({
         monthsPerYear,
         attendance: attendanceLookup?.(e.id, periodOf(asOf)),
         rules,
+        decimals,
       });
-      employer += toCentsAmount(p.monthly.employerTotal);
-      att += toCentsAmount(p.monthly.attendanceDeduction);
-      gross += toCentsAmount(p.monthly.gross);
-      tax += toCentsAmount(p.monthly.tax);
-      ded += toCentsAmount(p.monthly.totalDeductions);
-      net += toCentsAmount(p.monthly.net);
+      employer += toCents(p.monthly.employerTotal);
+      att += toCents(p.monthly.attendanceDeduction);
+      gross += toCents(p.monthly.gross);
+      tax += toCents(p.monthly.tax);
+      ded += toCents(p.monthly.totalDeductions);
+      net += toCents(p.monthly.net);
       headcount++;
     }
     return {
@@ -128,12 +131,13 @@ export const buildPayrollOverview = ({
       monthsPerYear,
       attendance: attendanceLookup?.(e.id, periodOf(now)),
       rules: currentRules,
+      decimals,
     });
     for (const line of p.monthly.deductions) {
       const name = line.name || "Other";
       if (!byType.has(name)) byType.set(name, { name, cents: 0, employees: new Set() });
       const t = byType.get(name);
-      t.cents += toCentsAmount(line.amount);
+      t.cents += toCents(line.amount);
       t.employees.add(e.id);
     }
   }

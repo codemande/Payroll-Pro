@@ -43,12 +43,14 @@ const { installFakeSupabase } = await import("./testSupport/fakeSupabase.js");
 // Same unique indexes the real database has (what the API tests assume)
 const UNIQUE = {
   users: [["email"]],
-  payroll_runs: [["period"]],
-  employees: [["employee_number"]],
+  payroll_runs: [["company_id", "period"]],
+  employees: [["company_id", "employee_number"]],
+  positions: [["company_id", "title"]],
   staff_accounts: [["user_id"]],
-  leave_types: [["name"]],
+  leave_types: [["company_id", "name"]],
+  company_exchange_rates: [["company_id", "currency"]],
 };
-const tables = {};
+const tables = { companies: [] }; // start with no company: the seed creates the demo companies
 installFakeSupabase(tables, { unique: UNIQUE });
 
 // ---- demo data: run the real seed and demo-account scripts against the fake database, in this process ----
@@ -75,25 +77,30 @@ await runScript("../scripts/seed.js", ["--yes", "--demo-email-log"]);
 // Admin and HR logins with a known password (the viewer and employee demos sign in with the buttons on the login page)
 const at = new Date().toISOString();
 const hash = await bcrypt.hash(DEMO_PASSWORD, 10);
-const makeStaff = (email, fullName, role) => {
+// The demo companies (made by the seed): the admin is an administrator in all of them, HR works in the first two.
+const companyIds = tables.companies.map((c) => c.id);
+const makeStaff = (email, fullName, role, inCompanies) => {
   const id = crypto.randomUUID();
   tables.users.push({ id, email, password_hash: hash, created_at: at, updated_at: at });
-  tables.roles.push({ id: crypto.randomUUID(), user_id: id, role });
+  for (const company_id of inCompanies) tables.roles.push({ id: crypto.randomUUID(), user_id: id, role, company_id, is_active: true, created_at: at });
   (tables.profiles ??= []).push({ id: crypto.randomUUID(), user_id: id, full_name: fullName });
   (tables.staff_accounts ??= []).push({ id: crypto.randomUUID(), user_id: id, is_active: true, must_change_password: false, invited_by_email: DEMO_ADMIN_EMAIL, last_login_at: null, created_at: at });
 };
 tables.users ??= [];
 tables.roles ??= [];
-makeStaff(DEMO_ADMIN_EMAIL, "Demo Admin", "admin");
-makeStaff(DEMO_HR_EMAIL, "Demo HR", "hr");
+makeStaff(DEMO_ADMIN_EMAIL, "Demo Admin", "admin", companyIds);
+makeStaff(DEMO_HR_EMAIL, "Demo HR", "hr", companyIds.slice(0, 2));
 {
   const { ensureDemoNotifications } = await import("../scripts/demoNotifications.js");
-  for (const u of tables.users.filter((x) => [DEMO_ADMIN_EMAIL, DEMO_HR_EMAIL].includes(x.email))) await ensureDemoNotifications(u.id, "staff");
+  const { runWithCompany } = await import("./config/companyContext.js");
+  for (const u of tables.users.filter((x) => [DEMO_ADMIN_EMAIL, DEMO_HR_EMAIL].includes(x.email))) {
+    for (const company of tables.companies.slice(0, 2)) await runWithCompany(company.id, () => ensureDemoNotifications(u.id, "staff"));
+  }
 }
 
 await runScript("../scripts/create-demo-user.js");
 await runScript("../scripts/create-demo-employee.js");
-console.log(`Demo data ready in ${((Date.now() - started) / 1000).toFixed(1)}s: ${tables.employees.length} employees, ${tables.payroll_runs.length} payroll runs, ${tables.leave_requests?.length ?? 0} leave requests.`);
+console.log(`Demo data ready in ${((Date.now() - started) / 1000).toFixed(1)}s: ${tables.companies.length} companies, ${tables.employees.length} employees, ${tables.payroll_runs.length} payroll runs, ${tables.leave_requests?.length ?? 0} leave requests.`);
 
 // ---- start the API ----
 const { default: app } = await import("./app.js");

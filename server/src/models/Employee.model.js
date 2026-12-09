@@ -1,4 +1,4 @@
-import { supabase, unwrap, isUuid, fetchAll } from "../config/db.js";
+import { supabase, unwrap, isUuid, fetchAll, assertOwned } from "../config/db.js";
 import { toPosition } from "./Position.model.js";
 import PortalAccount from "./PortalAccount.model.js";
 
@@ -58,12 +58,14 @@ const Employee = {
   },
 
   async create(body) {
+    await assertOwned("positions", toRow(body).position_id, "That position");
     return toEmployee(unwrap(await supabase.from("employees").insert(toRow(body)).select(SELECT).single()));
   },
 
   // Several employees in one statement (the import). Every row sends every column so none is left to a null default.
   async createMany(bodies) {
     if (bodies.length === 0) return [];
+    for (const id of new Set(bodies.map((b) => toRow(b).position_id).filter(Boolean))) await assertOwned("positions", id, "That position");
     const rows = unwrap(await supabase.from("employees").insert(bodies.map(toRow), { defaultToNull: false }).select(SELECT));
     return rows.map(toEmployee);
   },
@@ -72,6 +74,7 @@ const Employee = {
     if (!isUuid(id)) return null;
     const row = toRow(body);
     if (Object.keys(row).length === 0) return this.findById(id); // nothing to change
+    await assertOwned("positions", row.position_id, "That position");
     return toEmployee(
       unwrap(await supabase.from("employees").update(row).eq("id", id).select(SELECT).maybeSingle())
     );

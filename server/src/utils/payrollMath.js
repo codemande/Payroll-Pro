@@ -2,8 +2,10 @@ import { ATTENDANCE_RULE } from "../config/payroll.js";
 import { computeContributions, computeIncomeTax } from "./taxRules.js";
 // Pure payroll math (no database). All money is computed in integer cents so totals add up.
 
-const toCents = (amount) => Math.round(Number(amount || 0) * 100);
-const fromCents = (cents) => cents / 100;
+// "Cents" are 1/10^decimals of the currency unit: decimals is 2 for USD / NGN / EUR and 0 for JPY (default 2).
+const toCents = (amount, decimals = 2) => Math.round(Number(amount || 0) * 10 ** decimals);
+const fromC = (cents, decimals = 2) => cents / 10 ** decimals;
+export const fromCentsAmount = fromC;
 
 // Percent of a cents amount, rounded to the nearest cent. Percentages have at most 2 decimals.
 const percentOf = (cents, pct) => Math.round((cents * Math.round(Number(pct || 0) * 100)) / 10000);
@@ -39,18 +41,19 @@ export const attendanceDeduction = (baseCents, attendance, rule = ATTENDANCE_RUL
 
 // rules: the tax rule set in force for the month (see taxRules.js), or null/undefined to use the employee's own
 // tax rate, which is how payroll worked before rule sets existed.
-export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = new Date(), monthsPerYear, attendance, attendanceRule = ATTENDANCE_RULE, rules = null }) => {
+export const computePayroll = ({ baseSalary, taxRate, deductions = [], asOf = new Date(), monthsPerYear, attendance, attendanceRule = ATTENDANCE_RULE, rules = null, decimals = 2 }) => {
+  const fromCents = (c) => fromC(c, decimals);
   const { start, end } = monthBounds(asOf);
 
   // Gross = what was earned: salary minus unpaid leave / absence. Tax and percentage deductions apply to it.
-  const basePay = toCents(baseSalary);
+  const basePay = toCents(baseSalary, decimals);
   const att = attendanceDeduction(basePay, attendance, attendanceRule);
   const gross = basePay - att.cents;
 
   // Statutory deductions (pension, social security, ...). The employee share comes off pay; the employer share is extra cost.
-  const statutory = computeContributions(gross, rules);
+  const statutory = computeContributions(gross, rules, decimals);
   const taxable = Math.max(0, gross - statutory.relief);
-  const incomeTax = computeIncomeTax({ taxableCents: taxable, monthsPerYear, rules, employeeRate: taxRate });
+  const incomeTax = computeIncomeTax({ taxableCents: taxable, monthsPerYear, rules, employeeRate: taxRate, decimals });
   const tax = incomeTax.cents;
 
   const statutoryLines = statutory.employee.map((l, i) => ({

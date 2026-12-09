@@ -4,6 +4,7 @@ import { AuthContext } from "./authContext";
 import * as authService from "../services/authService";
 import { can as userCan, isStaff as userIsStaff } from "../lib/permissions";
 import { sessionHint as hint } from "../lib/sessionHint";
+import { setActiveCompany, setStoredCompanyId } from "../lib/currency";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -16,6 +17,10 @@ export function AuthProvider({ children }) {
   const fetchUser = async () => {
     try {
       const data = await authService.getMe();
+      // The server tells which company the request was about (the remembered one, or the login's first). Remember it,
+      // and let the money formatters know its currency.
+      setActiveCompany(data.user?.company);
+      setStoredCompanyId(data.user?.company?.id ?? null);
       setUser(data.user);
       setIsAdmin(data.user?.role === "admin");
       setIsReadOnly(data.user?.role === "viewer");
@@ -25,6 +30,7 @@ export function AuthProvider({ children }) {
     } catch (err) {
       // Only forget the marker when the server really said "not signed in" (a network error must not sign anyone out)
       if (err?.response?.status === 401) hint.clear();
+      setActiveCompany(null);
       setUser(null);
       setIsAdmin(false);
       setIsReadOnly(false);
@@ -51,10 +57,31 @@ export function AuthProvider({ children }) {
       setIsEmployee(false);
       queryClient.clear();
       hint.clear();
+      setActiveCompany(null);
     };
     window.addEventListener("auth:expired", onExpired);
     return () => window.removeEventListener("auth:expired", onExpired);
   }, [queryClient]);
+
+  // The remembered company is no longer one this login can use: forget it, so the server picks a working one
+  useEffect(() => {
+    const onInvalid = () => {
+      setStoredCompanyId(null);
+      queryClient.clear();
+      fetchUser();
+    };
+    window.addEventListener("company:invalid", onInvalid);
+    return () => window.removeEventListener("company:invalid", onInvalid);
+  }, [queryClient]);
+
+  // Company switcher: remember the choice (sent as X-Company-Id with every request), drop everything loaded for the
+  // old company and load who-am-I again, because the role (and so the permissions) can differ per company.
+  const switchCompany = async (companyId) => {
+    if (!companyId || companyId === user?.company?.id) return;
+    setStoredCompanyId(companyId);
+    queryClient.clear();
+    await fetchUser();
+  };
 
   // Result: { error } | { mfaRequired: true, mfaToken } (a 2FA code is needed: call signInWithCode) | { error: null }
   const signIn = async (email, password) => {
@@ -125,6 +152,8 @@ export function AuthProvider({ children }) {
     try {
       await authService.logout();
       hint.clear();
+      setStoredCompanyId(null);
+      setActiveCompany(null);
       setUser(null);
       setIsAdmin(false);
       setIsReadOnly(false);
@@ -140,6 +169,9 @@ export function AuthProvider({ children }) {
       value={{
         user,
         isAdmin,
+        company: user?.company ?? null,
+        companies: user?.companies ?? [],
+        switchCompany,
         isHr: user?.role === "hr",
         isStaff: userIsStaff(user),
         role: user?.role ?? null,

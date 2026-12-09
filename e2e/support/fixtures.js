@@ -1,8 +1,8 @@
 import { test as base, expect } from "@playwright/test";
-import { ACCOUNTS, PASSWORD } from "../harness/seed.mjs";
+import { ACCOUNTS, PASSWORD, COMPANY_1, SAKURA, SAKURA_EMPLOYEES } from "../harness/seed.mjs";
 
 export const API = `http://127.0.0.1:${process.env.E2E_API_PORT || 4010}`;
-export { ACCOUNTS, PASSWORD, expect };
+export { ACCOUNTS, PASSWORD, COMPANY_1, SAKURA, SAKURA_EMPLOYEES, expect };
 
 // Every test starts from the same database: reset it first.
 export const test = base.extend({
@@ -11,9 +11,9 @@ export const test = base.extend({
       const res = await request.post(`${API}/__e2e/reset`);
       if (!res.ok()) throw new Error(`Could not reset the fake database (${res.status()}). Is the API harness running?`);
       await use({
-        /** Run payroll for a month ("YYYY-MM") and lock it (or leave it as a draft with { lock: false }), as the admin, without clicking through the screens. */
-        lockRun: async (period, { lock = true } = {}) => {
-          const r = await request.post(`${API}/__e2e/lock-run`, { data: { period, lock } });
+        /** Run payroll for a month ("YYYY-MM") and lock it (or leave it as a draft with { lock: false }), as the admin (company: "sakura" for Sakura Foods, in yen), without clicking through the screens. */
+        lockRun: async (period, { lock = true, company } = {}) => {
+          const r = await request.post(`${API}/__e2e/lock-run`, { data: { period, lock, company } });
           if (!r.ok()) throw new Error(`lock-run failed: ${await r.text()}`);
           return r.json();
         },

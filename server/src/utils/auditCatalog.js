@@ -18,6 +18,10 @@ export const AUDIT_ACTIONS = [
   { value: "user.reset_password", label: "Reset a user's password", group: "Users" },
   { value: "user.disable_2fa", label: "Turned off a user's two-factor", group: "Users" },
 
+  { value: "company.create", label: "Created a company", group: "Company" },
+  { value: "company.update", label: "Edited company settings", group: "Company" },
+  { value: "company.rates", label: "Changed exchange rates", group: "Company" },
+
   { value: "employee.create", label: "Added employee", group: "Employees" },
   { value: "employee.update", label: "Edited employee", group: "Employees" },
   { value: "employee.deactivate", label: "Deactivated employee", group: "Employees" },
@@ -84,6 +88,7 @@ export const AUDIT_ENTITY_TYPES = [
   { value: "payroll_run", label: "Payroll run" },
   { value: "portal_account", label: "Portal login" },
   { value: "email", label: "Email" },
+  { value: "company", label: "Company" },
 ];
 
 export const ACTION_VALUES = AUDIT_ACTIONS.map((a) => a.value);

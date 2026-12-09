@@ -20,6 +20,7 @@ import {
   Menu,
   X,
   Eye,
+  Building2,
 } from "lucide-react";
 
 import { Button } from "../components/ui/button";
@@ -29,6 +30,7 @@ import { SkipLink, MAIN_ID } from "./PageEffects";
 import { roleLabel, visibleNav, isStaff, mustChangeStaffPassword } from "../lib/permissions";
 import "../styles/layout.css";
 import "../styles/users.css";
+import "../styles/companies.css";
 
 const adminNavItems = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/" },
@@ -39,6 +41,7 @@ const adminNavItems = [
   { label: "Leave", icon: CalendarDays, path: "/leave" },
   { label: "Attendance", icon: ClipboardCheck, path: "/attendance" },
   { label: "Payroll Runs", icon: CalendarCheck, path: "/payroll-runs" },
+  { label: "Companies", icon: Building2, path: "/companies" },
   { label: "Audit Log", icon: ScrollText, path: "/audit-log", permission: "viewAuditLog" },
   { label: "Users", icon: UserCog, path: "/users", permission: "manageUsers" },
 ];
@@ -46,7 +49,7 @@ const adminNavItems = [
 // The shell for signed-in pages. Admins, HR and the demo viewer get the admin menu (entries a role cannot open are left out); the employee portal passes its own
 // short menu (see PortalLayout), so an employee never sees admin navigation.
 export default function AppLayout({ children, navItems = adminNavItems, home = "/", menuLabel = "Main navigation", tagline, banner }) {
-  const { signOut, user, isReadOnly } = useAuth();
+  const { signOut, user, isReadOnly, company, companies, switchCompany } = useAuth();
   const staff = isStaff(user);
   // Someone on a temporary password sees no menu entries at all: only the account page works until it is replaced
   const items = staff ? (mustChangeStaffPassword(user) ? [] : visibleNav(navItems, user)) : navItems;
@@ -118,6 +121,23 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
 
         {tagline && <p className="sidebar-tagline">{tagline}</p>}
 
+        {company && (
+          <div className="company-switcher">
+            <label className="company-switcher-label" htmlFor="company-switcher">Company</label>
+            {companies.length > 1 ? (
+              <select id="company-switcher" data-testid="company-switcher" value={company.id} onChange={(e) => switchCompany(e.target.value)} aria-label="Switch company">
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name} ({c.currency})</option>
+                ))}
+              </select>
+            ) : (
+              <div className="company-switcher-static" data-testid="company-name" id="company-switcher" title={company.name}>
+                <Building2 size={14} aria-hidden="true" /> <span>{company.name}</span> <span className="company-currency-tag">{company.currency}</span>
+              </div>
+            )}
+          </div>
+        )}
+
         <nav className="sidebar-nav">
           {items.map((item) => {
             const isActive = item.path === home ? location.pathname === home : location.pathname.startsWith(item.path);
@@ -176,7 +196,7 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
             </span>
           </div>
         )}
-        <div className="main-content-inner animate-fade-in" key={location.pathname}>
+        <div className="main-content-inner animate-fade-in" key={`${location.pathname}:${company?.id ?? ""}`}>
           {children}
         </div>
       </main>

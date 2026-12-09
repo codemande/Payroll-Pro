@@ -42,7 +42,7 @@ const mailInfo = async (viewer) => {
     available: true,
   };
   try {
-    info.sentToday = await EmailJob.sentSince(startOfUtcDay());
+    info.sentToday = await EmailJob.sentSinceAllCompanies(startOfUtcDay()); // the daily limit is shared by all companies
     info.counts = await EmailJob.countByStatus();
   } catch (error) {
     if (!missingTable(error)) throw error;

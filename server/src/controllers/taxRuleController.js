@@ -2,6 +2,7 @@ import TaxRuleSet from "../models/TaxRuleSet.model.js";
 import { sendDbError } from "../utils/httpErrors.js";
 import { validateRuleSet, resolveRules } from "../utils/taxRules.js";
 import { TAX_PRESETS, findPreset } from "../utils/taxPresets.js";
+import { currentCompany } from "../config/companyContext.js";
 import { computePayroll } from "../utils/payrollMath.js";
 import { MONTHS_PER_YEAR } from "../config/payroll.js";
 import { recordAudit, diff, snap, fieldList } from "../utils/audit.js";
@@ -113,7 +114,7 @@ const preview = async (req, res) => {
       if (!rules) return res.status(404).json({ message: "Tax rule set not found" });
     }
     const rate = Number(req.body?.taxRate ?? 0);
-    const p = computePayroll({ baseSalary: salary, taxRate: Number.isFinite(rate) ? rate : 0, asOf: new Date(), monthsPerYear: MONTHS_PER_YEAR, rules });
+    const p = computePayroll({ baseSalary: salary, taxRate: Number.isFinite(rate) ? rate : 0, asOf: new Date(), monthsPerYear: MONTHS_PER_YEAR, rules, decimals: currentCompany()?.decimals ?? 2 });
     res.json({ monthly: p.monthly, yearly: p.yearly, monthsPerYear: p.monthsPerYear });
   } catch (error) {
     sendDbError(res, error, "Failed to preview the rules");

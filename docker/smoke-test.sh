@@ -42,9 +42,21 @@ login="$(curl -fsS -c "$jar" -H "Origin: $base" -H 'Content-Type: application/js
   -d '{"email":"admin@payrollpro.example","password":"Demo-Pass-123"}' "$base/api/auth/login")"
 expect_contains "admin can sign in" "$login" "Login successful"
 
-employees="$(curl -fsS -b "$jar" -H "Origin: $base" "$base/api/employees?limit=3")"
+me="$(curl -fsS -b "$jar" -H "Origin: $base" "$base/api/auth/me")"
+expect_contains "the demo has three companies" "$me" '"currency":"JPY"'
+expect_contains "the demo has a naira company" "$me" '"currency":"NGN"'
+# with several companies the active one is named in X-Company-Id (the first company in the list)
+company_id="$(printf '%s' "$me" | sed -n 's/.*"companies":\[{"id":"\([0-9a-f-]*\)".*/\1/p')"
+[ -n "$company_id" ] && pass "found the first company id" || fail "could not read a company id from /api/auth/me"
+
+status="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H "Origin: $base" "$base/api/employees")"
+[ "$status" = "400" ] && pass "several companies: the request must name one (400)" || fail "no company header returned $status"
+status="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H "Origin: $base" -H 'X-Company-Id: 00000000-0000-4000-8000-000000000000' "$base/api/employees")"
+[ "$status" = "403" ] && pass "a company the login is not in is refused (403)" || fail "unknown company returned $status"
+
+employees="$(curl -fsS -b "$jar" -H "Origin: $base" -H "X-Company-Id: $company_id" "$base/api/employees?limit=3")"
 expect_contains "demo employees exist" "$employees" "EMP-1001"
-runs="$(curl -fsS -b "$jar" -H "Origin: $base" "$base/api/payroll/runs")"
+runs="$(curl -fsS -b "$jar" -H "Origin: $base" -H "X-Company-Id: $company_id" "$base/api/payroll/runs")"
 expect_contains "locked payroll runs exist" "$runs" '"status":"locked"'
 
 status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://evil.example' -H 'Content-Type: application/json' \
@@ -54,7 +66,7 @@ status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://evil.example
 viewer_jar="$(mktemp)"
 curl -fsS -c "$viewer_jar" -X POST -H "Origin: $base" "$base/api/auth/demo" >/dev/null
 status="$(curl -s -o /dev/null -w '%{http_code}' -b "$viewer_jar" -H "Origin: $base" -H 'Content-Type: application/json' \
-  -d '{"title":"Nope","department":"Nope"}' "$base/api/positions")"
+  -H "X-Company-Id: $company_id" -d '{"title":"Nope","department":"Nope"}' "$base/api/positions")"
 rm -f "$viewer_jar"
 [ "$status" = "403" ] && pass "the read-only demo cannot change data (403)" || fail "viewer write returned $status"
 

@@ -17,6 +17,7 @@ import PageHeader from "../components/PageHeader";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
 import { money } from "../lib/chartFormat";
+import { moneyStep } from "../lib/currency";
 import {
   TAX_METHODS,
   blankRuleSet,
@@ -125,7 +126,7 @@ function RuleSetDialog({ open, onOpenChange, editing }) {
             {usesAllowance && (
               <div className="form-field">
                 <Label htmlFor="tr-allowance">Tax-free allowance per year (optional)</Label>
-                <Input id="tr-allowance" type="number" step="0.01" min="0" value={form.annualAllowance} onChange={(e) => set({ annualAllowance: e.target.value })} placeholder="0" />
+                <Input id="tr-allowance" type="number" step={moneyStep()} min="0" value={form.annualAllowance} onChange={(e) => set({ annualAllowance: e.target.value })} placeholder="0" />
                 <p className="form-hint">Taken off yearly taxable income before tax is worked out.</p>
               </div>
             )}
@@ -146,7 +147,7 @@ function RuleSetDialog({ open, onOpenChange, editing }) {
                         {last ? (
                           <p className="band-from">and above</p>
                         ) : (
-                          <Input id={`tr-band-to-${i}`} type="number" step="0.01" min="0" value={b.to} onChange={(e) => setBand(i, { to: e.target.value })} />
+                          <Input id={`tr-band-to-${i}`} type="number" step={moneyStep()} min="0" value={b.to} onChange={(e) => setBand(i, { to: e.target.value })} />
                         )}
                       </div>
                       <div className="form-field">
@@ -207,7 +208,7 @@ function RuleSetDialog({ open, onOpenChange, editing }) {
                 {c.type === "percentage" && (
                   <div className="form-field span-all">
                     <Label htmlFor={`tr-c-cap-${i}`}>Monthly cap on pay counted (optional)</Label>
-                    <Input id={`tr-c-cap-${i}`} type="number" step="0.01" min="0" value={c.baseCap} onChange={(e) => setContrib(i, { baseCap: e.target.value })} placeholder="No cap" />
+                    <Input id={`tr-c-cap-${i}`} type="number" step={moneyStep()} min="0" value={c.baseCap} onChange={(e) => setContrib(i, { baseCap: e.target.value })} placeholder="No cap" />
                   </div>
                 )}
                 <label className="checkbox-row span-all">

@@ -28,21 +28,22 @@
 4. [Tech stack](#tech-stack)
 5. [Architecture](#architecture)
 6. [Roles and permissions](#roles-and-permissions)
-7. [Run with Docker](#run-with-docker)
-8. [Getting started](#getting-started)
-9. [Scripts](#scripts)
-10. [API overview](#api-overview)
-11. [Payroll calculation rules](#payroll-calculation-rules)
-12. [Security notes](#security-notes)
-13. [Email and notifications](#email-and-notifications)
-14. [Accessibility and performance](#accessibility-and-performance)
-15. [Testing](#testing)
-16. [Deployment](#deployment)
-17. [Branded payslips](#branded-payslips)
-18. [Project structure](#project-structure)
-19. [Roadmap and known limitations](#roadmap-and-known-limitations)
-20. [What I learned](#what-i-learned)
-21. [License](#license)
+7. [Multiple companies and currencies](#multiple-companies-and-currencies)
+8. [Run with Docker](#run-with-docker)
+9. [Getting started](#getting-started)
+10. [Scripts](#scripts)
+11. [API overview](#api-overview)
+12. [Payroll calculation rules](#payroll-calculation-rules)
+13. [Security notes](#security-notes)
+14. [Email and notifications](#email-and-notifications)
+15. [Accessibility and performance](#accessibility-and-performance)
+16. [Testing](#testing)
+17. [Deployment](#deployment)
+18. [Branded payslips](#branded-payslips)
+19. [Project structure](#project-structure)
+20. [Roadmap and known limitations](#roadmap-and-known-limitations)
+21. [What I learned](#what-i-learned)
+22. [License](#license)
 
 ## Live demo
 
@@ -56,6 +57,10 @@ The login page has two buttons, so a visitor needs no account:
 The API runs on a free Render instance that sleeps when idle, so the first request after a quiet period can take up to a minute while it wakes. After that it responds normally. The data is fictional sample data.
 
 ## Features
+
+**Companies and currencies**
+- **Several companies in one installation.** Every record belongs to a company, a login can belong to several (with a different role in each), and a company switcher in the menu chooses the active one. One company can never read or change another's data. See [Multiple companies and currencies](#multiple-companies-and-currencies).
+- **Each company has its own currency** (any ISO 4217 code, with the right decimals: yen has none, naira and dollars have two) used on screen, in payslip PDFs, emails and CSV files. Exchange rates are typed in by an administrator and saved with every locked run, for combined reports.
 
 **Payroll**
 - Payroll calculated on the server in whole cents: salary, income tax, statutory and other deductions, and net pay.
@@ -113,6 +118,7 @@ All images use the fictional seed data (`npm run seed`).
 | ![Tax rules](docs/screenshots/tax-rules.png)<br>**Tax rules** with a live "try a salary" calculator | ![Login page](docs/screenshots/login.png)<br>**Login** with the two demo buttons |
 | <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="240" /><br>**Mobile** layout | ![Audit log](docs/screenshots/audit-log.png)<br>**Audit log** with filters and before/after values |
 | ![Users](docs/screenshots/users.png)<br>**Users** (administrators only): invite, change role, deactivate | ![API docs](docs/screenshots/api-docs.png)<br>**API docs** (Swagger UI) served by the API at `/api/docs` |
+| ![Companies](docs/screenshots/companies.png)<br>**Companies**: switch, exchange rates and the all-companies overview in one currency | ![Employees in yen](docs/screenshots/company-yen.png)<br>**A yen company**: whole yen, its own people and role |
 
 ## Tech stack
 
@@ -204,6 +210,38 @@ Decisions worth knowing:
 
 Accounts created before migration 009 (for example the first admin you registered) keep working unchanged: a login without a row in `staff_accounts` counts as active and is never forced to change its password.
 
+## Multiple companies and currencies
+
+One installation can run several companies, each with its own people, payroll, tax rules, users and currency. Nothing is shared between companies except logins.
+
+**How it works**
+
+- **Companies.** A `companies` table, and a `company_id` on every business table (employees, positions, deduction types and employee deductions, salary history, payroll runs and lines, leave, attendance, tax rules, the audit log, notifications, the email log and portal accounts). Employee numbers, position titles, deduction names and payroll periods are unique **per company**, so two companies can both have `EMP-1001` or a March 2026 run.
+- **Memberships.** The `roles` table is the membership table: one row per login and company, with that company's role (`admin`, `hr`, `viewer`, `employee`) and its own active flag. The same email can be an administrator in one company and HR in another. Deactivating a login or removing the last administrator is checked **per company**.
+- **Choosing the company.** The browser sends the active company in an `X-Company-Id` header and remembers the choice. The server checks it against the login's memberships in ONE place (`server/src/middleware/company.js`): a company the login does not belong to answers `403 COMPANY_FORBIDDEN` (the same answer for a company that does not exist), a login with several companies and no header answers `400 COMPANY_REQUIRED`, and a login with a single company needs no header.
+- **Enforced centrally, not per query.** After that check the rest of the request runs inside that company (`server/src/config/companyContext.js`). The database client in `server/src/config/db.js` adds `company_id = <active company>` to every read, update and delete on a company table, stamps it on every insert, and refuses to run a company query outside a company. A controller cannot forget the filter. Rows that point at other rows (an employee's position, a leave request's type) are checked to be in the same company (`400 NOT_IN_COMPANY`), and database triggers repeat that check as a second line of defence.
+- **Employee portal accounts** stay tied to their company: an employee login only works for the company it was created in.
+- **Combined reports.** `GET /api/companies/overview` and the "All companies together" card on the Companies page show each company's payroll for a month, converted into one reporting currency.
+
+**Currencies**
+
+- Each company has a base currency (ISO 4217) and a number format (a locale such as `en-NG` or `ja-JP`). Money is formatted with `Intl`, so the symbol, decimals and separators are right: `¥300,000` (no decimals), `₦3,000.00`, `$3,000.00`.
+- The payroll maths uses the currency's decimals everywhere (whole yen for JPY, cents for USD, three decimals for KWD), and the server refuses salaries with more decimals than the currency has.
+- Salaries, payslips, the dashboard, payroll runs, CSV exports, PDF payslips and payslip emails all use the company's currency. The PDF font only covers Latin-1, so a symbol such as `₦` is printed as the code (`NGN 3,000.00`) in PDFs.
+- **No live exchange rates.** An administrator types in rates on the Companies page (`1 JPY = 0.0067 USD`). When a run is locked, the rates in force are copied onto the run, so a past month always converts with the rates it was locked with. Drafts use the current rates.
+- The currency of a company can only be changed while it has no payroll runs (`409 CURRENCY_LOCKED`), because past payslips stay in the currency they were made in. Tax rules stay country-neutral and simply belong to the company (and so its currency).
+
+**Upgrading an existing installation**
+
+1. Run `server/supabase/migrations/012_multi_company_currency.sql` in the Supabase SQL editor (safe to re-run). It creates **Company 1** (USD, so nothing changes for you), gives every existing row to it, puts every existing login into it with the role it already had, and then adds the `NOT NULL`, foreign key and index for `company_id` on every table.
+2. Deploy the new server and client. No new environment variables are needed.
+3. Optional demo data: `cd server && npm run seed -- --reset` creates three demo companies in three currencies (**Eko Logistics Ltd** in NGN, **Northwind Studio Inc.** in USD and **Sakura Foods KK** in JPY) with employees, locked payroll runs and exchange rates. It never touches Company 1 or your own data.
+
+**Creating and switching**
+
+- **Companies** in the menu lists your companies. Administrators can create a company (they become its administrator), edit it, and edit its exchange rates. The switcher at the top of the menu changes the active company and reloads the page's data.
+- Inviting an email that already has a login in another of your companies simply adds that login to this one (no new password).
+
 ## Run with Docker
 
 The quickest way to try Payroll Pro on your own machine. You only need [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on Mac and Windows). No Node.js, no Supabase account, no keys, no `.env` file.
@@ -224,6 +262,8 @@ Wait until the log says `Demo API (fake in-memory database) listening` (the firs
 | HR | `hr@payrollpro.example` / `Demo-Pass-123` | Employees, payroll preparation, leave and attendance. Can read tax rules; cannot lock payroll, manage users or see the audit log |
 | Viewer | the **Try the demo** button on the login page | Read-only view of every admin screen |
 | Employee | the **Try the employee portal** button on the login page | The employee self-service portal (own payslips, leave, attendance), read-only |
+
+The demo has **three companies** in three currencies (Eko Logistics Ltd in naira, Northwind Studio Inc. in dollars, Sakura Foods KK in yen). The admin belongs to all three, HR to the first two, the viewer to all three and the demo employee to the first, so the company switcher appears after signing in.
 
 These are fake local accounts that exist only inside your containers. Do not reuse the password anywhere.
 
@@ -309,6 +349,8 @@ cd client && npm install && cd ..
 | 10 | `010_security.sql` | the `user_mfa` table for two-factor sign-in: the authenticator secret (encrypted by the server), unused backup code hashes, the last code step used and the lockout counters. Row Level Security on, no policies |
 | 11 | `011_notifications_email.sql` | the `notifications`, `notification_preferences` and `email_jobs` tables (the in-app bell, opt-outs and the email send log). Row Level Security on, no policies. The app keeps working without it, but the bell and the email panel say the migration is missing |
 
+| 12 | `012_multi_company_currency.sql` | multiple companies and currencies: the `companies` and `company_exchange_rates` tables, `company_id` (not null, foreign key, index) on every business table, memberships with a role per company, per-company uniqueness (employee number, position title, payroll period), per-company last-administrator triggers, same-company reference triggers, and the `currency` and `fx_rates` saved on each payroll run. Creates **Company 1** (USD) and gives it all existing data |
+
 3. In **Project Settings, API**, copy the **Project URL**.
 4. In **Project Settings, API Keys**, reveal the **secret / service_role** key. It is for the server only.
 
@@ -375,13 +417,14 @@ Optional, but it makes every screen worth looking at and powers the two demo but
 
 ```bash
 cd server
-npm run seed                    # 34 fake employees, positions, deductions, leave, attendance, locked runs
+npm run seed                    # three demo companies (NGN, USD, JPY): fake employees, positions, deductions, leave, attendance, locked runs, exchange rates
 npm run create-demo-user        # read-only admin view ("Try the demo")
 npm run create-demo-employee    # read-only employee ("Try the employee portal"), run seed first
 ```
 
 - The seed prints the Supabase project it will change and asks you to type `yes` (or pass `--yes`). It refuses to run with `NODE_ENV=production` unless you add `--allow-production`.
-- Demo employees are numbered `EMP-1001` to `EMP-1034` and use `@example.com` emails. `npm run seed -- --reset` and `-- --clean` remove only rows that match both, and never touch your admin account or your own data.
+- The seed creates the demo companies by name (**Eko Logistics Ltd**, **Northwind Studio Inc.**, **Sakura Foods KK**) and fills each one; amounts are scaled to each currency. It never touches Company 1 or any company you made yourself. The demo logins are added to the demo companies.
+- Demo employees are numbered `EMP-1001` and up in each company and use `@example.com` emails. `npm run seed -- --reset` and `-- --clean` remove only rows that match both, and never touch your admin account or your own data.
 - Payroll runs for the last three full months are created and locked, so there are payslips to see. Locked runs survive `--reset`.
 - When there are no tax rules yet, the seed adds an active demo rule set ("Standard rules (demo)": three tax bands with an allowance, a statutory pension and a capped social security deduction) before it creates the runs. It never overwrites rules you made yourself. This needs migration 007 first.
 - The demo accounts get a random password that is never shown. The buttons sign in without a password, and only for accounts with the matching demo role.
@@ -424,6 +467,8 @@ All routes are under `/api` and exchange JSON. Authentication is the httpOnly `t
 | `employee` | Only `/api/me/*`, and only their own data |
 
 Every staff route also answers `403 ACCOUNT_DISABLED` for a deactivated login, and `403 PASSWORD_CHANGE_REQUIRED` until a new user has replaced their temporary password.
+
+Every route except `/api/auth/*` and `/api/companies*` works inside one company, named in the `X-Company-Id` header (see [Multiple companies and currencies](#multiple-companies-and-currencies)).
 
 ### Interactive API docs (Swagger UI)
 
@@ -475,6 +520,17 @@ To add or change an endpoint, edit its entry in `server/src/docs/openapi.js` and
 | GET, POST, PUT, DELETE | `/employees/:id/portal-account`, plus POST `/employees/:id/portal-account/reset-password` | GET view, others admin |
 | GET, POST, PUT, DELETE | `/positions`, `/positions/:id`; POST `/positions/bulk` | GET view, writes admin |
 | GET, POST, PUT, DELETE | `/deduction-types`, `/deduction-types/:id`; POST `/deduction-types/bulk` | GET view, writes admin |
+
+### Companies and exchange rates
+
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| GET | `/api/companies` | any login | the companies this login belongs to, with its role in each |
+| POST | `/api/companies` | administrators | create a company (`name`, `currency`, `locale`, ...); the creator becomes its administrator |
+| GET | `/api/companies/currencies` | any login | supported ISO 4217 codes with their decimals |
+| GET | `/api/companies/overview?currency=&period=` | any staff login | each company's payroll for a month, converted into one currency |
+| GET, PUT | `/api/companies/:id` | members; PUT administrators | read or edit a company (the currency is locked once it has runs) |
+| GET, PUT | `/api/companies/:id/exchange-rates` | members; PUT administrators | the rates typed in by an administrator |
 
 ### Tax rules
 
@@ -776,9 +832,9 @@ There are three layers. Each one runs without Supabase, secrets or the internet.
 
 | Layer | Where | Command | Tests |
 |---|---|---|---|
-| Server unit and API tests | `server/` | `npm test` | 639 |
-| Client helper tests | `client/` | `npm test` | 110 |
-| End-to-end browser tests (Playwright), including 17 accessibility checks | `e2e/` | `npm test` | 67 |
+| Server unit and API tests | `server/` | `npm test` | 683 |
+| Client helper tests | `client/` | `npm test` | 124 |
+| End-to-end browser tests (Playwright), including 17 accessibility checks | `e2e/` | `npm test` | 78 |
 
 Counts are from the last run on 9 December 2026; the numbers will grow as tests are added.
 
@@ -792,7 +848,7 @@ cd e2e && npm test        # a real browser against the real app (see below)
 
 API tests use the real Express app against an in-memory fake of Supabase (`server/src/testSupport/fakeSupabase.js`), so no database or network is needed. The fake mimics the payroll lock triggers and the audit log's append-only rule. The SQL migrations themselves are not run by the test suite.
 
-Covered areas: payroll maths and rounding, tax edge cases (band boundaries, allowances, caps, rounding), validators, salary history, attendance and leave rules, list parsing and bulk actions, payroll run locking, dashboard overview, the role table (checked against the copy the browser uses), rate limits, TOTP against the RFC 6238 test vectors, secret encryption and backup codes, employee portal access control, the audit log, and the employee import.
+Covered areas: multi-company isolation across every resource (`company.api.test.js`: lists, by-id reads, edits and deletes, cross-company references, roles and last administrator per company, currency decimals, exchange rates saved on locked runs, the overview), payroll maths and rounding, tax edge cases (band boundaries, allowances, caps, rounding), validators, salary history, attendance and leave rules, list parsing and bulk actions, payroll run locking, dashboard overview, the role table (checked against the copy the browser uses), rate limits, TOTP against the RFC 6238 test vectors, secret encryption and backup codes, employee portal access control, the audit log, and the employee import.
 
 ### Coverage report
 
@@ -828,7 +884,7 @@ npm run test:ui        # Playwright's interactive runner
 npm run report         # open the HTML report of the last run
 ```
 
-Journeys covered (plus the accessibility checks described in [Accessibility and performance](#accessibility-and-performance)): sign in and out, wrong password, protected pages; HR restrictions (no audit log, users page or tax rule edits, cannot lock a run, and the server refuses it too); the read-only demo; adding, searching, editing and deactivating employees; running payroll for a month, deleting a draft, locking a run and checking it can never change, downloading a payslip PDF; a leave request made by an employee, approved or rejected by staff and seen again by the employee; the employee portal (only own payslips, only locked months, no admin pages); inviting a user with a temporary password and forcing a new one; and two-factor sign-in with an authenticator code and a one-time backup code.
+Journeys covered (plus the accessibility checks described in [Accessibility and performance](#accessibility-and-performance)): switching between two companies (one in dollars, one in yen), the role changing per company, another company's records being unreachable by address or by a made-up `X-Company-Id`, creating a company, exchange rates and the all-companies overview; sign in and out, wrong password, protected pages; HR restrictions (no audit log, users page or tax rule edits, cannot lock a run, and the server refuses it too); the read-only demo; adding, searching, editing and deactivating employees; running payroll for a month, deleting a draft, locking a run and checking it can never change, downloading a payslip PDF; a leave request made by an employee, approved or rejected by staff and seen again by the employee; the employee portal (only own payslips, only locked months, no admin pages); inviting a user with a temporary password and forcing a new one; and two-factor sign-in with an authenticator code and a one-time backup code.
 
 What this does not prove: the tests never touch a real Supabase project, so the SQL migrations, row-level security and the Render and Vercel setup are not exercised. Use the live site (or a staging Supabase project) for that.
 
@@ -918,10 +974,10 @@ Payroll-Pro/
 │   ├── Dockerfile, docker/      image build and nginx config (serves the app, forwards /api)
 │   ├── public/                  logos, robots.txt and static files
 │   └── src/
-│       ├── pages/               admin pages (+ pages/portal for employees)
+│       ├── pages/               admin pages incl. Companies (+ pages/portal for employees)
 │       ├── components/          layout, charts, leave, audit, import steps, list toolkit, portal, ui primitives
 │       ├── contexts/ hooks/     auth state, list query and bulk hooks
-│       ├── lib/                 payslip PDF, brand, CSV, validation, tax rule helpers, list state (+ tests)
+│       ├── lib/                 payslip PDF, currency formatting, brand, CSV, validation, tax rule helpers, list state (+ tests)
 │       ├── services/            axios instance and auth calls
 │       └── styles/              CSS files and design tokens
 ├── docs/screenshots/            README images
@@ -931,16 +987,16 @@ Payroll-Pro/
 ├── e2e/                         Playwright tests: tests/ (incl. a11y.spec.js), harness/ (fake-database API and seed data), support/
 ├── lighthouse/                  `npm run lighthouse`: builds the client, serves it and scores 10 pages (results/ is git-ignored)
 ├── server/                      Express API (Dockerfile builds its image)
-│   ├── scripts/                 seed.js, create-demo-user.js, create-demo-employee.js, disable-2fa.js
-│   ├── supabase/migrations/     001 to 010 SQL files
+│   ├── scripts/                 seed.js (+ demoCompanies.js), create-demo-user.js, create-demo-employee.js, disable-2fa.js
+│   ├── supabase/migrations/     001 to 012 SQL files
 │   └── src/
 │       ├── docs/                openapi.js (the API description) and swagger.js (serves /api/docs)
 │       ├── routes/              URL to controller wiring and role guards
 │       ├── controllers/         request handling
 │       ├── models/              data access (supabase-js)
-│       ├── middleware/          auth, access (role guards), portal, security (origin check, no-store)
+│       ├── middleware/          auth, company (the ONE place that picks and checks the active company), access (role guards), portal, security (origin check, no-store)
 │       ├── utils/               payroll maths, tax rules and presets, validators, list query, bulk, rate limits, TOTP and secret encryption (+ tests)
-│       ├── config/              database client, payroll settings
+│       ├── config/              database client (company-scoped), the active-company context (companyContext.js), payroll settings
 │       ├── testSupport/         in-memory fake Supabase for tests
 │       ├── demoServer.js        fake-database demo server for Docker (never imported by server.js)
 │       ├── health.js            GET /api/health for Docker and uptime checks
@@ -952,6 +1008,8 @@ Payroll-Pro/
 ## Roadmap and known limitations
 
 **Known limitations**
+
+- Companies share one database and are separated by the server (a `company_id` on every row, enforced in one place, with database triggers as a second line of defence); the data is not encrypted per company and there is no per-company backup. The company currency cannot change once a company has payroll runs. Exchange rates are typed in by hand (no live service), a combined report needs a rate for every currency it converts, and an employee works for exactly one company.
 
 - Tax rules cover the common shapes (flat or banded income tax, an allowance, percentage or fixed statutory deductions with a cap), but not everything real tax systems do: contribution bands with thresholds, per-person reliefs, filing status, regional rates or tax on bonuses. The starter examples are simplified.
 - Per-employee deductions are percentages of gross only. Fixed amounts are available for statutory deductions.

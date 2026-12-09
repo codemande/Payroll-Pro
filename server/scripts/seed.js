@@ -7,7 +7,12 @@
 // Flags: --yes (skip the confirmation question), --allow-production (needed when NODE_ENV=production),
 //        --demo-email-log (Docker demo only: add a fake "payslips emailed" history, see seedEmailLog)
 //
-// What counts as "demo data": employees numbered EMP-1001 to EMP-10xx whose email ends in @example.com
+// MULTIPLE COMPANIES: the demo data lives in three demo companies (see demoCompanies.js): Eko Logistics Ltd (NGN),
+// Northwind Studio Inc. (USD) and Sakura Foods KK (JPY, no decimals), each with its own positions, employees, deductions,
+// tax rules, locked runs (with the company's exchange rates saved on them) and exchange rates. Your own companies,
+// including "Company 1" made by migration 012, are never touched.
+//
+// What counts as "demo data" (inside each demo company): employees numbered EMP-1001 to EMP-10xx whose email ends in @example.com
 // (their deductions, salary history, leave requests and attendance marks go with them), the older SEED-xxxx employees from the first version
 // of this script, plus the demo positions and deduction types listed below, but only when nothing else uses them.
 // Your admin account is never read or changed. Demo employee portal logins (see create-demo-employee) are removed
@@ -23,6 +28,10 @@ import "dotenv/config";
 import crypto from "node:crypto";
 import readline from "node:readline/promises";
 import { supabase, unwrap } from "../src/config/db.js";
+import { runWithCompany } from "../src/config/companyContext.js";
+import Company from "../src/models/Company.model.js";
+import ExchangeRate from "../src/models/ExchangeRate.model.js";
+import { DEMO_COMPANIES } from "./demoCompanies.js";
 import PayrollRun from "../src/models/PayrollRun.model.js";
 import TaxRuleSet from "../src/models/TaxRuleSet.model.js";
 import AuditLog from "../src/models/AuditLog.model.js";
@@ -59,52 +68,17 @@ const employeeNumber = (i) => `EMP-${1000 + i}`; // EMP-1001, EMP-1002, ...
 
 // A stable id for each demo employee (a UUID made from their number), so re-creating them after --reset gives the same
 // ids and the locked payroll runs made earlier still point at the right people.
-const demoEmployeeId = (number) => {
-  const h = crypto.createHash("sha1").update(`payroll-pro-demo-employee:${number}`).digest();
+const demoEmployeeId = (number, idKey = P.idKey) => {
+  const h = crypto.createHash("sha1").update(`payroll-pro-demo-employee:${idKey ? `${idKey}:` : ""}${number}`).digest();
   h[6] = (h[6] & 0x0f) | 0x50; // version 5
   h[8] = (h[8] & 0x3f) | 0x80; // RFC 4122 variant
   const x = h.subarray(0, 16).toString("hex");
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`;
 };
 
-const POSITIONS = [
-  { title: "Chief Executive Officer", department: "Executive", range: [1800000, 2600000] },
-  { title: "Operations Manager", department: "Operations", range: [750000, 1100000] },
-  { title: "Finance Manager", department: "Finance", range: [700000, 1000000] },
-  { title: "Accountant", department: "Finance", range: [320000, 520000] },
-  { title: "HR Officer", department: "Human Resources", range: [280000, 450000] },
-  { title: "Software Engineer", department: "Engineering", range: [500000, 950000] },
-  { title: "Sales Executive", department: "Sales", range: [250000, 480000] },
-  { title: "Customer Support Agent", department: "Customer Care", range: [150000, 260000] },
-  { title: "Logistics Coordinator", department: "Operations", range: [220000, 360000] },
-  { title: "Office Assistant", department: "Administration", range: [90000, 150000] },
-];
+// The company being seeded right now (set by main()): positions, deduction types, names and money scale come from it.
+let P = null;
 
-// The app stores deductions as percentages, so every demo deduction is a percentage.
-// (PAYE income tax is the per-employee tax rate, so it is not repeated here.)
-const DEDUCTION_TYPES = [
-  { name: "Pension (Employee)", description: "Optional extra pension saving on top of the statutory pension", defaultPercentage: 3 },
-  { name: "NHF Contribution", description: "National Housing Fund", defaultPercentage: 2.5 },
-  { name: "Health Insurance", description: "Staff health insurance (HMO) premium", defaultPercentage: 1.5 },
-  { name: "Cooperative Society", description: "Monthly cooperative savings", defaultPercentage: 5 },
-  { name: "Staff Loan Repayment", description: "Repayment of salary advance or loan", defaultPercentage: 10 },
-  { name: "Union Dues", description: "Staff union dues", defaultPercentage: 1 },
-  { name: "Life Assurance", description: "Group life assurance premium", defaultPercentage: 0.5, isActive: false },
-];
-
-const FIRST = [
-  "Chinedu", "Adaeze", "Oluwaseun", "Folake", "Ibrahim", "Aisha", "Emeka", "Ngozi", "Tunde", "Yetunde",
-  "Musa", "Hauwa", "Chukwuemeka", "Blessing", "Femi", "Amaka", "Segun", "Funmilayo", "Uche", "Zainab",
-  "Obinna", "Kehinde", "Bola", "Ifeoma", "Sani", "Halima", "Kelechi", "Temitope", "Damilola", "Nneka",
-  "Abubakar", "Omolara", "Ikenna", "Titilayo", "Yusuf", "Chiamaka", "Adebayo", "Ebere",
-];
-const LAST = [
-  "Okafor", "Adeyemi", "Balogun", "Nwosu", "Abdullahi", "Okonkwo", "Bello", "Eze", "Ogunleye", "Lawal",
-  "Ibe", "Danjuma", "Afolabi", "Chukwu", "Mohammed", "Oyelaran", "Udoh", "Olawale", "Nnamdi", "Sule",
-  "Akinola", "Igwe", "Salami", "Onyeka", "Garba", "Fashola", "Anyanwu", "Ajayi", "Umar", "Obi",
-  "Adekunle", "Okoye", "Yakubu", "Ogbu", "Ademola", "Nwachukwu", "Hassan", "Olatunji",
-];
-const PHONE_PREFIXES = ["0803", "0805", "0806", "0810", "0813", "0802", "0809", "0703", "0816", "0903"];
 const RAISE_REASONS = ["Annual review", "Performance increase", "Promotion", "Cost of living adjustment", "Role expansion"];
 
 // The same defaults migration 005 creates (found by name, so nothing is duplicated).
@@ -207,7 +181,7 @@ const clean = async () => {
 
   // Positions and deduction types are only removed if nothing else still uses them.
   let removedPositions = 0;
-  for (const p of POSITIONS) {
+  for (const p of P.positions) {
     const pos = unwrap(await supabase.from("positions").select("id").eq("title", p.title).maybeSingle());
     if (!pos) continue;
     const { count } = await supabase.from("employees").select("id", { count: "exact", head: true }).eq("position_id", pos.id);
@@ -217,7 +191,7 @@ const clean = async () => {
     }
   }
   let removedTypes = 0;
-  for (const t of DEDUCTION_TYPES) {
+  for (const t of P.deductions) {
     const dt = unwrap(await supabase.from("deduction_types").select("id").eq("name", t.name).maybeSingle());
     if (!dt) continue;
     const { count } = await supabase.from("employee_deductions").select("id", { count: "exact", head: true }).eq("deduction_type_id", dt.id);
@@ -235,18 +209,18 @@ const clean = async () => {
 // ---------- seed ----------
 const ensurePositions = async () => {
   const byTitle = {};
-  for (const p of POSITIONS) {
+  for (const p of P.positions) {
     const row = must(positionSchema, { title: p.title, department: p.department }, `position ${p.title}`);
     let rec = unwrap(await supabase.from("positions").select("*").eq("title", row.title).maybeSingle());
     if (!rec) rec = unwrap(await supabase.from("positions").insert({ title: row.title, department: row.department }).select().single());
-    byTitle[p.title] = { id: rec.id, range: p.range };
+    byTitle[p.title] = { id: rec.id, range: p.range.map((x) => Math.round((x * P.scale) / P.step) * P.step) };
   }
   return byTitle;
 };
 
 const ensureDeductionTypes = async () => {
   const byName = {};
-  for (const t of DEDUCTION_TYPES) {
+  for (const t of P.deductions) {
     const v = must(deductionTypeSchema, t, `deduction type ${t.name}`);
     let rec = unwrap(await supabase.from("deduction_types").select("*").eq("name", v.name).maybeSingle());
     if (!rec) {
@@ -263,7 +237,7 @@ const ensureDeductionTypes = async () => {
           .single()
       );
     }
-    byName[t.name] = { id: rec.id, pct: t.defaultPercentage };
+    byName[t.key] = { id: rec.id, pct: t.defaultPercentage };
   }
   return byName;
 };
@@ -284,7 +258,7 @@ const buildEmployees = (positions) => {
   return plan.map((title, i) => {
     let first, last, key;
     do {
-      first = choice(FIRST); last = choice(LAST); key = `${first} ${last}`;
+      first = choice(P.first); last = choice(P.last); key = `${first} ${last}`;
     } while (usedNames.has(key));
     usedNames.add(key);
 
@@ -295,7 +269,7 @@ const buildEmployees = (positions) => {
 
     // Salary history: starting salary, then 0-3 raises spread between hire and now (or the leaving date).
     const end = leave && leave < now ? leave : now;
-    const start = roundTo(rand(pos.range[0], pos.range[0] + (pos.range[1] - pos.range[0]) * 0.55), 5000);
+    const start = roundTo(rand(pos.range[0], pos.range[0] + (pos.range[1] - pos.range[0]) * 0.55), P.step);
     const history = [{ effectiveDate: iso(hire), newSalary: start, reason: "Initial salary", previousSalary: null }];
     const spanDays = Math.floor((end - hire) / DAY);
     let salary = start;
@@ -303,7 +277,7 @@ const buildEmployees = (positions) => {
     const offsets = Array.from({ length: raises }, () => randInt(120, spanDays - 30)).sort((a, b) => a - b);
     offsets.forEach((o, k) => {
       if (k > 0 && o - offsets[k - 1] < 90) return;
-      const next = roundTo(Math.min(pos.range[1], salary * (1 + rand(0.05, 0.14))), 5000);
+      const next = roundTo(Math.min(pos.range[1], salary * (1 + rand(0.05, 0.14))), P.step);
       if (next <= salary) return;
       history.push({ effectiveDate: iso(addDays(hire, o)), newSalary: next, previousSalary: salary, reason: choice(RAISE_REASONS) });
       salary = next;
@@ -313,7 +287,7 @@ const buildEmployees = (positions) => {
       index: i + 1,
       title, first, last, active, hire, leave, history,
       taxRate: roundTo(rand(5, 24), 0.5),
-      phone: `${choice(PHONE_PREFIXES)}${String(randInt(0, 9999999)).padStart(7, "0")}`,
+      phone: P.phone((n) => Math.floor(rng() * n)),
     };
   });
 };
@@ -458,21 +432,22 @@ const seedLeaveAndAttendance = async (employees) => {
 const DEMO_RULES_KEY = "seed-demo";
 const seedTaxRules = async () => {
   if ((await TaxRuleSet.list()).length) return "kept your existing tax rules";
+  const at = (n) => Math.round((n * P.scale) / (P.step >= 1000 ? 1000 : 100)) * (P.step >= 1000 ? 1000 : 100); // sized for this currency
   const parsed = validateRuleSet({
     name: "Standard rules (demo)",
     description: "Demo rules created by the seed script: tax bands with an allowance, statutory pension and social security. An example, not legal advice.",
     effectiveFrom: `${now.getUTCFullYear() - 1}-01-01`,
     isActive: true,
     taxMethod: "progressive",
-    annualAllowance: 800000,
+    annualAllowance: at(800000),
     brackets: [
-      { from: 0, to: 3000000, rate: 10 },
-      { from: 3000000, to: 12000000, rate: 18 },
-      { from: 12000000, to: null, rate: 24 },
+      { from: 0, to: at(3000000), rate: 10 },
+      { from: at(3000000), to: at(12000000), rate: 18 },
+      { from: at(12000000), to: null, rate: 24 },
     ],
     contributions: [
       { name: "Pension", type: "percentage", employeeValue: 8, employerValue: 10, baseCap: null, reducesTaxableIncome: true },
-      { name: "Social security", type: "percentage", employeeValue: 1, employerValue: 2, baseCap: 500000, reducesTaxableIncome: false },
+      { name: "Social security", type: "percentage", employeeValue: 1, employerValue: 2, baseCap: at(500000), reducesTaxableIncome: false },
     ],
   });
   if (parsed.error) throw new Error(`demo tax rules: ${parsed.error}`);
@@ -497,7 +472,7 @@ const seedPayrollRuns = async () => {
     if (!snapshot.lines.length) continue;
     const user = { id: null, email: "payroll.admin@example.com" };
     const run = await PayrollRun.create({ period, snapshot, monthsPerYear: MONTHS_PER_YEAR, user });
-    await PayrollRun.lock(run.id, user);
+    await PayrollRun.lock(run.id, user, await ExchangeRate.mapFor(P.company.id)); // the company's exchange rates are saved on the locked run
     created.push(period);
   }
   return created;
@@ -652,7 +627,7 @@ const seed = async () => {
   const last = future.history[future.history.length - 1];
   future.history.push({
     effectiveDate: iso(addDays(now, 21)),
-    newSalary: roundTo(last.newSalary * 1.1, 5000),
+    newSalary: roundTo(last.newSalary * 1.1, P.step),
     previousSalary: last.newSalary,
     reason: "Promotion (effective next month)",
   });
@@ -700,7 +675,7 @@ const seed = async () => {
             base_salary: body.baseSalary,
             tax_rate: body.taxRate,
           },
-          { onConflict: "employee_number" }
+          { onConflict: "company_id,employee_number" }
         )
         .select("id")
         .single()
@@ -723,21 +698,21 @@ const seed = async () => {
     // Deductions with varied dates: most have NHF; some health, coop, loan, union. (Pension and social security
     // are statutory deductions in the demo tax rules, so they are not repeated here.)
     const planned = [];
-    if (chance(0.85)) planned.push({ name: "NHF Contribution", start: addDays(e.hire, randInt(0, 90)) });
-    if (chance(0.55)) planned.push({ name: "Health Insurance", start: addDays(e.hire, randInt(0, 30)), pct: choice([1, 1.5, 2]) });
-    if (chance(0.35)) planned.push({ name: "Cooperative Society", start: daysAgo(randInt(60, 700)), pct: choice([3, 5, 7.5]) });
+    if (chance(0.85)) planned.push({ name: "primary", start: addDays(e.hire, randInt(0, 90)) });
+    if (chance(0.55)) planned.push({ name: "health", start: addDays(e.hire, randInt(0, 30)), pct: choice([1, 1.5, 2]) });
+    if (chance(0.35)) planned.push({ name: "coop", start: daysAgo(randInt(60, 700)), pct: choice([3, 5, 7.5]) });
     if (chance(0.3)) {
       const start = daysAgo(randInt(20, 300));
-      planned.push({ name: "Staff Loan Repayment", start, end: addDays(start, randInt(180, 400)), pct: choice([5, 7.5, 10, 12.5]) });
+      planned.push({ name: "loan", start, end: addDays(start, randInt(180, 400)), pct: choice([5, 7.5, 10, 12.5]) });
     }
-    if (chance(0.2)) planned.push({ name: "Union Dues", start: addDays(e.hire, 60) });
+    if (chance(0.2)) planned.push({ name: "union", start: addDays(e.hire, 60) });
     if (chance(0.15)) {
       // an old deduction that has already ended
       const start = daysAgo(randInt(500, 900));
-      planned.push({ name: "Cooperative Society", start, end: addDays(start, randInt(120, 300)), pct: 4 });
+      planned.push({ name: "coop", start, end: addDays(start, randInt(120, 300)), pct: 4 });
     }
     // loan that has not started yet (shows up next month)
-    if (e === future) planned.push({ name: "Staff Loan Repayment", start: addDays(now, 14), end: addDays(now, 14 + 270), pct: 8 });
+    if (e === future) planned.push({ name: "loan", start: addDays(now, 14), end: addDays(now, 14 + 270), pct: 8 });
 
     const dedRows = planned
       .filter((d) => d.start < (e.leave && e.leave < now ? e.leave : addDays(now, 400)))
@@ -772,7 +747,7 @@ const seed = async () => {
   const inactive = employees.filter((e) => !e.active).length;
   console.log(
     `Seeded ${employees.length} employees (${employees.length - inactive} active, ${inactive} inactive), ` +
-      `${POSITIONS.length} positions, ${DEDUCTION_TYPES.length} deduction types, ` +
+      `${P.positions.length} positions, ${P.deductions.length} deduction types, ` +
       `${rowsDeductions} employee deductions, ${rowsHistory} salary history records ` +
       `(one future-dated raise: ${future.first} ${future.last}).`
   );
@@ -791,11 +766,31 @@ const seed = async () => {
   );
 };
 
+// ---------- companies ----------
+// Finds the demo company by name or creates it, and keeps its exchange rates up to date. Your own companies are never touched.
+const ensureCompany = async (profile) => {
+  let company = await Company.findByName(profile.name);
+  if (!company) {
+    company = await Company.create({ name: profile.name, legalName: profile.legalName, country: profile.country, currency: profile.currency, locale: profile.locale, address: profile.address });
+  } else if (company.currency !== profile.currency) {
+    console.log(`Note: ${company.name} already exists with currency ${company.currency}; the demo data is sized for ${profile.currency}.`);
+  }
+  await ExchangeRate.replace(company.id, Object.entries(profile.rates).map(([currency, rate]) => ({ currency, rate })), "seed script");
+  return company;
+};
+
 // ---------- main ----------
 try {
   await confirmTarget();
-  if (args.has("--reset") || args.has("--clean")) await clean();
-  if (!args.has("--clean")) await seed();
+  for (const profile of DEMO_COMPANIES) {
+    const company = await ensureCompany(profile);
+    P = { ...profile, company };
+    console.log(`--- ${company.name} (${company.currency}) ---`);
+    await runWithCompany(company.id, async () => {
+      if (args.has("--reset") || args.has("--clean")) await clean();
+      if (!args.has("--clean")) await seed();
+    }, company);
+  }
   console.log("Done.");
 } catch (err) {
   console.error("Seed failed:", err?.message || err);

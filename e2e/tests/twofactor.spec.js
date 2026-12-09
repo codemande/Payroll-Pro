@@ -6,6 +6,8 @@ const codeFor = (secret, stepOffset = 0) => hotp(secret.replace(/\s/g, ""), step
 
 // Turns two-factor on for the signed-in user (the same clicks a person makes) and returns the secret and one backup code.
 const turnOnTwoFactor = async (page) => {
+  // let the sign-in finish first: leaving the page while the login request is still running can drop the session
+  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
   await page.goto("/security");
   await expect(page.getByText("Two-factor sign-in", { exact: false }).first()).toBeVisible();
   await page.getByRole("button", { name: "Set up two-factor" }).click();

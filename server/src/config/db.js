@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { COMPANY_TABLES, currentCompanyId } from "./companyContext.js";
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 
@@ -31,9 +32,63 @@ if (keyRole !== "service_role") {
 }
 
 // Server-side client using the service-role key (bypasses RLS). Never expose this to the browser.
-export const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+// Use `rawSupabase` only for the few queries that must look across companies on purpose (which companies does this
+// login belong to?). Everything else goes through `supabase` below.
+export const rawSupabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
+
+// ---------- company scoping, in ONE place ----------
+// `supabase.from(table)` is the only door the models use. For a company table (see config/companyContext.js) it
+//   - refuses to run when no company is current (a bug becomes an error, never a data leak),
+//   - adds `company_id = <current>` to every select, update and delete,
+//   - stamps `company_id = <current>` on every insert and upsert, and never lets an update change company_id.
+// A controller or model therefore cannot read or write another company's rows, even by mistake.
+export class NoCompanyError extends Error {
+  constructor(table) {
+    super(`No company is selected, so the "${table}" table cannot be used.`);
+    this.code = "NO_COMPANY";
+  }
+}
+
+const stamp = (rows, companyId) => (Array.isArray(rows) ? rows.map((r) => ({ ...r, company_id: companyId })) : { ...rows, company_id: companyId });
+const unstamp = (values) => {
+  const { company_id: _ignored, ...rest } = values ?? {};
+  return rest;
+};
+
+const scopedTable = (table, companyId) => {
+  const qb = rawSupabase.from(table);
+  return {
+    select: (...args) => qb.select(...args).eq("company_id", companyId),
+    insert: (rows, options) => qb.insert(stamp(rows, companyId), options),
+    upsert: (rows, options) => qb.upsert(stamp(rows, companyId), options),
+    update: (values, options) => qb.update(unstamp(values), options).eq("company_id", companyId),
+    delete: (options) => qb.delete(options).eq("company_id", companyId),
+  };
+};
+
+export const supabase = {
+  from(table) {
+    if (!COMPANY_TABLES.has(table)) return rawSupabase.from(table);
+    const companyId = currentCompanyId();
+    if (!companyId) throw new NoCompanyError(table);
+    return scopedTable(table, companyId);
+  },
+};
+
+// A row may only point at rows of its OWN company (an employee's position, a deduction's employee, ...). The database
+// enforces it too (migration 012 trigger); this check gives a clear 400 instead of a database error. `what` is for the message.
+export const assertOwned = async (table, id, what = "That record") => {
+  if (id === null || id === undefined) return;
+  const rows = unwrap(await supabase.from(table).select("id").eq("id", id).limit(1));
+  if (!rows.length) {
+    const error = new Error(`${what} does not exist in this company.`);
+    error.code = "23503";
+    error.expose = true; // safe to show to the user
+    throw error;
+  }
+};
 
 // Throws the Supabase error (if any), otherwise returns data.
 export const unwrap = ({ data, error }) => {
@@ -61,13 +116,13 @@ export const pick = (obj = {}, keys) =>
   Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 
 const connectDB = async () => {
-  const { error } = await supabase.from("positions").select("id").limit(1);
+  const { error } = await rawSupabase.from("companies").select("id").limit(1);
   if (error) {
     console.error("Supabase connection failed:", error.message);
     if (/permission denied/i.test(error.message)) {
       console.error("The key is service_role but the tables lack grants. Run supabase/migrations/002_grants.sql in the Supabase SQL editor.");
     } else {
-      console.error("Did you run supabase/migrations/001_init_schema.sql in the Supabase SQL editor?");
+      console.error("Did you run the migrations in supabase/migrations (001 to 012) in the Supabase SQL editor?");
     }
     process.exit(1);
   }

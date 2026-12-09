@@ -16,7 +16,8 @@ const employee = (id, o) => ({
   hire_date: "2020-01-01T00:00:00Z", is_active: true, base_salary: 1000, tax_rate: 10, ...o,
 });
 const TABLES = {
-  roles: [{ role: "viewer", id: "r" }],
+  roles: [{ role: "viewer", id: "r", company_id: "c0c0c0c0-0000-4000-8000-000000000001" }],
+  companies: [{ id: "c0c0c0c0-0000-4000-8000-000000000001", name: "Company 1", currency: "USD", locale: "en-US", is_active: true }],
   employees: [employee("e1", {}), employee("e2", { base_salary: 3000 }), employee("e3", { is_active: false })],
   employee_deductions: [
     {

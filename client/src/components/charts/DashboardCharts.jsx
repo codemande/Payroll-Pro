@@ -121,7 +121,7 @@ function MonthlyCostChart({ months }) {
           <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke={GRID} />
             <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={4} />
-            <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={52} tickFormatter={compactMoney} />
+            <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => compactMoney(v)} />
             <Tooltip
               cursor={{ fill: "var(--muted)", opacity: 0.6 }}
               content={

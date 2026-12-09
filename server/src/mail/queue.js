@@ -18,6 +18,8 @@ import { dailyLimit } from "./config.js";
 import { buildPayslipPdf, payslipFileName, monthLabel } from "./payslipPdf.js";
 import { payslipEmail, notificationEmail } from "./templates.js";
 import { missingTable } from "../utils/missingTable.js";
+import Company from "../models/Company.model.js";
+import { runWithCompany } from "../config/companyContext.js";
 
 const DEFAULT_DELAYS_MS = [60_000, 300_000]; // wait after the 1st and the 2nd failed try
 const delays = () => {
@@ -89,29 +91,36 @@ const processJob = async (job) => {
   }
 };
 
-// Sends everything that is due. Stops early when the daily limit is reached. Returns counts.
+// Sends everything that is due, company by company (every job belongs to one company, and the queue code runs inside
+// it). The daily limit is the mail ACCOUNT'S limit, so it is counted across all companies. Stops early when it is reached.
 export const processQueue = async ({ max = 1000 } = {}) => {
   const result = { sent: 0, failed: 0, retry: 0, deferred: false };
   const limit = dailyLimit();
   let sentToday = null; // counted only when there is something to send (an idle queue costs one cheap query)
   let handled = 0;
-  while (handled < max) {
-    const due = await EmailJob.due(25);
-    if (!due.length) break;
-    sentToday ??= await EmailJob.sentSince(startOfUtcDay());
-    for (const job of due) {
-      if (sentToday >= limit) {
-        result.deferred = true;
-        return result;
+  for (const companyId of await Company.allIds()) {
+    const company = await Company.findById(companyId);
+    await runWithCompany(companyId, async () => {
+      while (handled < max && !result.deferred) {
+        const due = await EmailJob.due(25);
+        if (!due.length) break;
+        sentToday ??= await EmailJob.sentSinceAllCompanies(startOfUtcDay());
+        for (const job of due) {
+          if (sentToday >= limit) {
+            result.deferred = true;
+            return;
+          }
+          const outcome = await processJob(job);
+          handled += 1;
+          if (outcome === "sent") {
+            result.sent += 1;
+            sentToday += 1;
+          } else if (outcome === "failed") result.failed += 1;
+          else if (outcome === "retry") result.retry += 1;
+        }
       }
-      const outcome = await processJob(job);
-      handled += 1;
-      if (outcome === "sent") {
-        result.sent += 1;
-        sentToday += 1;
-      } else if (outcome === "failed") result.failed += 1;
-      else if (outcome === "retry") result.retry += 1;
-    }
+    }, company);
+    if (result.deferred || handled >= max) break;
   }
   return result;
 };

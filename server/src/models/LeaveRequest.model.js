@@ -1,4 +1,4 @@
-import { supabase, unwrap, isUuid, fetchAll } from "../config/db.js";
+import { supabase, unwrap, isUuid, fetchAll, assertOwned } from "../config/db.js";
 
 // Flat rows (no joins): controllers attach the employee and leave type they already loaded.
 export const toLeaveRequest = (r) =>
@@ -48,6 +48,8 @@ const LeaveRequest = {
   },
 
   async create({ employeeId, leaveTypeId, startDate, endDate, days, reason, status = "pending", decidedBy }) {
+    await assertOwned("employees", employeeId, "That employee");
+    await assertOwned("leave_types", leaveTypeId, "That leave type");
     const row = {
       employee_id: employeeId,
       leave_type_id: leaveTypeId,

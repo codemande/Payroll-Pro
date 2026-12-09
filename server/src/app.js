@@ -16,6 +16,8 @@ import userRoutes from "./routes/userRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import emailRoutes from "./routes/emailRoutes.js";
 import deductionTypeRoute from "./routes/deductionTypeRoutes.js";
+import companyRoutes from "./routes/companyRoutes.js";
+import companyScope from "./middleware/companyScope.js";
 import { apiLimiter } from "./utils/rateLimit.js";
 import { allowedOrigins, originGuard, noStore } from "./middleware/security.js";
 import { docsEnabled, docsHelmet, docsRouter, isDocsPath, DOCS_PATH } from "./docs/swagger.js";
@@ -65,18 +67,19 @@ if (process.env.NODE_ENV !== "test") {
 // Register API routes
 if (docsOn) app.use(DOCS_PATH, docsRouter()); // interactive docs, see docs/swagger.js (API_DOCS=off disables)
 app.use("/api/auth", authRoutes);
-app.use("/api/employees", employeeRoutes);
-app.use("/api/positions", positionRoutes);
-app.use("/api/payroll", payrollRoutes);
-app.use("/api/deduction-types", deductionTypeRoute);
-app.use("/api/tax-rules", taxRuleRoutes);
-app.use("/api/leave", leaveRoutes);
-app.use("/api/attendance", attendanceRoutes);
-app.use("/api/me", meRoutes); // employee self-service portal
-app.use("/api/audit-log", auditRoutes); // read-only: the log is append-only
-app.use("/api/users", userRoutes); // staff logins and roles (administrators only)
-app.use("/api/notifications", notificationRoutes); // every login's own bell and email settings
-app.use("/api/email", emailRoutes); // email send log, test email
+app.use("/api/employees", companyScope, employeeRoutes);
+app.use("/api/positions", companyScope, positionRoutes);
+app.use("/api/payroll", companyScope, payrollRoutes);
+app.use("/api/deduction-types", companyScope, deductionTypeRoute);
+app.use("/api/tax-rules", companyScope, taxRuleRoutes);
+app.use("/api/leave", companyScope, leaveRoutes);
+app.use("/api/attendance", companyScope, attendanceRoutes);
+app.use("/api/me", companyScope, meRoutes); // employee self-service portal
+app.use("/api/audit-log", companyScope, auditRoutes); // read-only: the log is append-only
+app.use("/api/users", companyScope, userRoutes); // staff logins and roles (administrators only)
+app.use("/api/notifications", companyScope, notificationRoutes); // every login's own bell and email settings
+app.use("/api/email", companyScope, emailRoutes); // email send log, test email
+app.use("/api/companies", companyRoutes); // the logins' companies, company settings, exchange rates, all-companies overview // email send log, test email
 
 // Always answer errors as JSON (bad JSON bodies, etc.) instead of Express's HTML page
 // eslint-disable-next-line no-unused-vars

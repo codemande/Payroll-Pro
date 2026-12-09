@@ -28,6 +28,8 @@ import { Plus, Users, Eye, Pencil, Trash2, UserX, UserCheck, Download, FileDown,
 import { toast } from "sonner";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { getErrorMessage } from "../lib/errors";
+import { money } from "../lib/chartFormat";
+import { getActiveCompany, moneyStep } from "../lib/currency";
 import { downloadMonthPayslips } from "../lib/monthPayslips";
 import { toCsv, downloadCsv } from "../lib/csv";
 import { validateEmployee } from "../lib/validation";
@@ -346,7 +348,8 @@ export default function EmployeesPage() {
               </div>
               <div className="form-field">
                 <Label htmlFor="f7-base-salary-monthly">Base Salary (Monthly)</Label>
-                <Input id="f7-base-salary-monthly" type="number" step="0.01" min="0" value={form.baseSalary} onChange={(e) => setForm({ ...form, baseSalary: e.target.value })} required />
+                <Input id="f7-base-salary-monthly" type="number" step={moneyStep()} min="0" value={form.baseSalary} onChange={(e) => setForm({ ...form, baseSalary: e.target.value })} required />
+                <p className="form-hint">In {getActiveCompany().currency}</p>
               </div>
               <div className="form-field col-span-2">
                 <Label htmlFor="f8-tax-rate">Tax Rate (%)</Label>
@@ -436,7 +439,7 @@ export default function EmployeesPage() {
                     {emp.position?.title || <span className="text-muted">—</span>}
                   </td>
                   <td data-label="Monthly salary" className="text-right font-medium tabular">
-                    ${Number(emp.baseSalary).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    {money(emp.baseSalary, 2)}
                   </td>
                   <td data-label="Tax rate" className="text-right tabular">{emp.taxRate}%</td>
                   <td data-label="Status" className="text-center">

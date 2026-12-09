@@ -423,7 +423,7 @@ test("the model has no way to change or delete entries, and the database refuses
   assert.deepEqual(Object.keys(AuditLog).sort(), ["actors", "create", "createMany", "hasSeed", "search", "searchAll"]);
 
   seedLog();
-  const { supabase } = await import("./config/db.js");
+  const { rawSupabase: supabase } = await import("./config/db.js");
   const upd = await supabase.from("audit_log").update({ summary: "tampered" }).eq("action", "auth.login");
   assert.equal(upd.error?.code, "P0001");
   const del = await supabase.from("audit_log").delete().eq("action", "auth.login");

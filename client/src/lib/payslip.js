@@ -3,8 +3,11 @@
 import { brand, loadLogo } from "./brand.js";
 import { deductionLabel, taxLabel } from "./taxRules.js";
 
-const money = (n) =>
-  "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import { formatMoneyPdf, getActiveCompany } from "./currency.js";
+
+// Money in the payslip's own currency (set per slip in drawSlip). Falls back to the active company.
+let slipCurrency = { currency: undefined, locale: undefined };
+const money = (n) => formatMoneyPdf(Number(n || 0), slipCurrency);
 
 const monthLabel = (period) => {
   const [y, m] = period.split("-").map(Number);
@@ -38,6 +41,7 @@ export const slipFromPayroll = ({ employee, payroll }) => {
     net: payroll.monthly.net,
     final: payroll.source === "locked",
     lockedAt: payroll.lockedAt,
+    currency: payroll.currency || getActiveCompany().currency,
   };
 };
 
@@ -68,12 +72,15 @@ export const slipFromRunLine = (run, line) => ({
   net: line.net,
   final: run.status === "locked",
   lockedAt: run.lockedAt,
+  currency: run.currency || getActiveCompany().currency,
 });
 
 // Draws one payslip on the current page of `doc`. A4 portrait, 595 x 842 pt.
 // page: { index, total } for "Page 2 of 11" in bulk files.
 const drawSlip = (doc, slip, period, { logo, page }) => {
-  const { companyName, navy, gold } = brand;
+  const { navy, gold } = brand;
+  const companyName = getActiveCompany().name || brand.companyName; // the company the payslip is for
+  slipCurrency = { currency: slip.currency, locale: undefined };
   const left = 50;
   const right = 545;
   const width = right - left;

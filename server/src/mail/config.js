@@ -9,9 +9,12 @@
 //   MAIL_DAILY_LIMIT      emails per day the app may send (default 300 = Brevo's free plan). The rest wait for tomorrow.
 //   COMPANY_NAME          shown in emails and payslip PDFs (default PayrollPro, same as VITE_COMPANY_NAME in the client)
 //   APP_URL               where the app is reachable, for links in emails (default: the first CLIENT_URL)
+import { currentCompany } from "../config/companyContext.js";
+
 const env = (name, fallback = "") => String(process.env[name] ?? fallback).trim();
 
-export const companyName = () => env("COMPANY_NAME") || env("VITE_COMPANY_NAME") || "PayrollPro";
+// Inside a company (every request, the mail worker) the company's own name; otherwise COMPANY_NAME / the app name.
+export const companyName = () => currentCompany()?.name || env("COMPANY_NAME") || env("VITE_COMPANY_NAME") || "PayrollPro";
 
 export const appUrl = () => {
   const explicit = env("APP_URL");

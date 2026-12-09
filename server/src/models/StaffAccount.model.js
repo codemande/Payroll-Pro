@@ -59,10 +59,17 @@ const StaffAccount = {
 
   // Every staff login (admin / hr / viewer) with its email, name and status, oldest first.
   async list() {
-    const roleRows = unwrap(await supabase.from("roles").select("user_id,role").in("role", STAFF_ROLES));
+    // The staff of the CURRENT company: the roles table is the membership table (scoped by config/db.js).
+    const roleRows = unwrap(await supabase.from("roles").select("user_id,role,is_active").in("role", STAFF_ROLES));
     const best = new Map();
+    const memberActive = new Map();
     const rank = { admin: 0, hr: 1, viewer: 2 };
-    for (const r of roleRows) if (!best.has(r.user_id) || rank[r.role] < rank[best.get(r.user_id)]) best.set(r.user_id, r.role);
+    for (const r of roleRows) {
+      if (!best.has(r.user_id) || rank[r.role] < rank[best.get(r.user_id)]) {
+        best.set(r.user_id, r.role);
+        memberActive.set(r.user_id, r.is_active !== false);
+      }
+    }
     const ids = [...best.keys()];
     if (!ids.length) return [];
     const inList = `(${ids.join(",")})`;
@@ -82,7 +89,7 @@ const StaffAccount = {
           email: u.email,
           fullName: profiles.find((p) => p.user_id === u.id)?.full_name ?? null,
           role: best.get(u.id),
-          isActive: acct ? acct.isActive : true,
+          isActive: memberActive.get(u.id) !== false && (acct ? acct.isActive : true),
           mustChangePassword: acct ? acct.mustChangePassword : false,
           invitedByEmail: acct?.invitedByEmail ?? null,
           lastLoginAt: acct?.lastLoginAt ?? null,

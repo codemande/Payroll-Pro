@@ -6,6 +6,8 @@ import { useAuth } from "../hooks/useAuth";
 
 import { downloadPayslip } from "../lib/payslip";
 import { getErrorMessage } from "../lib/errors";
+import { money } from "../lib/chartFormat";
+import { moneyStep } from "../lib/currency";
 import { validateSalaryChange, validateEmployeeDeduction } from "../lib/validation";
 
 import { Button } from "../components/ui/button";
@@ -369,11 +371,11 @@ export default function EmployeeDetailPage() {
                 }} className="form-stack">
                   <div>
                     <Label>Current Salary</Label>
-                    <p className="current-salary">${monthlySalary.toLocaleString()}</p>
+                    <p className="current-salary">{money(monthlySalary, 0)}</p>
                   </div>
                   <div className="form-field">
                     <Label htmlFor="f28-new-monthly-salary">New Monthly Salary</Label>
-                    <Input id="f28-new-monthly-salary" type="number" step="0.01" min="0" value={newSalary} onChange={(e) => setNewSalary(e.target.value)} required />
+                    <Input id="f28-new-monthly-salary" type="number" step={moneyStep()} min="0" value={newSalary} onChange={(e) => setNewSalary(e.target.value)} required />
                   </div>
                   <div className="form-field">
                     <Label htmlFor="f29-effective-date-optional-defaults-to-today">Effective Date (optional, defaults to today)</Label>
@@ -416,7 +418,7 @@ export default function EmployeeDetailPage() {
                 {salaryList.items.map((h) => (
                   <div key={h._id} className="list-row">
                     <div>
-                      <p className="cell-main">${Number(h.previousSalary).toLocaleString()} → ${Number(h.newSalary).toLocaleString()}</p>
+                      <p className="cell-main">{money(h.previousSalary, 0)} → {money(h.newSalary, 0)}</p>
                       <p className="cell-sub">{h.reason || "No reason"}</p>
                     </div>
                     <div className="list-row-end">
@@ -460,7 +462,7 @@ export default function EmployeeDetailPage() {
               }} className="form-stack">
                 <div className="form-field">
                   <Label htmlFor="f31-new-monthly-salary">New Monthly Salary</Label>
-                  <Input id="f31-new-monthly-salary" type="number" step="0.01" min="0" value={editingHistory.newSalary} onChange={(e) => setEditingHistory({ ...editingHistory, newSalary: e.target.value })} required />
+                  <Input id="f31-new-monthly-salary" type="number" step={moneyStep()} min="0" value={editingHistory.newSalary} onChange={(e) => setEditingHistory({ ...editingHistory, newSalary: e.target.value })} required />
                 </div>
                 <div className="form-field">
                   <Label htmlFor="f32-effective-date">Effective Date</Label>
@@ -591,7 +593,7 @@ function Row({ label, value, negative, bold }) {
     <div className={`detail-row${bold ? " detail-row-total" : ""}`}>
       <span className="detail-row-label">{label}</span>
       <span className={`detail-row-value${negative ? " negative" : ""}`}>
-        {negative ? "−" : ""}${Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+        {negative ? "−" : ""}{money(Math.abs(value), 2)}
       </span>
     </div>
   );

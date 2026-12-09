@@ -27,7 +27,7 @@ export default function InviteDialog({ onInvited }) {
       <DialogHeader>
         <DialogTitle>Invite a user</DialogTitle>
         <DialogDescription>
-          This creates their login straight away with a temporary password that you hand over yourself. They choose their own password when they first sign in.
+          This creates their login straight away with a temporary password that you hand over yourself. They choose their own password when they first sign in. If this email already has a login in another of your companies, that login is simply added to this company.
         </DialogDescription>
       </DialogHeader>
       <form

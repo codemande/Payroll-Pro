@@ -418,7 +418,7 @@ test("deactivating a user locks them out at once, even with a valid session; rea
   assert.equal((await off.json()).user.isActive, false);
   assert.equal(last().action, "user.deactivate");
   assert.deepEqual(last().changes.isActive, { from: true, to: false });
-  assert.ok(tables.staff_accounts.find((s) => s.user_id === HR).deactivated_at);
+  assert.equal(tables.roles.find((r) => r.user_id === HR).is_active, false, "deactivation is stored on the membership (this company only)");
 
   for (const [m, p] of [["GET", "/api/employees"], ["POST", "/api/employees"], ["GET", "/api/tax-rules"], ["GET", "/api/auth/me"]]) {
     const res = await callAs(hrCookie, m, p, {});
@@ -433,14 +433,14 @@ test("deactivating a user locks them out at once, even with a valid session; rea
   const on = await call("PUT", `/api/users/${HR}`, { as: ADMIN, body: { isActive: true } });
   assert.equal(on.status, 200);
   assert.equal(last().action, "user.reactivate");
-  assert.equal(tables.staff_accounts.find((s) => s.user_id === HR).deactivated_at, null);
+  assert.equal(tables.roles.find((r) => r.user_id === HR).is_active, true);
   assert.equal((await callAs(hrCookie, "GET", "/api/employees")).status, 200);
   assert.equal((await login("hr@acme-real.com", PASSWORD)).status, 200);
 });
 
-test("deactivating an admin who has no staff row (made before this feature) creates the row", async () => {
+test("deactivating an admin who has no staff row (made before this feature) works too", async () => {
   assert.equal((await call("PUT", `/api/users/${ADMIN2}`, { as: ADMIN, body: { isActive: false } })).status, 200);
-  assert.equal(tables.staff_accounts.find((s) => s.user_id === ADMIN2).is_active, false);
+  assert.equal(tables.roles.find((r) => r.user_id === ADMIN2).is_active, false);
   assert.equal((await call("GET", "/api/employees", { as: ADMIN2 })).status, 403);
 });
 

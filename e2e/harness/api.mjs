@@ -5,7 +5,7 @@
 //
 // Extra endpoints for the tests only (they do not exist in the real server):
 //   POST /__e2e/reset                 put the database back to the starting data in seed.mjs
-//   POST /__e2e/lock-run  {period, lock?}  as the admin, run payroll for that month and lock it (lock: false leaves a draft)
+//   POST /__e2e/lock-run  {period, lock?, company?}  as the admin (company: "sakura" = Sakura Foods, in yen), run payroll for that month and lock it (lock: false leaves a draft)
 //   POST /__e2e/set-employee-email {employeeNumber, email}  change an employee's address (e.g. to x@fail.example, which the fake sender always rejects)
 //   GET  /__e2e/health                for Playwright to know the server is up
 import http from "node:http";
@@ -29,7 +29,7 @@ Object.assign(process.env, {
 });
 
 const { installFakeSupabase } = await import("../../server/src/testSupport/fakeSupabase.js");
-const { seedTables, UNIQUE, ACCOUNTS, PASSWORD } = await import("./seed.mjs");
+const { seedTables, UNIQUE, ACCOUNTS, PASSWORD, SAKURA } = await import("./seed.mjs");
 
 const tables = {};
 const reset = () => {
@@ -54,8 +54,8 @@ const readBody = async (req) => {
 };
 
 const base = `http://127.0.0.1:${PORT}`;
-const asAdmin = async () => {
-  const res = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: ACCOUNTS.admin.email, password: PASSWORD }) });
+const asAdmin = async (who = ACCOUNTS.admin) => {
+  const res = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: who.email, password: PASSWORD }) });
   return res.headers.get("set-cookie").split(";")[0];
 };
 
@@ -70,9 +70,10 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (req.method === "POST" && req.url === "/__e2e/lock-run") {
-      const { period, lock = true } = await readBody(req);
-      const cookie = await asAdmin();
-      const headers = { "Content-Type": "application/json", Cookie: cookie };
+      const { period, lock = true, company } = await readBody(req);
+      // company: "sakura" runs payroll for Sakura Foods (yen) as its own administrator; the default is Company 1
+      const cookie = await asAdmin(company === "sakura" ? ACCOUNTS.sakura : ACCOUNTS.admin);
+      const headers = { "Content-Type": "application/json", Cookie: cookie, ...(company === "sakura" ? { "X-Company-Id": SAKURA.id } : {}) };
       const created = await fetch(`${base}/api/payroll/runs`, { method: "POST", headers, body: JSON.stringify({ period }) });
       if (!created.ok) return json(res, 500, { step: "create", status: created.status, body: await created.json().catch(() => null) });
       const run = await created.json();
