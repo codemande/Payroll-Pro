@@ -2,7 +2,7 @@
 # React app: built once with Vite, then served by nginx (as a non-root user) which also forwards /api to the API container.
 
 # ---- build ----
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
