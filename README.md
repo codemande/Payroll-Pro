@@ -20,6 +20,11 @@
 
 <p align="center"><img src="docs/screenshots/dashboard.png" alt="Payroll Pro dashboard" width="900" /></p>
 
+<p align="center">
+  <a href="https://youtu.be/S3TgLEi91zk"><img src="https://img.youtube.com/vi/S3TgLEi91zk/maxresdefault.jpg" alt="Watch the Payroll Pro walkthrough video on YouTube" width="560" /></a><br />
+  <sub>▶ <a href="https://youtu.be/S3TgLEi91zk"><b>Watch the walkthrough</b></a>: sign in, add an employee, run and lock payroll, payslips, leave, audit log, companies and the employee portal</sub>
+</p>
+
 ## Table of contents
 
 1. [Live demo](#live-demo)
