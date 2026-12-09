@@ -11,6 +11,7 @@ import LeaveRequest from "../models/LeaveRequest.model.js";
 import Attendance from "../models/Attendance.model.js";
 import { sendDbError } from "../utils/httpErrors.js";
 import { recordAudit, diff, employeeLabel as auditLabel } from "../utils/audit.js";
+import { notifyLeaveRequested } from "../utils/notify.js";
 import { validate } from "../utils/validators.js";
 import { changePasswordSchema, myProfileSchema, myLeaveRequestSchema, PHONE_RE } from "../utils/schemas.js";
 import { payslipSummary, payslipDetail } from "../utils/portal.js";
@@ -197,6 +198,7 @@ const createLeaveRequest = async (req, res) => {
       summary: `${auditLabel(req.portal.employee)} requested ${checked.value.type.name}, ${created.startDate} to ${created.endDate} (${created.days} day${created.days === 1 ? "" : "s"})`,
       changes: { startDate: { to: created.startDate }, endDate: { to: created.endDate }, days: { to: created.days }, status: { to: "pending" } }, metadata: { via: "employee portal" },
     });
+    await notifyLeaveRequested({ employeeName: auditLabel(req.portal.employee).replace(/ \(#.*\)$/, ""), typeName: checked.value.type.name, startDate: created.startDate, endDate: created.endDate, daysCount: created.days, requestId: created.id });
     res.status(201).json(requestOf(created, new Map([[checked.value.type.id, checked.value.type]])));
   } catch (error) {
     sendDbError(res, error, "Failed to submit your leave request");

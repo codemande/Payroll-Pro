@@ -49,6 +49,8 @@ const ROLE_TEXT = {
   portal: "Employee portal accounts only (admins, HR and the demo viewer get 403 NOT_EMPLOYEE).",
   signedIn: "Any signed-in login.",
   staffSecurity: "Staff logins (admin, HR, viewer) other than the public demo account.",
+  notifications: "Any working login: admin, HR, the demo viewer and employees. Everything is about the signed-in login's own notifications.",
+  notificationsWrite: "Any working login, except the demo accounts (the demo viewer and the demo employee get 403 DEMO_READ_ONLY). Everything is about the signed-in login's own notifications.",
   none: "Public.",
 };
 
@@ -67,7 +69,7 @@ const op = ({ tag, summary, description, guard, operationId, params = [], query 
     operationId,
     ...(secured ? { security: optionalAuth ? [{}, { cookieAuth: [] }] : [{ cookieAuth: [] }] } : { security: [] }),
     "x-guard": guard,
-    "x-roles": GUARDS[guard] ? rolesFor(guard) : guard === "portal" || guard === "portalWrite" ? ["employee"] : guard === "staffSecurity" ? STAFF : guard === "signedIn" ? ["any"] : ["public"],
+    "x-roles": GUARDS[guard] ? rolesFor(guard) : guard === "portal" || guard === "portalWrite" ? ["employee"] : guard === "staffSecurity" ? STAFF : guard === "notifications" || guard === "notificationsWrite" ? [...STAFF, "employee"] : guard === "signedIn" ? ["any"] : ["public"],
     ...(parameters.length ? { parameters } : {}),
     ...(body ? { requestBody: body } : {}),
     responses: {
@@ -78,6 +80,7 @@ const op = ({ tag, summary, description, guard, operationId, params = [], query 
       ...(guard === "portal" ? { 403: resp("ForbiddenPortal") } : {}),
       ...(guard === "portalWrite" ? { 403: resp("ForbiddenPortalWrite") } : {}),
       ...(guard === "staffSecurity" ? { 403: resp("ForbiddenStaffSecurity") } : {}),
+      ...(guard === "notifications" || guard === "notificationsWrite" ? { 403: resp("ForbiddenNotifications") } : {}),
       ...(errors.includes(404) || params.some((p) => p.name === "id" || p.name === "historyId" || p.name === "period") ? { 404: resp("NotFound") } : {}),
       ...(errors.includes(409) ? { 409: resp("Conflict") } : {}),
       ...(rateLimited ? { 429: resp("TooManyRequests") } : {}),
@@ -630,6 +633,87 @@ route("/me/attendance", "get", "portal", {
   query: [{ name: "month", in: "query", schema: str({ pattern: "^\\d{4}-(0[1-9]|1[0-2])$" }) }], responses: ok("My month", freeform("Days and marks")),
 });
 
+// ---- Email (payslip emails, send log)
+const jobIdParam = idParam("Email job");
+route("/payroll/runs/{id}/email-status", "get", "canView", {
+  tag: "Email", operationId: "payslipEmailStatus", summary: "Who has been emailed their payslip",
+  description: "For a locked run: one row per payslip line with its state (`sent`, `queued`, `sending`, `failed`, `not_sent`, `no_email` or `opted_out`), plus counts and how email is set up on this server. A draft run returns no rows. The demo viewer sees masked addresses. 503 `EMAIL_MIGRATION_MISSING` until migration 011 has been run.",
+  params: [idParam("Payroll run")], responses: ok("Status", ref("PayslipEmailStatus")),
+});
+route("/payroll/runs/{id}/email-payslips", "post", "canWrite", {
+  tag: "Email", operationId: "emailPayslips", summary: "Email the payslips of a locked run",
+  description: "Queues one email per employee who has an address and has not opted out of payslip emails. Each email carries the payslip as a PDF and no money figures in the text. Employees already sent are skipped (`resend: true` sends them again); failed ones are queued again. Sending happens in the background (retried after 1 and 5 minutes on temporary errors, never more than `MAIL_DAILY_LIMIT` a day), so the answer is `202` and the result shows in `email-status`. 409 `RUN_NOT_LOCKED` for a draft run, 503 `EMAIL_NOT_CONFIGURED` when Brevo is not set up. The demo viewer gets 403 `DEMO_READ_ONLY`.",
+  params: [idParam("Payroll run")],
+  body: jsonBody(obj({ employeeIds: { ...arrayOf(uuid()), minItems: 1, maxItems: 2000, description: "Only these employees (default: everyone in the run)" }, resend: { type: "boolean", description: "Also email the ones already sent" } }), "What to send", false),
+  responses: ok("Queued", ref("PayslipEmailResult"), "202"), errors: [400, 404, 409], rateLimited: true,
+});
+route("/email/status", "get", "canView", {
+  tag: "Email", operationId: "emailStatus", summary: "How email is set up",
+  description: "`provider` is `brevo` (real sending), `fake` (demo and test mode: nothing is ever delivered, the emails can be read in the log) or `off` (not set up). Also the daily limit, how many were sent today, and counts by status.",
+  responses: ok("Email status", ref("EmailStatus")),
+});
+route("/email/jobs", "get", "canView", {
+  tag: "Email", operationId: "listEmailJobs", summary: "The email send log",
+  description: "Every email the app tried to send, newest first: status, attempts (more than 1 = retried), the reason it failed, the time sent.",
+  query: [
+    { name: "kind", in: "query", schema: str({ enum: ["payslip", "notification", "test"] }) },
+    { name: "status", in: "query", schema: str({ enum: ["queued", "sending", "sent", "failed"] }) },
+    { name: "runId", in: "query", description: "Only the payslip emails of this payroll run", schema: uuid() },
+    { name: "page", in: "query", schema: { type: "integer", minimum: 1 } },
+    { name: "pageSize", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },
+  ],
+  responses: ok("A page of the log", obj({ items: arrayOf(ref("EmailJob")), total: { type: "integer" }, page: { type: "integer" }, pageSize: { type: "integer" } }, ["items", "total", "page", "pageSize"])), errors: [400],
+});
+route("/email/jobs/{id}", "get", "canView", {
+  tag: "Email", operationId: "getEmailJob", summary: "One email from the log",
+  description: "With `preview` (subject, text and attachment names) when the demo/test sender sent it. The real sender never stores the email body.",
+  params: [jobIdParam], responses: ok("The email", ref("EmailJob")),
+});
+route("/email/jobs/{id}/retry", "post", "canWrite", {
+  tag: "Email", operationId: "retryEmailJob", summary: "Try a failed email again",
+  params: [jobIdParam], responses: ok("Queued again", ref("EmailJob")), errors: [409], rateLimited: true,
+});
+route("/email/test", "post", "adminOnly", {
+  tag: "Email", operationId: "sendTestEmail", summary: "Send a test email to myself",
+  description: "Sends one email to the signed-in administrator's own address, right now, to check the Brevo key and verified sender. `502` with Brevo's reason when it fails, `503` `EMAIL_NOT_CONFIGURED` when email is not set up.",
+  responses: ok("Sent", ref("TestEmailResult")), rateLimited: true,
+});
+
+// ---- Notifications (every login's own bell)
+route("/notifications", "get", "notifications", {
+  tag: "Notifications", operationId: "listNotifications", summary: "My notifications",
+  description: "Newest first. `available: false` (with an empty list) until migration 011 has been run.",
+  query: [
+    { name: "unread", in: "query", schema: str({ enum: ["true", "false"] }) },
+    { name: "page", in: "query", schema: { type: "integer", minimum: 1 } },
+    { name: "pageSize", in: "query", description: "1 to 50, default 20", schema: { type: "integer", minimum: 1, maximum: 50 } },
+  ],
+  responses: ok("A page of notifications", ref("NotificationList")), errors: [400],
+});
+route("/notifications/unread-count", "get", "notifications", {
+  tag: "Notifications", operationId: "notificationsUnreadCount", summary: "How many unread (the bell's badge)",
+  responses: ok("Count", obj({ count: { type: "integer" }, available: { type: "boolean" } }, ["count", "available"])),
+});
+route("/notifications/preferences", "get", "notifications", {
+  tag: "Notifications", operationId: "getNotificationPreferences", summary: "My email settings",
+  responses: ok("Settings", ref("NotificationPreferences")),
+});
+route("/notifications/preferences", "put", "notificationsWrite", {
+  tag: "Notifications", operationId: "updateNotificationPreferences", summary: "Change my email settings",
+  description: "`emailNotifications`: also get leave and payroll notifications by email. `emailPayslips`: accept payslip emails (an employee who turns this off is skipped when payslips are emailed). Both default to on.",
+  body: jsonBody(obj({ emailNotifications: { type: "boolean" }, emailPayslips: { type: "boolean" } })),
+  responses: ok("Saved", ref("NotificationPreferences")),
+});
+route("/notifications/read-all", "post", "notificationsWrite", {
+  tag: "Notifications", operationId: "markAllNotificationsRead", summary: "Mark all my notifications as read",
+  responses: ok("Done", obj({ marked: { type: "integer" }, unread: { type: "integer" } }, ["marked", "unread"])),
+});
+route("/notifications/{id}/read", "post", "notificationsWrite", {
+  tag: "Notifications", operationId: "markNotificationRead", summary: "Mark one notification as read",
+  description: "Somebody else's notification looks like a missing one (404).",
+  params: [idParam("Notification")], responses: ok("The notification, with the new unread count", { allOf: [ref("Notification"), obj({ unread: { type: "integer" } })] }),
+});
+
 // Shared by the three audit endpoints
 function auditQueryParams(paged = true) {
   return [
@@ -666,12 +750,46 @@ const responses = {
   ForbiddenAudit: errorResponse("Administrators and the demo viewer only. HR gets `code: ADMIN_REQUIRED`; also ACCOUNT_DISABLED and PASSWORD_CHANGE_REQUIRED.", { message: "The audit log is only available to administrators.", code: "ADMIN_REQUIRED" }),
   ForbiddenPortal: errorResponse("Employee portal accounts only. `code` is NOT_EMPLOYEE, ACCOUNT_DISABLED or PASSWORD_CHANGE_REQUIRED.", { message: "This area is for employee portal accounts.", code: "NOT_EMPLOYEE" }),
   ForbiddenPortalWrite: errorResponse("Employee portal accounts only. As ForbiddenPortal, plus `code: DEMO_READ_ONLY` for the demo employee.", { message: "Demo mode is read-only. Changes are disabled for the demo account.", code: "DEMO_READ_ONLY" }),
+  ForbiddenNotifications: errorResponse("Not allowed. `code` is ACCOUNT_DISABLED, PASSWORD_CHANGE_REQUIRED or (on changes) DEMO_READ_ONLY for the demo viewer and the demo employee. A login without a role gets a plain 403.", { message: "Demo mode is read-only. Changes are disabled for the demo account.", code: "DEMO_READ_ONLY" }),
   ForbiddenStaffSecurity: errorResponse("Staff logins only. `code` is NOT_STAFF, ACCOUNT_DISABLED, PASSWORD_CHANGE_REQUIRED or DEMO_READ_ONLY (the public demo account).", { message: "Two-factor sign-in is available for staff logins.", code: "NOT_STAFF" }),
 };
 
 const schemas = {
   Error: obj({ message: str({ description: "Human-readable explanation" }), code: str({ description: "Stable machine-readable reason, when there is one" }) }, ["message"]),
   Message: obj({ message: str() }, ["message"]),
+  Notification: obj({
+    id: uuid(), kind: str({ enum: ["leave_requested", "leave_decided", "run_locked", "payslip_ready"] }), title: str(), body: nullable(str()),
+    link: nullable(str({ description: "App path to open, e.g. /leave", example: "/leave" })), entityType: nullable(str()), entityId: nullable(str()), readAt: nullable(dateTime()), createdAt: dateTime(),
+  }, ["id", "kind", "title", "createdAt"]),
+  NotificationList: obj({ items: arrayOf(ref("Notification")), total: { type: "integer" }, unread: { type: "integer" }, page: { type: "integer" }, pageSize: { type: "integer" }, available: { type: "boolean" } }, ["items", "total", "unread", "page", "pageSize", "available"]),
+  NotificationPreferences: obj({ emailNotifications: { type: "boolean" }, emailPayslips: { type: "boolean" } }, ["emailNotifications", "emailPayslips"]),
+  EmailStatus: obj({
+    provider: str({ enum: ["brevo", "fake", "off"] }), isFake: { type: "boolean", description: "true = nothing is ever delivered (demo / test mode)" }, configured: { type: "boolean" },
+    senderName: str(), senderEmail: nullable(str()), dailyLimit: { type: "integer" }, sentToday: { type: "integer" },
+    counts: obj({ queued: { type: "integer" }, sending: { type: "integer" }, sent: { type: "integer" }, failed: { type: "integer" } }),
+    available: { type: "boolean", description: "false until migration 011 has been run" },
+  }, ["provider", "isFake", "configured", "dailyLimit", "sentToday", "counts", "available"]),
+  EmailJob: obj({
+    id: uuid(), kind: str({ enum: ["payslip", "notification", "test"] }), status: str({ enum: ["queued", "sending", "sent", "failed"] }),
+    runId: nullable(uuid()), period: nullable(str()), employeeId: nullable(uuid()), toEmail: nullable(str()), toName: nullable(str()), subject: str(),
+    attempts: { type: "integer", description: "More than 1 means it was retried" }, maxAttempts: { type: "integer" }, nextAttemptAt: nullable(dateTime()), lastError: nullable(str()),
+    provider: nullable(str({ enum: ["brevo", "fake"] })), sentAt: nullable(dateTime()), createdAt: dateTime(), queuedBy: nullable(str()),
+    hasPreview: { type: "boolean", description: "Lists only" }, preview: nullable(obj({ subject: str(), text: str(), attachments: arrayOf(obj({ name: str(), bytes: { type: "integer" } })) })),
+  }, ["id", "kind", "status", "subject", "attempts"]),
+  PayslipEmailStatus: obj({
+    run: obj({ id: uuid(), period: str(), status: str({ enum: ["draft", "locked"] }) }),
+    mail: ref("EmailStatus"),
+    summary: nullable(obj({ total: { type: "integer" }, sent: { type: "integer" }, queued: { type: "integer" }, sending: { type: "integer" }, failed: { type: "integer" }, notSent: { type: "integer" }, noEmail: { type: "integer" }, optedOut: { type: "integer" } })),
+    employees: arrayOf(obj({
+      employeeId: nullable(uuid()), employeeNumber: str(), employeeName: str(), email: nullable(str()), state: str({ enum: ["sent", "queued", "sending", "failed", "not_sent", "no_email", "opted_out"] }),
+      jobId: nullable(uuid()), attempts: { type: "integer" }, lastError: nullable(str()), sentAt: nullable(dateTime()), provider: nullable(str()),
+    })),
+  }, ["run", "mail", "summary", "employees"]),
+  PayslipEmailResult: obj({
+    queued: { type: "integer" }, alreadySent: { type: "integer" }, alreadyQueued: { type: "integer" }, noEmail: { type: "integer" }, optedOut: { type: "integer" },
+    batchId: nullable(uuid()), message: str(),
+  }, ["queued", "alreadySent", "alreadyQueued", "noEmail", "optedOut"]),
+  TestEmailResult: obj({ ok: { type: "boolean" }, provider: str(), isFake: { type: "boolean" }, to: str(), messageId: nullable(str()), preview: obj({ subject: str(), text: str() }) }, ["ok", "provider", "isFake", "to"]),
   PageMeta: obj({ total: { type: "integer" }, page: { type: "integer" }, pageSize: { type: "integer" }, pages: { type: "integer" } }, ["total", "page", "pageSize", "pages"], { description: "Paging fields (the rows are in `items`)" }),
   BulkResult: obj({
     action: str(), requested: { type: "integer" }, message: str(),
@@ -826,6 +944,8 @@ const spec = {
     { name: "Users", description: "Staff logins and roles (administrators)" },
     { name: "Employee portal accounts", description: "Managing an employee's own login (staff side)" },
     { name: "Employee portal", description: "Self-service for signed-in employees" },
+    { name: "Email", description: "Emailing payslips (Brevo, or the fake demo sender) and the send log" },
+    { name: "Notifications", description: "Each login's own bell: leave requests, approvals, locked runs, new payslips, and email settings" },
   ],
   paths,
   components: {

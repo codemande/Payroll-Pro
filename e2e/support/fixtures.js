@@ -17,6 +17,11 @@ export const test = base.extend({
           if (!r.ok()) throw new Error(`lock-run failed: ${await r.text()}`);
           return r.json();
         },
+        /** Change an employee's email address (the fake sender always rejects addresses ending in @fail.example). */
+        setEmployeeEmail: async (employeeNumber, email) => {
+          const r = await request.post(`${API}/__e2e/set-employee-email`, { data: { employeeNumber, email } });
+          if (!r.ok()) throw new Error(`set-employee-email failed: ${await r.text()}`);
+        },
       });
     },
     { auto: true },

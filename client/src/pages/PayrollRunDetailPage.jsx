@@ -11,6 +11,7 @@ import { LoadingState } from "../components/ui/spinner";
 import EmptyState from "../components/EmptyState";
 import PageHeader from "../components/PageHeader";
 import ConfirmDialog from "../components/ConfirmDialog";
+import EmailPayslipsCard from "../components/email/EmailPayslipsCard";
 import { getErrorMessage } from "../lib/errors";
 import { money, monthLong } from "../lib/chartFormat";
 import { downloadCsv } from "../lib/csv";
@@ -236,6 +237,8 @@ export default function PayrollRunDetailPage() {
           )}
         </span>
       </div>
+
+      {locked && <EmailPayslipsCard runId={id} canSend={can("emailPayslips") && !isReadOnly} />}
 
       <p className="form-hint run-hint">
         {run.rules

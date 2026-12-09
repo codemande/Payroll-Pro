@@ -1,0 +1,207 @@
+/* Bell, notifications page and the payslip email panel */
+.notification-bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius);
+  color: var(--sidebar-foreground);
+  text-decoration: none;
+}
+.notification-bell:hover {
+  background-color: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+.notification-bell-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 1.1rem;
+  padding: 0 0.3rem;
+  border-radius: 9999px;
+  background-color: hsl(var(--accent-hsl));
+  color: hsl(var(--accent-foreground-hsl));
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.1rem;
+  text-align: center;
+}
+.sidebar-bell-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.notification-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--card);
+  overflow: hidden;
+}
+.notification-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid transparent;
+}
+.notification-item:last-child {
+  border-bottom: 0;
+}
+.notification-item.unread {
+  border-left-color: hsl(var(--accent-hsl));
+  background-color: hsla(var(--accent-hsl), 0.07);
+}
+.notification-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+.notification-item:not(.unread) .notification-title {
+  font-weight: 500;
+}
+.notification-body {
+  margin: 0.2rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.notification-meta {
+  margin: 0.3rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.notification-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+.notification-link {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.notification-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  font-size: 0.875rem;
+}
+@media (max-width: 600px) {
+  .notification-item {
+    flex-direction: column;
+  }
+}
+
+.pref-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.pref-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+}
+.pref-row input {
+  margin-top: 0.25rem;
+}
+.pref-row label {
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+.pref-hint {
+  display: block;
+  margin-top: 0.1rem;
+}
+
+/* Payslip email panel on a locked payroll run */
+.email-panel {
+  margin-bottom: 1.5rem;
+}
+.email-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.email-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.email-resend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+}
+.email-notice {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--radius);
+  border: 1px solid hsla(var(--accent-hsl), 0.45);
+  background-color: hsla(var(--accent-hsl), 0.12);
+  font-size: 0.875rem;
+}
+.email-table-wrap {
+  margin-top: 0.75rem;
+  max-height: 22rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.email-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.email-table th,
+.email-table td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.email-table th {
+  position: sticky;
+  top: 0;
+  background-color: var(--card);
+  font-weight: 600;
+}
+.email-error {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--destructive-text);
+}
+.email-preview {
+  white-space: pre-wrap;
+  max-height: 20rem;
+  overflow: auto;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background-color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.mobile-topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}

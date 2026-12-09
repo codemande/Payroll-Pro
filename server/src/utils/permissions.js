@@ -35,6 +35,8 @@ const FLAGS = {
   viewAuditLog: ["admin", "viewer"],
   // the Users page: invite, change role, deactivate, reset passwords
   manageUsers: ["admin"],
+  // "Email payslips" on a locked payroll run, and retrying failed emails (needs Brevo set up, or the demo sender)
+  emailPayslips: ["admin", "hr"],
 };
 
 export const can = (role, permission) => Object.hasOwn(FLAGS, permission) && FLAGS[permission].includes(role);

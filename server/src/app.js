@@ -13,6 +13,8 @@ import meRoutes from "./routes/meRoutes.js";
 import taxRuleRoutes from "./routes/taxRuleRoutes.js";
 import auditRoutes from "./routes/auditRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
+import emailRoutes from "./routes/emailRoutes.js";
 import deductionTypeRoute from "./routes/deductionTypeRoutes.js";
 import { apiLimiter } from "./utils/rateLimit.js";
 import { allowedOrigins, originGuard, noStore } from "./middleware/security.js";
@@ -73,6 +75,8 @@ app.use("/api/attendance", attendanceRoutes);
 app.use("/api/me", meRoutes); // employee self-service portal
 app.use("/api/audit-log", auditRoutes); // read-only: the log is append-only
 app.use("/api/users", userRoutes); // staff logins and roles (administrators only)
+app.use("/api/notifications", notificationRoutes); // every login's own bell and email settings
+app.use("/api/email", emailRoutes); // email send log, test email
 
 // Always answer errors as JSON (bad JSON bodies, etc.) instead of Express's HTML page
 // eslint-disable-next-line no-unused-vars

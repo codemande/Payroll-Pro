@@ -34,14 +34,15 @@
 10. [API overview](#api-overview)
 11. [Payroll calculation rules](#payroll-calculation-rules)
 12. [Security notes](#security-notes)
-13. [Accessibility and performance](#accessibility-and-performance)
-14. [Testing](#testing)
-15. [Deployment](#deployment)
-16. [Branded payslips](#branded-payslips)
-17. [Project structure](#project-structure)
-18. [Roadmap and known limitations](#roadmap-and-known-limitations)
-19. [What I learned](#what-i-learned)
-20. [License](#license)
+13. [Email and notifications](#email-and-notifications)
+14. [Accessibility and performance](#accessibility-and-performance)
+15. [Testing](#testing)
+16. [Deployment](#deployment)
+17. [Branded payslips](#branded-payslips)
+18. [Project structure](#project-structure)
+19. [Roadmap and known limitations](#roadmap-and-known-limitations)
+20. [What I learned](#what-i-learned)
+21. [License](#license)
 
 ## Live demo
 
@@ -95,6 +96,7 @@ The API runs on a free Render instance that sleeps when idle, so the first reque
 - **Accessible and fast:** Lighthouse accessibility, best practices and SEO all score 100 on the pages measured, with automated accessibility checks (axe) in the test suite and a one-command Lighthouse run. See [Accessibility and performance](#accessibility-and-performance).
 - First-run `/register` page that creates the first admin and then closes.
 - **Security hardening:** security headers, rate limiting, optional two-factor sign-in with an authenticator app, and password change and admin reset without email. See [Security notes](#security-notes).
+- **Email payslips and notifications:** after a payroll run is locked, administrators and HR email each employee their payslip as a PDF through Brevo's free plan, with a send log, automatic retries and audit entries. A bell shows leave requests, decisions, locked runs and new payslips, with optional emails and a per-person opt-out. See [Email and notifications](#email-and-notifications).
 - **Roles and users:** `admin`, `hr`, `viewer` (read-only) and `employee` (portal). Administrators invite staff from a Users page, change roles, deactivate and reactivate logins and reset passwords. See [Roles and permissions](#roles-and-permissions).
 
 ## Screenshots
@@ -305,6 +307,7 @@ cd client && npm install && cd ..
 | 8 | `008_audit_log.sql` | `audit_log`, append-only (triggers refuse update, delete and truncate; the service role may only select and insert) |
 | 9 | `009_staff_roles.sql` | the `hr` role, the `staff_accounts` table (deactivated flag, temporary-password flag, who invited), and database triggers so the last active administrator can never be demoted, deactivated or removed |
 | 10 | `010_security.sql` | the `user_mfa` table for two-factor sign-in: the authenticator secret (encrypted by the server), unused backup code hashes, the last code step used and the lockout counters. Row Level Security on, no policies |
+| 11 | `011_notifications_email.sql` | the `notifications`, `notification_preferences` and `email_jobs` tables (the in-app bell, opt-outs and the email send log). Row Level Security on, no policies. The app keeps working without it, but the bell and the email panel say the migration is missing |
 
 3. In **Project Settings, API**, copy the **Project URL**.
 4. In **Project Settings, API Keys**, reveal the **secret / service_role** key. It is for the server only.
@@ -330,6 +333,12 @@ cp client/.env.example client/.env
 | `MFA_ENCRYPTION_KEY` | recommended | 32 random bytes as 64 hex characters (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). Encrypts two-factor secrets before they are stored. If empty, a key is derived from `JWT_SECRET`, which works but ties the two together. Set it once and keep it: changing it makes existing two-factor setups unreadable |
 | `RATE_LIMIT_ENABLED` | no | Default on (off only under `NODE_ENV=test`). `false` turns every rate limit off |
 | `TRUST_PROXY` | no | Proxy hops in front of the server, used to find the real visitor address for rate limits. Defaults to `1` in production (Render) and none otherwise |
+| `BREVO_API_KEY` | for email | Brevo (free plan, about 300 emails a day) API key. Without it nothing is sent and the Email payslips button explains what is missing |
+| `MAIL_SENDER_EMAIL` | for email | The "from" address. **It must be a sender verified in Brevo** (Senders, Domains & Dedicated IPs), or Brevo rejects every email |
+| `MAIL_SENDER_NAME`, `MAIL_REPLY_TO` | no | Display name (default: the company name) and an optional reply-to address |
+| `MAIL_DAILY_LIMIT` | no | Stop sending after this many emails per UTC day. Default `300`, Brevo's free-plan limit (set it lower to keep some headroom) |
+| `MAIL_PROVIDER` | no | `brevo` (default when a key is set), `fake` (records, never sends; used by demo mode and the tests) or `off` |
+| `APP_URL`, `COMPANY_NAME` | no | Link target and company name used inside emails (`APP_URL` defaults to the first `CLIENT_URL`) |
 | `PAYROLL_MONTHS_PER_YEAR` | no | Salary payments per year. Default `13` |
 | `PAYROLL_ATTENDANCE_DEDUCTIONS` | no | `false` turns off pay deductions for unpaid leave and absences. Default on |
 | `PAYROLL_WORKING_DAYS_DIVISOR` | no | `actual` (default) uses the month's working days. A number from 1 to 31, such as `22`, divides by that instead |
@@ -490,6 +499,19 @@ To add or change an endpoint, edit its entry in `server/src/docs/openapi.js` and
 | POST | `/payroll/runs/:id/recalculate`, `/payroll/runs/:id/lock` | admin, drafts only (409 otherwise) |
 | DELETE | `/payroll/runs/:id` | admin, drafts only |
 | POST | `/payroll/runs/bulk` | admin |
+
+### Email and notifications
+
+| Method | Path | Access |
+|---|---|---|
+| GET | `/payroll/runs/:id/email-status` | view. Per employee: not sent, queued, sent, failed, no address, opted out |
+| POST | `/payroll/runs/:id/email-payslips` | admin, HR. Locked runs only. `{ resend?, employeeIds? }`, answers `202` |
+| GET | `/email/status`, `/email/jobs`, `/email/jobs/:id` | view. Send log (addresses are masked for the viewer) |
+| POST | `/email/jobs/:id/retry` | admin, HR. Failed emails only |
+| POST | `/email/test` | admin. Sends a test email to your own address |
+| GET | `/notifications`, `/notifications/unread-count`, `/notifications/preferences` | every signed-in login, own data only |
+| POST | `/notifications/:id/read`, `/notifications/read-all` | the same, refused for the demo logins |
+| PUT | `/notifications/preferences` | `{ emailNotifications?, emailPayslips? }` |
 
 ### Leave and attendance
 
@@ -660,6 +682,29 @@ A run uses the salary in force at the **end** of the month, so run payroll once 
 - **API docs page.** `/api/docs` is public but contains no data. Its looser Content-Security-Policy (own scripts and styles only) applies to that path alone, "Try it out" is `GET` only, and `API_DOCS=off` removes it. A test checks that the strict policy stays on the rest of the API and that data routes still answer `401` without a sign-in.
 - **Limits of this setup.** Rate-limit counters reset when the server restarts and are not shared between several server instances (fine for one Render instance). Existing sessions are not cut when a password is reset or 2FA is turned off: they end when the cookie expires (one day).
 
+## Email and notifications
+
+Payslips can be emailed after a payroll run is locked, and everyone gets an in-app bell. Email uses [Brevo](https://www.brevo.com)'s free plan (about 300 emails a day) through its HTTP API, so there is nothing to install.
+
+**Set it up (once)**
+
+1. Run `011_notifications_email.sql` in Supabase.
+2. In Brevo, add and verify your sender address (**Senders, Domains & Dedicated IPs**), then create an API key (**SMTP & API**). A free account can only send from an address it has verified.
+3. On the server (Render, or `server/.env` locally) set `BREVO_API_KEY` and `MAIL_SENDER_EMAIL` (optional: `MAIL_SENDER_NAME`, `MAIL_REPLY_TO`, `MAIL_DAILY_LIMIT`, `APP_URL`, `COMPANY_NAME`; see the table in [Configure the environment](#3-configure-the-environment)). Keys stay on the server and are never sent to the browser or written to a log.
+4. Open a locked run: the **Email payslips** panel lists every employee and what will happen. **Send me a test** (administrators) checks the key and the sender first.
+
+**How it works**
+
+- **A queue with a log.** Clicking *Email payslips* writes one row per employee to `email_jobs` and answers at once; a background worker in the server sends them (the PDF is generated on the server, with no money figures in the email body). Each row records its status (queued, sending, sent, failed), attempts, the error text and the provider's message id. The panel refreshes by itself while anything is going out.
+- **Retries.** A temporary problem (timeout, 429, 5xx) is retried after 1 minute and again after 5, three attempts in all. A permanent one (invalid address, unverified sender) fails at once and shows the reason, and **Retry** or a second *Email payslips* click sends it again. Rows left half-way by a restart are picked up on the next start.
+- **No double sends.** Employees already sent are skipped unless you tick *Also resend*, and a unique index stops two clicks queuing the same payslip twice.
+- **Free-tier limit.** The server counts what it sent today (UTC) and stops at `MAIL_DAILY_LIMIT` (default 300); the rest wait and go out the next day.
+- **Who may do what.** Admin and HR send and retry; the viewer sees the log with masked addresses; employees see only their own bell. Every send is in the audit log (`email.payslips_send`), never the email text.
+- **Notifications.** The bell (sidebar and phone top bar, with the unread count) shows new leave requests (admin, HR), leave decisions (the employee), locked runs (admin, HR) and "your payslip is ready" (employees). Staff and employees can switch off notification emails, and employees can opt out of payslip emails, on the Notifications page. An opt-out only applies to logins that exist, so an employee without a portal login cannot opt out.
+- **Demo, tests and Docker never send.** `MAIL_PROVIDER=fake` is forced in demo mode and the tests. The fake sender keeps each email so the panel can show a preview, and an address ending in `@fail.example` always fails and `@flaky.example` fails once, to show retries.
+
+**Limits.** Brevo's free plan adds its own footer and only sends from verified senders. The worker runs inside the API process, so on Render's free tier emails are sent while the server is awake (it wakes for the click that queues them, and the retry timer runs again on every start). Employees see the bell inside the app only; there are no push or SMS notifications.
+
 ## Accessibility and performance
 
 The app was audited with [Lighthouse](https://developer.chrome.com/docs/lighthouse) and [axe](https://github.com/dequelabs/axe-core), the engine Lighthouse's accessibility checks are built on. Both are free, and the results below are real measurements from 9 December 2026.
@@ -731,9 +776,9 @@ There are three layers. Each one runs without Supabase, secrets or the internet.
 
 | Layer | Where | Command | Tests |
 |---|---|---|---|
-| Server unit and API tests | `server/` | `npm test` | 577 |
-| Client helper tests | `client/` | `npm test` | 103 |
-| End-to-end browser tests (Playwright), including 17 accessibility checks | `e2e/` | `npm test` | 58 |
+| Server unit and API tests | `server/` | `npm test` | 639 |
+| Client helper tests | `client/` | `npm test` | 110 |
+| End-to-end browser tests (Playwright), including 17 accessibility checks | `e2e/` | `npm test` | 67 |
 
 Counts are from the last run on 9 December 2026; the numbers will grow as tests are added.
 
@@ -914,7 +959,7 @@ Payroll-Pro/
 - Deactivation dates are not stored, so an inactive employee is simply left out of new runs.
 - Leave is whole days only, with one yearly allowance per type (no per-employee overrides or carry-over).
 - Lists filter, sort and page in memory on the server, which suits a small business but not very large datasets.
-- No email notifications (new logins, leave decisions, payslips). Invited users get a one-time temporary password that an administrator hands over; there is no invite link.
+- Email covers payslips and notifications only. Invited users still get a one-time temporary password that an administrator hands over; there is no invite link and no password-reset email.
 - Rate-limit counters are per server process (they reset on restart and are not shared between instances). Two-factor sign-in covers staff logins only, not the employee portal, and there are no hardware keys or passkeys.
 - Creating a salary record and syncing the employee's salary are two database calls, not one transaction.
 - The audit log starts when migration 008 is run: earlier changes are not in it. Attendance marked for several employees at once is one entry (with the dates and a count), not one per employee. Sign-in entries for failed attempts and demo visits are throttled. The log never shrinks, so on the free Supabase tier it is worth checking its size now and then. Someone with owner access to the database could still drop the triggers, which is outside what the app can prevent.

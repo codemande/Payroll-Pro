@@ -58,6 +58,11 @@ export const AUDIT_ACTIONS = [
   { value: "payroll_run.lock", label: "Locked payroll run", group: "Payroll runs" },
   { value: "payroll_run.delete", label: "Deleted draft payroll run", group: "Payroll runs" },
 
+  { value: "email.payslips_send", label: "Emailed payslips", group: "Email" },
+  { value: "email.retry", label: "Retried a failed email", group: "Email" },
+  { value: "email.test", label: "Sent a test email", group: "Email" },
+  { value: "notification.preferences", label: "Changed own email settings", group: "Email" },
+
   { value: "portal_account.create", label: "Created portal login", group: "Portal logins" },
   { value: "portal_account.reset_password", label: "Reset portal password", group: "Portal logins" },
   { value: "portal_account.disable", label: "Disabled portal login", group: "Portal logins" },
@@ -78,6 +83,7 @@ export const AUDIT_ENTITY_TYPES = [
   { value: "attendance", label: "Attendance" },
   { value: "payroll_run", label: "Payroll run" },
   { value: "portal_account", label: "Portal login" },
+  { value: "email", label: "Email" },
 ];
 
 export const ACTION_VALUES = AUDIT_ACTIONS.map((a) => a.value);

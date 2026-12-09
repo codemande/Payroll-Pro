@@ -32,6 +32,7 @@ Object.assign(process.env, {
   JWT_SECRET: process.env.JWT_SECRET || crypto.randomBytes(32).toString("hex"),
   MFA_ENCRYPTION_KEY: crypto.randomBytes(32).toString("hex"),
   NODE_ENV: "development", // local http: cookies must not be Secure/SameSite=None (see authController)
+  MAIL_PROVIDER: "fake", // demo mode never sends real email
   DEMO_USER_EMAIL: process.env.DEMO_USER_EMAIL || "demo@payrollpro.example",
   DEMO_EMPLOYEE_EMAIL: process.env.DEMO_EMPLOYEE_EMAIL || "demo.employee@payrollpro.example",
 });
@@ -69,7 +70,7 @@ const runScript = async (file, args = []) => {
 
 console.log("Demo mode: filling the in-memory database with demo data ...");
 const started = Date.now();
-await runScript("../scripts/seed.js", ["--yes"]);
+await runScript("../scripts/seed.js", ["--yes", "--demo-email-log"]);
 
 // Admin and HR logins with a known password (the viewer and employee demos sign in with the buttons on the login page)
 const at = new Date().toISOString();
@@ -85,6 +86,10 @@ tables.users ??= [];
 tables.roles ??= [];
 makeStaff(DEMO_ADMIN_EMAIL, "Demo Admin", "admin");
 makeStaff(DEMO_HR_EMAIL, "Demo HR", "hr");
+{
+  const { ensureDemoNotifications } = await import("../scripts/demoNotifications.js");
+  for (const u of tables.users.filter((x) => [DEMO_ADMIN_EMAIL, DEMO_HR_EMAIL].includes(x.email))) await ensureDemoNotifications(u.id, "staff");
+}
 
 await runScript("../scripts/create-demo-user.js");
 await runScript("../scripts/create-demo-employee.js");
@@ -92,6 +97,8 @@ console.log(`Demo data ready in ${((Date.now() - started) / 1000).toFixed(1)}s: 
 
 // ---- start the API ----
 const { default: app } = await import("./app.js");
+const { startMailWorker } = await import("./mail/queue.js");
+startMailWorker();
 http.createServer(withHealth(app, "demo")).listen(PORT, "0.0.0.0", () => {
   console.log(`Demo API (fake in-memory database) listening on port ${PORT}`);
   console.log(`  admin  ${DEMO_ADMIN_EMAIL} / ${DEMO_PASSWORD}`);

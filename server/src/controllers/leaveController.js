@@ -12,6 +12,7 @@ import { parseListQuery, runList } from "../utils/listQuery.js";
 import { leaveTypeSpec, leaveRequestSpec, leaveBalanceSpec } from "../utils/listSpecs.js";
 import { parseBulkRequest, selectTargets, bulkResult } from "../utils/bulk.js";
 import { recordAudit, diff, snap, fieldList, employeeLabel as auditLabel, newBatchId } from "../utils/audit.js";
+import { notifyLeaveDecided } from "../utils/notify.js";
 
 // One audit entry for a leave request, always filed under the employee it is about.
 const leaveEntry = (action, verb, request, employee, type, extra = {}) => ({
@@ -192,6 +193,9 @@ const createLeaveRequest = async (req, res) => {
     await recordAudit(req, leaveEntry("leave_request.create", status === "approved" ? "Recorded approved" : "Added", created, checked.value.employee, checked.value.type, {
       changes: diff(null, snap.leaveRequest(created)),
     }));
+    if (status === "approved") {
+      await notifyLeaveDecided({ employeeId: created.employeeId, status, typeName: checked.value.type.name, startDate: created.startDate, endDate: created.endDate, daysCount: created.days, requestId: created.id });
+    }
     res.status(201).json({ ...item, lockedMonths: status === "approved" ? await lockedMonths(created.startDate, created.endDate) : [] });
   } catch (error) {
     sendDbError(res, error, "Failed to create the leave request");
@@ -269,6 +273,7 @@ const decide = (status) => async (req, res) => {
     await recordAudit(req, leaveEntry(status === "approved" ? "leave_request.approve" : "leave_request.reject", status === "approved" ? "Approved" : "Rejected", decided, employee, type, {
       changes: { status: { from: "pending", to: status } }, metadata: parsed.value.note ? { note: parsed.value.note } : null,
     }));
+    await notifyLeaveDecided({ employeeId: decided.employeeId, status, typeName: type?.name ?? "Leave", startDate: decided.startDate, endDate: decided.endDate, daysCount: decided.days, requestId: decided.id, note: parsed.value.note });
     res.json({ ...out, lockedMonths: status === "approved" ? await lockedMonths(decided.startDate, decided.endDate) : [] });
   } catch (error) {
     sendDbError(res, error, "Failed to update the leave request");
@@ -339,6 +344,9 @@ const bulkLeaveRequests = async (req, res) => {
         })
       )
     );
+    for (const { decided, type } of decidedRows) {
+      await notifyLeaveDecided({ employeeId: decided.employeeId, status, typeName: type?.name ?? "Leave", startDate: decided.startDate, endDate: decided.endDate, daysCount: decided.days, requestId: decided.id, note: note.value.note });
+    }
 
     res.json(
       bulkResult({

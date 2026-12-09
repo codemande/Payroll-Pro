@@ -28,7 +28,7 @@ for (const theme of ["light", "dark"]) {
       const run = await db.lockRun(period(1));
       await signIn(page, ACCOUNTS.admin);
       await loaded(page);
-      const paths = ["/", "/employees", `/employees/${EMPLOYEE_ID}`, "/employees/import", "/positions", "/deductions", "/tax-rules", "/leave", "/attendance", "/payroll-runs", `/payroll-runs/${run.id}`, "/audit-log", "/users", "/account", "/security"];
+      const paths = ["/", "/employees", `/employees/${EMPLOYEE_ID}`, "/employees/import", "/positions", "/deductions", "/tax-rules", "/leave", "/attendance", "/payroll-runs", `/payroll-runs/${run.id}`, "/audit-log", "/users", "/account", "/security", "/notifications"];
       for (const path of paths) {
         await page.goto(path);
         await loaded(page);
@@ -50,7 +50,7 @@ for (const theme of ["light", "dark"]) {
     test("the employee portal pages", async ({ page }) => {
       await signIn(page, ACCOUNTS.employee);
       await expect(page).toHaveURL(/\/portal/);
-      for (const path of ["/portal", "/portal/payslips", "/portal/leave", "/portal/attendance", "/portal/profile"]) {
+      for (const path of ["/portal", "/portal/payslips", "/portal/leave", "/portal/attendance", "/portal/profile", "/portal/notifications"]) {
         await page.goto(path);
         await loaded(page);
         await expectAccessible(page);

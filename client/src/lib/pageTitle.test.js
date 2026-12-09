@@ -2,6 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { pageTitleFor } from "./pageTitle.js";
 
+test("notification pages have titles", () => {
+  assert.equal(pageTitleFor("/notifications"), "Notifications | PayrollPro");
+  assert.equal(pageTitleFor("/portal/notifications"), "Notifications | PayrollPro");
+});
+
 test("every main page has its own title", () => {
   assert.equal(pageTitleFor("/"), "Dashboard | PayrollPro");
   assert.equal(pageTitleFor("/login"), "Sign in | PayrollPro");

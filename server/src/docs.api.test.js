@@ -151,10 +151,10 @@ test("every operation has a summary, a tag, an error shape and a rate-limit answ
 
 test("rate-limited routes in the document match the real limiters", () => {
   // Routes that use one of the named limiters in rateLimit.js must document a 429.
-  const limiterNames = ["loginLimiter", "loginAccountLimiter", "demoLimiter", "registerLimiter", "passwordLimiter", "mfaVerifyLimiter", "mfaManageLimiter", "adminSensitiveLimiter", "employeeImportLimiter"];
+  const limiterNames = ["loginLimiter", "loginAccountLimiter", "demoLimiter", "registerLimiter", "passwordLimiter", "mfaVerifyLimiter", "mfaManageLimiter", "adminSensitiveLimiter", "employeeImportLimiter", "emailSendLimiter"];
   return import("./utils/rateLimit.js").then((rl) => {
     const fns = new Set(limiterNames.map((n) => rl[n]).filter(Boolean));
-    assert.ok(fns.size >= 8, "limiters found");
+    assert.ok(fns.size >= 9, "limiters found");
     const problems = [];
     for (const r of actual) {
       if (!r.handlers.some((h) => fns.has(h))) continue;

@@ -21,6 +21,7 @@ export const rateLimitConfig = {
   mfaManage: { windowMs: 15 * MINUTE, max: 20, what: "two-factor changes" },
   adminSensitive: { windowMs: 15 * MINUTE, max: 30, what: "account changes" },
   employeeImport: { windowMs: 15 * MINUTE, max: 30, what: "employee import requests" },
+  emailSend: { windowMs: 15 * MINUTE, max: 30, what: "email send requests" },
 };
 
 export const rateLimitEnabled = () => {
@@ -106,3 +107,5 @@ export const mfaManageLimiter = make("mfaManage", "Too many two-factor changes."
 export const adminSensitiveLimiter = make("adminSensitive", "Too many account changes in a short time.", { key: userKey });
 // Employee import: previews and imports each read every employee, and an import can write up to 1000 rows
 export const employeeImportLimiter = make("employeeImport", "Too many import requests.", { key: userKey });
+// Starting payslip emails, retrying them and sending test emails: each can queue up to hundreds of emails
+export const emailSendLimiter = make("emailSend", "Too many email requests.", { key: userKey });

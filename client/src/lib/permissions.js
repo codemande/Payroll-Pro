@@ -21,6 +21,7 @@ const FLAGS = {
   lockPayroll: ["admin"],
   viewAuditLog: ["admin", "viewer"],
   manageUsers: ["admin"],
+  emailPayslips: ["admin", "hr"],
 };
 
 // Own properties only, so a made-up permission such as "constructor" can never come out as allowed.

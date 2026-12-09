@@ -166,6 +166,8 @@ const ADMIN_ROUTES = [
   ["POST", "/api/deduction-types"], ["GET", "/api/deduction-types"], ["POST", "/api/deduction-types/bulk"], ["PUT", "/api/deduction-types/x"], ["DELETE", "/api/deduction-types/x"],
   ["GET", "/api/payroll"], ["GET", "/api/payroll/runs"], ["POST", "/api/payroll/runs"], ["POST", "/api/payroll/runs/bulk"], ["GET", "/api/payroll/runs/run-jan"],
   ["GET", "/api/payroll/runs/run-jan/lines"], ["POST", "/api/payroll/runs/run-jan/recalculate"], ["POST", "/api/payroll/runs/run-jan/lock"], ["DELETE", "/api/payroll/runs/run-jan"],
+  ["GET", "/api/payroll/runs/run-jan/email-status"], ["POST", "/api/payroll/runs/run-jan/email-payslips"],
+  ["GET", "/api/email/status"], ["GET", "/api/email/jobs"], ["GET", "/api/email/jobs/x"], ["POST", "/api/email/jobs/x/retry"], ["POST", "/api/email/test"],
   ["GET", "/api/payroll/payslips?period=2026-01"], ["GET", "/api/payroll/overview"], ["GET", `/api/payroll/${E2}`],
   ["GET", "/api/leave/types"], ["POST", "/api/leave/types"], ["PUT", "/api/leave/types/x"], ["DELETE", "/api/leave/types/x"],
   ["GET", "/api/leave/requests"], ["POST", "/api/leave/requests"], ["POST", "/api/leave/requests/bulk"], ["PUT", "/api/leave/requests/x"],
@@ -195,7 +197,7 @@ test("the admin route list above covers every route in the routes folder", () =>
   const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "routes");
   let count = 0;
   for (const f of fs.readdirSync(dir)) {
-    if (["authRoutes.js", "meRoutes.js"].includes(f)) continue;
+    if (["authRoutes.js", "meRoutes.js", "notificationRoutes.js"].includes(f)) continue; // notifications are for every login, employees included
     count += (fs.readFileSync(path.join(dir, f), "utf8").match(/router\.(get|post|put|delete)\(/g) || []).length;
   }
   // /api/auth/register is listed on top of the route files; routes with a trailing "/:id" variant each appear once

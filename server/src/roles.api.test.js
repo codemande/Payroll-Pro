@@ -174,13 +174,13 @@ test("GET /api/auth/me tells the browser the role and its permissions", async ()
   const me = async (as) => (await (await call("GET", "/api/auth/me", { as })).json()).user;
   const admin = await me(ADMIN);
   assert.equal(admin.role, "admin");
-  assert.deepEqual(Object.values(admin.permissions), [true, true, true, true, true, true]);
+  assert.deepEqual(Object.values(admin.permissions), [true, true, true, true, true, true, true]);
   const hr = await me(HR);
   assert.equal(hr.role, "hr");
   assert.equal(hr.fullName, "Hana Resources");
-  assert.deepEqual(hr.permissions, { view: true, write: true, editTaxRules: false, lockPayroll: false, viewAuditLog: false, manageUsers: false });
+  assert.deepEqual(hr.permissions, { view: true, write: true, editTaxRules: false, lockPayroll: false, viewAuditLog: false, manageUsers: false, emailPayslips: true });
   const viewer = await me(REALVIEW);
-  assert.deepEqual(viewer.permissions, { view: true, write: false, editTaxRules: false, lockPayroll: false, viewAuditLog: true, manageUsers: false });
+  assert.deepEqual(viewer.permissions, { view: true, write: false, editTaxRules: false, lockPayroll: false, viewAuditLog: true, manageUsers: false, emailPayslips: false });
   assert.equal((await me(UEMP)).permissions.view, false);
 });
 

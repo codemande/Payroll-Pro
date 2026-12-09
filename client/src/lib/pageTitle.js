@@ -18,6 +18,7 @@ const TITLES = [
   [/^\/payroll-runs\/?$/, "Payroll runs"],
   [/^\/audit-log\/?$/, "Audit log"],
   [/^\/users\/?$/, "Users"],
+  [/^\/notifications\/?$/, "Notifications"],
   [/^\/account\/?$/, "My account"],
   [/^\/security\/?$/, "Security"],
   [/^\/portal\/?$/, "Employee portal"],
@@ -25,6 +26,7 @@ const TITLES = [
   [/^\/portal\/leave\/?$/, "My leave"],
   [/^\/portal\/attendance\/?$/, "My attendance"],
   [/^\/portal\/profile\/?$/, "My profile"],
+  [/^\/portal\/notifications\/?$/, "Notifications"],
   [/^\/portal\/change-password\/?$/, "Choose a new password"],
 ];
 

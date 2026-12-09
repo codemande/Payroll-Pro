@@ -18,6 +18,13 @@ export const installFakeSupabase = (tables, { unique = {}, missingTables = [] } 
       if (["select", "order", "limit", "offset", "columns", "on_conflict", "or"].includes(key)) continue;
       const m = /^eq\.(.*)$/.exec(val);
       if (m && String(row[key]) !== decodeURIComponent(m[1])) return false;
+      const ne = /^neq\.(.*)$/.exec(val);
+      if (ne && String(row[key]) === decodeURIComponent(ne[1])) return false;
+      const is = /^is\.(null|true|false)$/.exec(val);
+      if (is) {
+        const v = row[key];
+        if (is[1] === "null" ? !(v === null || v === undefined) : v !== (is[1] === "true")) return false;
+      }
       const c = /^(gte|lte|gt|lt)\.(.*)$/.exec(val);
       if (c) {
         const v = decodeURIComponent(c[2]);

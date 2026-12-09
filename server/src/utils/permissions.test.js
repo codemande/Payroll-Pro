@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { can, permissionsFor, STAFF_ROLES, ASSIGNABLE_ROLES, ROLE_INFO } from "./permissions.js";
 import { can as clientCan, STAFF_ROLES as CLIENT_STAFF_ROLES } from "../../../client/src/lib/permissions.js";
 
-const PERMISSIONS = ["view", "write", "editTaxRules", "lockPayroll", "viewAuditLog", "manageUsers"];
+const PERMISSIONS = ["view", "write", "editTaxRules", "lockPayroll", "viewAuditLog", "manageUsers", "emailPayslips"];
 
 // The whole role table in one place, written out so a change to who may do what has to be a deliberate edit here too.
 const TABLE = {
-  admin:    { view: true,  write: true,  editTaxRules: true,  lockPayroll: true,  viewAuditLog: true,  manageUsers: true },
-  hr:       { view: true,  write: true,  editTaxRules: false, lockPayroll: false, viewAuditLog: false, manageUsers: false },
-  viewer:   { view: true,  write: false, editTaxRules: false, lockPayroll: false, viewAuditLog: true,  manageUsers: false },
-  employee: { view: false, write: false, editTaxRules: false, lockPayroll: false, viewAuditLog: false, manageUsers: false },
+  admin:    { view: true,  write: true,  editTaxRules: true,  lockPayroll: true,  viewAuditLog: true,  manageUsers: true,  emailPayslips: true },
+  hr:       { view: true,  write: true,  editTaxRules: false, lockPayroll: false, viewAuditLog: false, manageUsers: false, emailPayslips: true },
+  viewer:   { view: true,  write: false, editTaxRules: false, lockPayroll: false, viewAuditLog: true,  manageUsers: false, emailPayslips: false },
+  employee: { view: false, write: false, editTaxRules: false, lockPayroll: false, viewAuditLog: false, manageUsers: false, emailPayslips: false },
 };
 
 test("each role has exactly the permissions in the role table", () => {

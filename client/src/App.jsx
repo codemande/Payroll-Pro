@@ -39,6 +39,7 @@ const pageLoaders = {
   UsersPage: () => import("./pages/UsersPage"),
   AccountPage: () => import("./pages/AccountPage"),
   SecurityPage: () => import("./pages/SecurityPage"),
+  NotificationsPage: () => import("./pages/NotificationsPage"),
   PortalOverviewPage: () => import("./pages/portal/PortalOverviewPage"),
   PortalPayslipsPage: () => import("./pages/portal/PortalPayslipsPage"),
   PortalLeavePage: () => import("./pages/portal/PortalLeavePage"),
@@ -63,6 +64,7 @@ const AuditLogPage = lazy(pageLoaders.AuditLogPage);
 const UsersPage = lazy(pageLoaders.UsersPage);
 const AccountPage = lazy(pageLoaders.AccountPage);
 const SecurityPage = lazy(pageLoaders.SecurityPage);
+const NotificationsPage = lazy(pageLoaders.NotificationsPage);
 const PortalOverviewPage = lazy(pageLoaders.PortalOverviewPage);
 const PortalPayslipsPage = lazy(pageLoaders.PortalPayslipsPage);
 const PortalLeavePage = lazy(pageLoaders.PortalLeavePage);
@@ -87,6 +89,8 @@ const PRELOAD_BY_PATH = {
   "/users": "UsersPage",
   "/account": "AccountPage",
   "/security": "SecurityPage",
+  "/notifications": "NotificationsPage",
+  "/portal/notifications": "NotificationsPage",
   "/register": "RegisterPage",
   "/portal": "PortalOverviewPage",
   "/portal/payslips": "PortalPayslipsPage",
@@ -336,6 +340,16 @@ function AppRoutes() {
             }
           />
 
+          <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute>
+                <NotificationsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route path="/portal/notifications" element={<PortalRoute><NotificationsPage /></PortalRoute>} />
           <Route path="/portal" element={<PortalRoute><PortalOverviewPage /></PortalRoute>} />
           <Route path="/portal/payslips" element={<PortalRoute><PortalPayslipsPage /></PortalRoute>} />
           <Route path="/portal/leave" element={<PortalRoute><PortalLeavePage /></PortalRoute>} />

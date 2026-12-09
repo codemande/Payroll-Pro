@@ -25,6 +25,22 @@ const PortalAccount = {
     return toAccount(unwrap(await supabase.from("employee_accounts").select("*").eq("employee_id", employeeId).maybeSingle()));
   },
 
+  // Every working (active, not the demo) employee login: the people who are told "your payslip is ready"
+  async listActive() {
+    const rows = unwrap(await supabase.from("employee_accounts").select("*").eq("is_active", true));
+    return rows.filter((r) => !r.is_demo).map(toAccount);
+  },
+
+  // Map of employeeId -> account for many employees at once
+  async byEmployees(employeeIds) {
+    const ids = [...new Set(employeeIds.filter(isUuid))];
+    const out = new Map();
+    for (let i = 0; i < ids.length; i += 100) {
+      for (const r of unwrap(await supabase.from("employee_accounts").select("*").in("employee_id", ids.slice(i, i + 100)))) out.set(r.employee_id, toAccount(r));
+    }
+    return out;
+  },
+
   async create({ userId, employeeId, mustChangePassword = true, isDemo = false }) {
     return toAccount(
       unwrap(

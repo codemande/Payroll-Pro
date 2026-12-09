@@ -14,6 +14,7 @@ import { parseListQuery, runList } from "../utils/listQuery.js";
 import { payrollRunSpec, payrollLineSpec } from "../utils/listSpecs.js";
 import { parseBulkRequest, selectTargets, bulkResult } from "../utils/bulk.js";
 import { recordAudit, monthLabel, money, newBatchId } from "../utils/audit.js";
+import { notifyRunLocked } from "../utils/notify.js";
 
 const LOCKED_MESSAGE = "This payroll run is locked. Locked runs can never be changed or deleted.";
 
@@ -152,6 +153,7 @@ const lockRun = async (req, res) => {
       summary: `Locked the payroll run for ${monthLabel(locked.period)}. It can never be changed again`,
       metadata: { period: locked.period, employees: locked.employeeCount ?? locked.totals?.employees ?? null, totalNet: locked.totals?.net ?? null },
     });
+    await notifyRunLocked({ run: locked, actorUserId: req.user.id, actorEmail: locked.lockedBy });
     res.json({ ...locked, lines: await PayrollRun.lines(locked.id) });
   } catch (error) {
     fail(res, error, "Failed to lock the payroll run");

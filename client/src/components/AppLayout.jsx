@@ -24,6 +24,7 @@ import {
 
 import { Button } from "../components/ui/button";
 import ThemeToggle from "./ThemeToggle";
+import NotificationBell from "./notifications/NotificationBell";
 import { SkipLink, MAIN_ID } from "./PageEffects";
 import { roleLabel, visibleNav, isStaff, mustChangeStaffPassword } from "../lib/permissions";
 import "../styles/layout.css";
@@ -50,6 +51,8 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
   // Someone on a temporary password sees no menu entries at all: only the account page works until it is replaced
   const items = staff ? (mustChangeStaffPassword(user) ? [] : visibleNav(navItems, user)) : navItems;
   const location = useLocation();
+  // The bell needs a working login: not while a temporary password is still in use
+  const showBell = Boolean(user) && !mustChangeStaffPassword(user) && !user.mustChangePassword;
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Close the phone menu after navigating
@@ -89,7 +92,10 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
           <img src="/payroll-logo-trimmed.svg" alt="" className="mobile-topbar-logo" width="30" height="36" />
           <span className="font-display">PayrollPro</span>
         </Link>
-        <ThemeToggle className="mobile-topbar-btn" />
+        <div className="mobile-topbar-end">
+          {showBell && <NotificationBell />}
+          <ThemeToggle className="mobile-topbar-btn" />
+        </div>
       </header>
 
       {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
@@ -138,7 +144,10 @@ export default function AppLayout({ children, navItems = adminNavItems, home = "
               </div>
               {staff && <span className="sidebar-role">{roleLabel(user.role)}</span>}
             </div>
-            <ThemeToggle className="sidebar-theme-toggle" />
+            <div className="sidebar-bell-row">
+              {showBell && <NotificationBell />}
+              <ThemeToggle className="sidebar-theme-toggle" />
+            </div>
           </div>
           {staff && !isReadOnly && (
             <>

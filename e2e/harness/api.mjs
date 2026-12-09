@@ -6,6 +6,7 @@
 // Extra endpoints for the tests only (they do not exist in the real server):
 //   POST /__e2e/reset                 put the database back to the starting data in seed.mjs
 //   POST /__e2e/lock-run  {period, lock?}  as the admin, run payroll for that month and lock it (lock: false leaves a draft)
+//   POST /__e2e/set-employee-email {employeeNumber, email}  change an employee's address (e.g. to x@fail.example, which the fake sender always rejects)
 //   GET  /__e2e/health                for Playwright to know the server is up
 import http from "node:http";
 
@@ -23,6 +24,8 @@ Object.assign(process.env, {
   PORT: String(PORT),
   RATE_LIMIT_ENABLED: "false", // tests sign in many times from one address; limits are covered by the server unit tests
   DEMO_USER_EMAIL: "demo@payrollpro.example",
+  MAIL_PROVIDER: "fake", // payslip emails are recorded, never sent
+  MAIL_RETRY_DELAYS_MS: "0,0", // retries are due at once, so a test does not wait minutes
 });
 
 const { installFakeSupabase } = await import("../../server/src/testSupport/fakeSupabase.js");
@@ -77,6 +80,13 @@ const server = http.createServer(async (req, res) => {
       const locked = await fetch(`${base}/api/payroll/runs/${run.id ?? run._id}/lock`, { method: "POST", headers });
       if (!locked.ok) return json(res, 500, { step: "lock", status: locked.status, body: await locked.json().catch(() => null) });
       return json(res, 200, { ok: true, id: run.id ?? run._id, period });
+    }
+    if (req.method === "POST" && req.url === "/__e2e/set-employee-email") {
+      const { employeeNumber, email } = await readBody(req);
+      const row = tables.employees.find((e) => e.employee_number === employeeNumber);
+      if (!row) return json(res, 404, { message: "no such employee" });
+      row.email = email;
+      return json(res, 200, { ok: true });
     }
     return json(res, 404, { message: "unknown e2e endpoint" });
   } catch (error) {

@@ -14,6 +14,7 @@ import "dotenv/config";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { supabase, unwrap } from "../src/config/db.js";
+import { ensureDemoNotifications } from "./demoNotifications.js";
 
 const email = (process.env.DEMO_EMPLOYEE_EMAIL || "demo.employee@payrollpro.example").trim().toLowerCase();
 const wantedNumber = (process.env.DEMO_EMPLOYEE_NUMBER || "").trim();
@@ -88,4 +89,5 @@ const row = { employee_id: employee.id, is_demo: true, is_active: true, must_cha
 if (mine) await check(supabase.from("employee_accounts").update(row).eq("id", mine.id).select());
 else await check(supabase.from("employee_accounts").insert({ user_id: userId, ...row }).select());
 
-console.log(`Employee demo account ready: ${email} (read-only), showing ${employee.first_name} ${employee.last_name} (${employee.employee_number}).`);
+const addedNotifications = await ensureDemoNotifications(userId, "employee"); // a few example notifications for the bell (migration 011)
+console.log(`Employee demo account ready: ${email} (read-only), showing ${employee.first_name} ${employee.last_name} (${employee.employee_number}).${addedNotifications ? ` Added ${addedNotifications} example notifications.` : ""}`);

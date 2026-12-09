@@ -4,7 +4,8 @@
 //   npm run seed -- --reset      delete the demo data, then create it again
 //   npm run seed -- --clean      delete the demo data only
 //
-// Flags: --yes (skip the confirmation question), --allow-production (needed when NODE_ENV=production)
+// Flags: --yes (skip the confirmation question), --allow-production (needed when NODE_ENV=production),
+//        --demo-email-log (Docker demo only: add a fake "payslips emailed" history, see seedEmailLog)
 //
 // What counts as "demo data": employees numbered EMP-1001 to EMP-10xx whose email ends in @example.com
 // (their deductions, salary history, leave requests and attendance marks go with them), the older SEED-xxxx employees from the first version
@@ -25,6 +26,8 @@ import { supabase, unwrap } from "../src/config/db.js";
 import PayrollRun from "../src/models/PayrollRun.model.js";
 import TaxRuleSet from "../src/models/TaxRuleSet.model.js";
 import AuditLog from "../src/models/AuditLog.model.js";
+import Employee from "../src/models/Employee.model.js";
+import { payslipEmail } from "../src/mail/templates.js";
 import { validateRuleSet } from "../src/utils/taxRules.js";
 import { takeSnapshot } from "../src/controllers/payrollRunController.js";
 import { MONTHS_PER_YEAR } from "../src/config/payroll.js";
@@ -41,7 +44,7 @@ import { pickCurrentSalary } from "../src/utils/salaryHistoryMath.js";
 import { workingDaysBetween, isWorkingDay, eachDay, rangesOverlap } from "../src/utils/attendance.js";
 
 const args = new Set(process.argv.slice(2));
-const KNOWN = new Set(["--reset", "--clean", "--yes", "--allow-production"]);
+const KNOWN = new Set(["--reset", "--clean", "--yes", "--allow-production", "--demo-email-log"]);
 for (const a of args) {
   if (!KNOWN.has(a)) {
     console.error(`Unknown option ${a}. Options: ${[...KNOWN].join(" ")}`);
@@ -500,6 +503,40 @@ const seedPayrollRuns = async () => {
   return created;
 };
 
+// ---------- payslip email log (Docker demo only: --demo-email-log) ----------
+// Shows what the "Email payslips" card looks like with some history: most payslips of the newest locked run "sent" by the
+// FAKE sender (nothing is ever delivered), one failed, and the last few not sent yet so the demo can send them live.
+// Only the demo server asks for this. On the real site the log starts empty, because nothing was really sent.
+const seedEmailLog = async () => {
+  try {
+    const locked = await PayrollRun.listLocked();
+    const run = locked.at(-1);
+    if (!run) return "skipped (no locked run)";
+    if (unwrap(await supabase.from("email_jobs").select("id").eq("run_id", run.id).limit(1)).length) return "already there";
+    const lines = (await PayrollRun.lines(run.id)).filter((l) => l.employeeNumber.startsWith("EMP-"));
+    const employees = new Map((await Employee.find()).map((e) => [e.id, e]));
+    const send = lines.filter((l) => employees.get(l.employeeId)?.email).slice(0, Math.max(0, lines.length - 4));
+    const month = new Date(`${run.period}-15T00:00:00Z`).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+    const rows = send.map((l, i) => {
+      const failed = i % 11 === 5;
+      const at = new Date(Date.now() - (send.length - i) * 4000).toISOString();
+      const fileName = `payslip-${l.employeeNumber}-${run.period}.pdf`;
+      const mail = payslipEmail({ name: l.employeeName, monthName: month, fileName });
+      return {
+        kind: "payslip", status: failed ? "failed" : "sent", run_id: run.id, period: run.period, employee_id: l.employeeId, to_email: employees.get(l.employeeId).email, to_name: l.employeeName,
+        subject: mail.subject, attempts: failed ? 3 : 1, max_attempts: 3, next_attempt_at: at, last_error: failed ? "Gave up after 3 tries: Could not reach Brevo (timed out). It will be tried again." : null,
+        provider: failed ? null : "fake", provider_message_id: failed ? null : `fake-seed-${i + 1}`, queued_by_email: "demo.admin@payrollpro.example", sent_at: failed ? null : at, created_at: at,
+        preview: failed ? null : { subject: mail.subject, text: mail.text, attachments: [{ name: fileName, bytes: 3300 }] },
+      };
+    });
+    if (rows.length) unwrap(await supabase.from("email_jobs").insert(rows));
+    return `${rows.filter((r) => r.status === "sent").length} sent, ${rows.filter((r) => r.status === "failed").length} failed for ${run.period}`;
+  } catch (error) {
+    if (/email_jobs|PGRST205|42P01|schema cache/i.test(`${error?.code} ${error?.message}`)) return "skipped (run migration 011_notifications_email.sql first)";
+    throw error;
+  }
+};
+
 // ---------- audit log ----------
 // A few weeks of believable history, so the Audit Log page and the employees' History tab have something to show.
 // The audit log is append-only (by design, the database refuses deletes), so --reset and --clean cannot remove
@@ -730,6 +767,7 @@ const seed = async () => {
   const taxRulesNote = await seedTaxRules(); // before the runs, so the locked runs use them
   const lockedRuns = await seedPayrollRuns();
   const auditNote = await seedAuditLog(employees, lockedRuns);
+  const emailNote = args.has("--demo-email-log") ? await seedEmailLog() : null;
 
   const inactive = employees.filter((e) => !e.active).length;
   console.log(
@@ -745,6 +783,7 @@ const seed = async () => {
   );
   console.log(`Tax rules: ${taxRulesNote}.`);
   console.log(`Audit log: ${auditNote}.`);
+  if (emailNote) console.log(`Payslip email log (demo sender): ${emailNote}.`);
   console.log(
     lockedRuns.length
       ? `Payroll: locked runs created for ${lockedRuns.join(", ")}.`

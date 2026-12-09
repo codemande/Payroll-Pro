@@ -12,6 +12,7 @@ import "dotenv/config";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { supabase, unwrap } from "../src/config/db.js";
+import { ensureDemoNotifications } from "./demoNotifications.js";
 
 const email = (process.env.DEMO_USER_EMAIL || "demo@payrollpro.example").trim().toLowerCase();
 
@@ -48,4 +49,5 @@ if (!hasViewer) {
   }
 }
 
-console.log(`Demo account ready: ${email} (read-only viewer).`);
+const added = await ensureDemoNotifications(userId, "staff"); // a few example notifications for the bell (migration 011)
+console.log(`Demo account ready: ${email} (read-only viewer).${added ? ` Added ${added} example notifications.` : ""}`);
