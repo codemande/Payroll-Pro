@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "chrome-launcher": "^1.2.0",
-    "lighthouse": "^13.0.0",
-    "playwright-core": "^1.65.2"
+    "lighthouse": "^13.8.0",
+    "playwright-core": "^1.66.0"
   }
 }
